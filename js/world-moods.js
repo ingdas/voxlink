@@ -3,7 +3,7 @@
 // mushrooms, an ancient oak, a wreck…). A world's islands get its moods in campaign order, so no two match.
 // The layout calls W.landmark() before its trees and rocks, so they grow around the landmark.
 import * as THREE from 'three';
-import { GEO, bevelBox } from './world-kit.js';
+import { GEO, bevelBox, wedgeGeo, torusGeo } from './world-kit.js';
 import { shade, mix, footTint, capTint, leafTint, capOf, stoneGeo, igloo as buildIgloo, shipwreck, barrel } from './world-props.js';
 
 // tint: theme colour overrides; trees / rocks: multipliers on the layout's counts; fruit: colour of fruit in
@@ -151,46 +151,137 @@ function local(W, x, y, z, ry, k = 1) {
 }
 
 const pick = (W, list) => list[Math.floor(W.rng() * list.length)];
+
+// a shape seen from inside (an open shaft's wall): its triangles turned round, its normals reversed
+function insideOut(g) {
+  const q = g.index ? g.toNonIndexed() : g;
+  if (q !== g) g.dispose();
+  const p = q.attributes.position, n = q.attributes.normal;
+  for (const a of [p, n]) for (let i = 0; i < a.count; i += 3) {
+    const x = a.getX(i + 1), y = a.getY(i + 1), z = a.getZ(i + 1);
+    a.setXYZ(i + 1, a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2)); a.setXYZ(i + 2, x, y, z);
+  }
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  return q;
+}
+// a roof shingle with a rounded foot, 0.28 m wide and 0.3 m long, lying flat with its foot towards +z (cached)
+let shingle = null;
+function shingleGeo() {
+  if (shingle) return shingle;
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.14, 0.3); sh.lineTo(-0.14, 0.08); sh.absellipse(0, 0.08, 0.14, 0.08, Math.PI, Math.PI * 2, false); sh.lineTo(0.14, 0.3); sh.lineTo(-0.14, 0.3);
+  shingle = new THREE.ExtrudeGeometry(sh, { depth: 0.025, bevelEnabled: false, curveSegments: 3 })
+    .rotateX(-Math.PI / 2).translate(0, -0.0125, 0.15);
+  shingle.userData.shared = true;
+  return shingle;
+}
 const stoneOf = (W, o) => o.stone ?? W.T.rock;
 
 // ---------- landmarks ----------
 const BUILD = {
-  // a stone well: a ring of dressed stones in two courses under a capping, a windlass with a crank between two posts,
-  // a little shingled roof over it, the bucket hanging on its rope
+  // a stone well: three courses of dressed stones fitted round the ring (their sides follow its radii, each a shade
+  // of its own, every course laid over the joints of the one below, dark mortar in the joints) under a capping of
+  // mossy wedge-shaped slabs; you look down the dark shaft to water with a pale rim and rings on it. Two bevelled
+  // posts carry a beam and a windlass: a log drum with iron bands and rope wound round it, a crank with a wooden
+  // grip, the rope down to a bucket of staves with two hoops and a handle. Over it a gable of rounded shingles in
+  // staggered rows (a few gone mossy), bargeboards, a ridge cap with a knob at each end; a spare bucket, a few
+  // stones and moss at its foot
   well(W, L, o) {
-    const st = o.stone ?? 0xcfc8b8, dark = shade(st, 0.84), wood = W.T.trunk, cap = capOf(W.T), d = W.drng, N = 9;
-    for (let c = 0; c < 2; c++) for (let k = 0; k < N; k++) {
-      const a = ((k + c * 0.5) / N) * Math.PI * 2;
-      L.block((k + c) % 2 ? st : shade(st, 0.93), Math.sin(a) * 0.84, 0.2 + c * 0.38, Math.cos(a) * 0.84, 0.61, 0.39, 0.3, { b: 0.05, ry: a, tint: footTint(c ? 0.95 : 0.82, 1.02) });
+    const st = o.stone ?? 0xcfc8b8, dark = shade(st, 0.84), wood = W.T.trunk, cap = capOf(W.T), d = W.drng, lo = W.quality === 'low';
+    const iron = 0x55555f, rope = 0xd9c49a, roof = 0xe0604f, moss = cap.color;
+    // the ring: three courses, stones of uneven length
+    const R0 = 0.69, R1 = 0.99, H = [0.27, 0.25, 0.24];
+    let y0 = 0;
+    H.forEach((h, c) => {
+      // (spans in steps of 0.05 rad, so the shapes are shared; the last one closes the ring)
+      const n = 9 + (c % 2), raw = [];
+      for (let k = 0; k < n; k++) raw.push(0.8 + d() * 0.4);
+      const sum = raw.reduce((x, y) => x + y, 0), spans = raw.map(sp => Math.round((sp / sum) * Math.PI * 40) / 20);
+      spans[n - 1] = Math.PI * 2 - spans.slice(0, -1).reduce((x, y) => x + y, 0);
+      let a = d() * 6.283;
+      for (const span of spans) {
+        const mid = a + span / 2, out = (d() - 0.5) * 0.025;
+        a += span;
+        L.p(wedgeGeo(R0, R1, span, h - 0.022, 0.04, 0.028), shade(st, 0.86 + d() * 0.16), Math.sin(mid) * out, y0 + h / 2, Math.cos(mid) * out,
+          { rx: Math.PI / 2, ry: mid + (d() - 0.5) * 0.02, tint: footTint(c ? 0.94 : 0.8, 1.03) });
+      }
+      y0 += h;
+    });
+    // mortar showing in the joints, the shaft's dark wall, the water far down
+    L.own(new THREE.CylinderGeometry(0.86, 0.86, y0, 20, 1, true), shade(st, 0.55), 0, y0 / 2, 0);
+    L.own(insideOut(new THREE.CylinderGeometry(0.68, 0.68, 0.9, 20, 1, true)), shade(st, 0.36), 0, 0.42, 0, { tint: footTint(0.4, 1) });
+    L.own(new THREE.CircleGeometry(0.68, 24), 0x2b6f9e, 0, 0.56, 0, { rx: -Math.PI / 2, kind: 'fx' });
+    for (const [r0, r1, c] of [[0.6, 0.68, 0x6fb6dc], [0.36, 0.39, 0x4a8fbd], [0.17, 0.19, 0x4a8fbd]]) L.own(new THREE.RingGeometry(r0, r1, 24), c, 0, 0.562, 0, { rx: -Math.PI / 2, kind: 'fx' });
+    // the capping: wedge-shaped slabs, moss in patches on top, cushions of it here and there
+    const mossC = new THREE.Color(moss);
+    const capT = (p, n, c, box) => {
+      if (n.y > 0.8) { c.lerp(mossC, 0.3 + 0.45 * (0.5 + 0.5 * Math.sin(p.x * 5.3 + p.z * 3.1) * Math.cos(p.z * 4.7 - p.x * 2.3))); return; }
+      c.multiplyScalar(0.9 + 0.1 * Math.min(1, (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y)));
+    };
+    for (let k = 0; k < 9; k++) {
+      const a = ((k + 0.25) / 9) * Math.PI * 2;
+      L.p(wedgeGeo(0.62, 1.05, (Math.PI * 2) / 9, 0.11, 0.035, 0.022), shade(dark, 0.94 + d() * 0.1), 0, y0 + 0.055, 0, { rx: Math.PI / 2, ry: a, tint: capT });
+      if (d() < 0.45) L.p(GEO.bead(), shade(moss, 0.82), Math.sin(a + 0.2) * 0.86, y0 + 0.105, Math.cos(a + 0.2) * 0.86, { sx: 0.11, sy: 0.03, sz: 0.08, ry: a });
     }
-    for (let k = 0; k < N; k++) {
-      const a = ((k + 0.25) / N) * Math.PI * 2;
-      L.block(dark, Math.sin(a) * 0.86, 0.83, Math.cos(a) * 0.86, 0.63, 0.1, 0.42, { b: 0.03, ry: a, tint: capTint(cap.color, 0.8, 0.96) });
-    }
-    L.p(GEO.cyl(12), 0x2f3a4a, 0, 0.42, 0, { sx: 0.7, sy: 0.8, sz: 0.7 });
-    L.p(GEO.cyl(12), 0x3a8fc8, 0, 0.6, 0, { sx: 0.69, sy: 0.04, sz: 0.69, kind: 'fx' });
-    // the posts, the beam they carry and the windlass with its crank
+    // the posts (a darker foot, a cap on top), the plates and beam they carry, knee braces
     for (const s of [-1, 1]) {
-      L.p(GEO.box(), wood, s * 1.0, 0.97, 0, { sx: 0.14, sy: 1.94, sz: 0.14, tint: footTint(0.78, 1.03) });
-      L.p(GEO.box(), shade(wood, 0.9), s * 1.0, 1.93, 0, { sx: 0.12, sy: 0.1, sz: 1.5 });
-      L.p(GEO.box(), shade(wood, 0.9), s * 0.78, 1.72, 0, { sx: 0.07, sy: 0.07, sz: 0.5, ry: Math.PI / 2, rx: s * 0.8 });
+      L.block(wood, s * 1.0, 0.97, 0, 0.15, 1.94, 0.15, { b: 0.025, tint: footTint(0.74, 1.04) });
+      L.block(shade(wood, 0.9), s * 1.0, 1.93, 0, 0.13, 0.1, 1.5, { b: 0.02 });
+      L.block(shade(wood, 0.86), s * 0.8, 1.73, 0, 0.07, 0.07, 0.5, { b: 0.012, ry: Math.PI / 2, rx: s * 0.8 });
+      for (const z of [-1, 1]) L.block(shade(wood, 0.86), s * 1.0, 1.7, z * 0.25, 0.065, 0.065, 0.48, { b: 0.012, rx: -z * 0.8 });
+      // the axle's iron bearing on the post
+      L.p(GEO.cyl(10), iron, s * 0.93, 1.45, 0, { sx: 0.05, sy: 0.03, sz: 0.05, rz: Math.PI / 2 });
     }
-    L.p(GEO.box(), shade(wood, 0.9), 0, 1.94, 0, { sx: 2.2, sy: 0.1, sz: 0.12 });
-    L.p(GEO.cyl(8), shade(wood, 1.1), 0, 1.45, 0, { sx: 0.06, sy: 2.14, sz: 0.06, rz: Math.PI / 2 });
-    L.p(GEO.cyl(10), shade(wood, 1.16), 0, 1.45, 0, { sx: 0.13, sy: 0.8, sz: 0.13, rz: Math.PI / 2 });
-    L.p(GEO.box(), 0x5c5c6a, 1.12, 1.36, 0, { sx: 0.04, sy: 0.24, sz: 0.04 });
-    L.p(GEO.cyl(6), wood, 1.2, 1.26, 0, { sx: 0.035, sy: 0.18, sz: 0.035, rz: Math.PI / 2 });
-    L.p(GEO.cyl(5), 0xd9c49a, 0.12, 1.18, 0, { sx: 0.018, sy: 0.5, sz: 0.018 });
-    L.p(GEO.taper(8, 1.3), 0x8a5a3c, 0.12, 0.88, 0, { sx: 0.13, sy: 0.24, sz: 0.13, tint: footTint(0.85, 1.05) });
-    L.p(GEO.cyl(8), 0x5c5c6a, 0.12, 0.93, 0, { sx: 0.172, sy: 0.035, sz: 0.172 });
-    // the roof: a gable along the beam, two rows of shingles a side
-    L.p(GEO.cyl(3), 0xe0604f, 0, 2.22, 0, { sx: 0.98, sy: 2.6, sz: 0.52, rx: -Math.PI / 2, ry: Math.PI / 2 });
-    const slope = Math.atan2(0.78, 0.85);
-    for (const s of [-1, 1]) for (const t of [0.42, 0.8]) L.p(GEO.box(), shade(0xe0604f, 0.8), 0, 1.96 + 0.78 * (1 - t) + 0.03, s * 0.85 * t, { sx: 2.62, sy: 0.045, sz: 0.09, rx: s * slope });
-    L.p(GEO.box(), shade(0xe0604f, 0.8), 0, 2.74, 0, { sx: 2.66, sy: 0.08, sz: 0.12 });
-    // a spare bucket and a few stones at its foot
-    L.p(GEO.taper(8, 1.3), 0x8a5a3c, -1.25, 0.13, 0.75, { sx: 0.14, sy: 0.26, sz: 0.14, tint: footTint(0.85, 1.05) });
-    for (let k = 0; k < 3; k++) { const a = d() * 6.283; L.p(GEO.rock(), dark, Math.sin(a) * 1.3, 0.07, Math.cos(a) * 1.3, { sx: 0.18, sy: 0.12, sz: 0.15, ry: d() * 6 }); }
+    L.block(shade(wood, 0.9), 0, 1.94, 0, 2.2, 0.1, 0.12, { b: 0.02 });
+    // the windlass: the axle, the drum, its iron bands, the rope wound round it, the crank
+    L.p(GEO.cyl(8), iron, 0, 1.45, 0, { sx: 0.03, sy: 2.14, sz: 0.03, rz: Math.PI / 2 });
+    L.p(GEO.cyl(lo ? 10 : 16), shade(wood, 1.12), 0, 1.45, 0, { sx: 0.13, sy: 0.8, sz: 0.13, rz: Math.PI / 2, tint: footTint(0.88, 1.06) });
+    for (const x of [-0.37, 0.37]) L.p(GEO.cyl(lo ? 10 : 16), iron, x, 1.45, 0, { sx: 0.138, sy: 0.04, sz: 0.138, rz: Math.PI / 2 });
+    if (!lo) for (let k = 0; k < 6; k++) L.p(torusGeo(0.133, 0.017, 4, 16), shade(rope, 0.94 + (k % 2) * 0.08), -0.18 + k * 0.042, 1.45, 0, { ry: Math.PI / 2, rx: 0.08 });
+    L.block(iron, 1.13, 1.37, 0, 0.035, 0.22, 0.04, { b: 0.008 });
+    L.p(GEO.cyl(8), shade(wood, 1.05), 1.2, 1.27, 0, { sx: 0.03, sy: 0.17, sz: 0.03, rz: Math.PI / 2 });
+    L.p(GEO.ball(1), shade(wood, 1.05), 1.29, 1.27, 0, { sx: 0.035, sy: 0.035, sz: 0.035 });
+    // the rope down to the bucket: staves, two hoops, a handle
+    L.p(GEO.cyl(6), rope, 0.12, 1.22, 0, { sx: 0.014, sy: 0.2, sz: 0.014 });
+    L.own(new THREE.TorusGeometry(0.15, 0.008, 4, 12, Math.PI), iron, 0.12, 0.98, 0, { ry: Math.PI / 2 });
+    L.p(GEO.taper(lo ? 8 : 14, 1.3), 0x8a5a3c, 0.12, 0.86, 0, { sx: 0.12, sy: 0.24, sz: 0.12, tint: footTint(0.82, 1.06) });
+    for (const [y, r] of [[0.79, 0.131], [0.93, 0.152]]) L.p(GEO.cyl(lo ? 8 : 14), iron, 0.12, y, 0, { sx: r, sy: 0.025, sz: r });
+    L.p(GEO.cyl(lo ? 8 : 14), 0x2b6f9e, 0.12, 0.975, 0, { sx: 0.148, sy: 0.01, sz: 0.148 });
+    // the roof: a wooden gable under rounded shingles in staggered rows, bargeboards, the ridge cap
+    const slope = Math.atan2(0.78, 0.85), cs = Math.cos(slope), sn = Math.sin(slope), top = 2.74, len = 1.25;
+    for (const s of [-1, 1]) {
+      // the boards under the shingles (seen from below), the shingles on them
+      L.block(shade(wood, 0.8), 0, top - (len / 2) * sn - 0.03 * cs, s * (len / 2) * cs - s * 0.03 * sn, 2.6, 0.04, len, { b: 0.012, rx: s * slope });
+      if (lo) {
+        for (const t of [0.3, 0.62, 0.94]) L.block(shade(roof, 0.9 - t * 0.08), 0, top - t * sn + 0.01, s * t * cs, 2.64, 0.05, 0.36, { b: 0.015, rx: s * slope });
+      } else {
+        const rows = 6, step = len / rows;
+        for (let r = 0; r < rows; r++) {
+          const t = step * (r + 0.7), off = r % 2 ? 0.145 : 0;
+          // (each row a little prouder than the one below it, which it overlaps)
+          const lift = 0.016 + (rows - r) * 0.006;
+          for (let x = -1.3 + off; x < 1.31; x += 0.29) {
+            const w = Math.min(0.28, 1.32 - x + 0.14, x + 1.32 + 0.14);
+            if (w < 0.1) continue;
+            const mossy = r >= rows - 2 && d() < 0.18;
+            L.p(shingleGeo(), mossy ? mix(roof, moss, 0.45) : shade(roof, 0.88 + d() * 0.16), x, top - t * sn + lift * cs, s * (t * cs + lift * sn),
+              { sx: w / 0.28, rx: slope + (d() - 0.5) * 0.05, ry: s < 0 ? Math.PI : 0, rz: (d() - 0.5) * 0.04, tint: footTint(0.84, 1.04) });
+          }
+        }
+      }
+      for (const e of [-1, 1]) L.block(shade(wood, 0.92), e * 1.33, top - 0.62 * sn + 0.02, s * 0.62 * cs, 0.05, 0.11, 1.34, { b: 0.012, rx: s * slope });
+    }
+    // the gable ends' boards, closing the triangle under the roof
+    const gable = new THREE.Shape([new THREE.Vector2(-0.82, 0), new THREE.Vector2(0.82, 0), new THREE.Vector2(0, 0.74)]);
+    for (const e of [-1, 1]) L.own(new THREE.ExtrudeGeometry(gable, { depth: 0.04, bevelEnabled: false }), shade(wood, 0.86), e * 1.2 - 0.02, 1.97, 0, { ry: Math.PI / 2 });
+    L.p(GEO.cyl(lo ? 8 : 12), shade(roof, 0.78), 0, top + 0.03, 0, { sx: 0.07, sy: 2.74, sz: 0.07, rz: Math.PI / 2 });
+    for (const e of [-1, 1]) L.p(GEO.ball(1), shade(roof, 0.72), e * 1.39, top + 0.04, 0, { sx: 0.06, sy: 0.06, sz: 0.06 });
+    // a spare bucket, a few stones and moss at its foot
+    L.p(GEO.taper(lo ? 8 : 14, 1.3), 0x8a5a3c, -1.25, 0.13, 0.75, { sx: 0.14, sy: 0.26, sz: 0.14, tint: footTint(0.82, 1.06) });
+    for (const [y, r] of [[0.05, 0.151], [0.21, 0.177]]) L.p(GEO.cyl(lo ? 8 : 14), iron, -1.25, y, 0.75, { sx: r, sy: 0.026, sz: r });
+    L.p(GEO.cyl(lo ? 8 : 14), 0x2b6f9e, -1.25, 0.24, 0.75, { sx: 0.172, sy: 0.01, sz: 0.172 });
+    for (let k = 0; k < 3; k++) { const a = d() * 6.283; L.p(GEO.rock(), dark, Math.sin(a) * 1.3, 0.07, Math.cos(a) * 1.3, { sx: 0.18, sy: 0.12, sz: 0.15, ry: d() * 6, tint: capTint(moss, 0.7, 0.85) }); }
+    for (let k = 0; k < 5; k++) { const a = d() * 6.283; L.p(GEO.bead(), shade(moss, 0.75 + d() * 0.15), Math.sin(a) * 1.0, 0.0, Math.cos(a) * 1.0, { sx: 0.16 + d() * 0.1, sy: 0.05, sz: 0.12, ry: a }); }
     L.skirt(0, 0, 1.2);
     L.box(0, 0, 1, 1, 0, 0.9, { sound: 'stone' });
   },

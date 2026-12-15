@@ -767,6 +767,14 @@ islands against the build before each change.
   cushion inside, and the star crown has a glowing gold star on a stalk above it, where a diamond used to float.
   They rest on his rounded top, and move a little with him (the seedling sways, the party hat nods, the star rocks
   to and fro), in the Garden too; one mesh each (the star two).
+- **The well** (Meadow Isles, Windmill Farm, Gale Cliffs) has three courses of dressed stones fitted round its ring,
+  their sides following its radii, each stone a shade of its own and each course laid over the joints of the one
+  below, dark mortar in the joints, under wedge-shaped capping slabs with moss in patches and cushions. You look
+  down a dark shaft to blue water with a pale rim and rings on it. The windlass is a log drum with iron bands and
+  rope wound round it, on an iron axle in bearings, with a crank and a wooden grip; the bucket has two hoops, a
+  handle and water in it. The roof is a gable of rounded shingles in staggered rows (a few gone mossy near the
+  eaves) on boards, with bargeboards, gable boards, a ridge cap and a knob at each end; the posts are bevelled and
+  braced both ways. Phones get plain boards for shingles and no rope on the drum.
 
 ### Places, Kubo, the sky and the sea
 
