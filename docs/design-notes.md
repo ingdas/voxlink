@@ -744,6 +744,12 @@ islands against the build before each change.
   Orchard fruit are round and hang on a stalk where the leaves end. The crown is built as one shape
   (`Lumps` in `js/world-kit.js`): what lies hidden inside another lump is left out, about half the triangles.
   Phones get rounder crowns too, with fewer corners and no leaves or knots.
+- **Pines.** Each of the four tiers is a ring of eight boughs: every bough a ridge rounded across its back with a
+  crisp, darker valley between it and the next, sloping out from the trunk and drooping to a pointed tip, darker
+  underneath. Snow lies along the shoulder of every bough, reaching out further along the ridges than into the
+  valleys, a little thick (its edge stands proud with a cool blue lip and an ink line under it), white where it faces
+  the sky; the top tier's tip wears a cap of it. The loose dollops of snow are gone. The trunk is smooth with a
+  flared foot and faint bark ridges. Phones get six boughs a tier and flat snow.
 
 ### Worlds and landmarks
 

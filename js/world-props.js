@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -69,6 +69,15 @@ export const barkTint = (y0, h, sides = 0) => (p, n, c) => {
   if (sides) f *= 1 + 0.12 * Math.cos((Math.PI / 2 - Math.atan2(n.z, n.x)) * sides / 2);
   c.multiplyScalar(f);
 };
+// a pine's needles: darker towards the foot of each tier, what faces the sky a little lighter and warmer
+export const needleTint = (p, n, c, box) => {
+  const k = (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y);
+  c.multiplyScalar(0.86 + 0.22 * k);
+  if (n.y > 0.3) c.offsetHSL(-0.01 * (n.y - 0.3), 0.02 * (n.y - 0.3), 0.05 * (n.y - 0.3));
+};
+// snow: white where it faces the sky, cool blue where it turns away
+const SNOW_SHADE = new THREE.Color(0xc6d8f0);
+export const snowTint = (p, n, c) => { if (n.y < 0.8) c.lerp(SNOW_SHADE, Math.min(1, (0.8 - n.y) * 1.1)); };
 // what grows or lies on top of things in this world: moss on grass and stone, snow, bleached sand
 export function capOf(T) {
   if (T.step === 'snow') return { color: T.cap ?? 0xffffff, from: 0.3 };
@@ -125,24 +134,83 @@ export function pedestal(W, [c1, c2, c3]) {
 }
 
 // ---------- trees ----------
-let _tier = null, _frond = null;
-// one tier of a pine: a cone whose hem zigzags (boughs), closed underneath
-const tierGeo = () => _tier || (_tier = (() => {
-  const pos = [], N = 10, ring = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2, out = i % 2 === 0;
-    ring.push([Math.cos(a) * (out ? 1 : 0.76), out ? -0.5 : -0.36, Math.sin(a) * (out ? 1 : 0.76)]);
+let _frond = null;
+const _tiers = {};
+// One tier of a pine, unit size: B boughs round a cone, each a ridge rounded across its back with a crisp valley
+// between it and the next, sloping out from the tip, then drooping to a pointed hem; closed underneath. Snow lies on
+// the shoulder of each bough, further out along its ridge than in the valleys (on the top tier it covers the tip
+// too). Returns { leaf, snow }, two shapes that meet seamlessly, each carrying its own shades (ridges lighter,
+// valleys and the underside darker) for Batch to multiply.
+function pineTier(B, top, lip = true) {
+  const key = `${B}:${top}:${lip}`;
+  if (_tiers[key]) return _tiers[key];
+  // rings from the tip down: [radius, height] at a valley and at a ridge
+  const rings = [[[0, 0.5], [0, 0.5]], [[0.36, 0.08], [0.45, 0.05]], [[0.5, -0.04], [0.84, -0.2]], [[0.68, -0.28], [1, -0.5]]];
+  // (the snow's edge runs out along each ridge by its own amount)
+  const N = B * 2, reach = j => (j % 2 ? 0.88 + 0.12 * Math.sin(j * 2.3 + B) : 1), at = (k, j) => {
+    const [r0, y0] = rings[k][j % 2], a = ((((j % N) + N) % N) / N) * Math.PI * 2;
+    let r = r0, y = y0;
+    if (k === 2) { const f = reach(j); r = rings[1][j % 2][0] + (r0 - rings[1][j % 2][0]) * f; y = rings[1][j % 2][1] + (y0 - rings[1][j % 2][1]) * f; }
+    return [Math.cos(a) * r, y, Math.sin(a) * r, j % 2];
+  };
+  // the snow lies a little thick: its edge stands proud of the needles, with a lip down to them
+  const proud = p => (lip ? [p[0] * 1.04, p[1] + 0.045, p[2] * 1.04, p[3]] : p);
+  const out = { leaf: [[], [], []], snow: [[], [], []] }; // positions, normals, shades
+  const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+  for (let b = 0; b < B; b++) {
+    // the bough's faces: [a, b, c, ring band, part (top, under, lip)]
+    const faces = [];
+    for (let j = 2 * b; j < 2 * b + 2; j++) {
+      for (let k = 0; k < 3; k++) {
+        const p00 = at(k, j), p01 = at(k, j + 1);
+        let p10 = at(k + 1, j), p11 = at(k + 1, j + 1);
+        if (k === 1) { p10 = proud(p10); p11 = proud(p11); }
+        if (k === 0) faces.push([p00, p10, p11, k, 'top']);
+        else { faces.push([p00, p10, p11, k, 'top']); faces.push([p00, p11, p01, k, 'top']); }
+      }
+      if (lip) {
+        const s0 = at(2, j), s1 = at(2, j + 1), t0 = proud(s0), t1 = proud(s1);
+        faces.push([t0, s0, s1, 1, 'lip']); faces.push([t0, s1, t1, 1, 'lip']);
+      }
+      faces.push([[0, -0.3, 0, 0], at(3, j), at(3, j + 1), 3, 'under']);
+    }
+    // each face turned to face out (or down, underneath)
+    for (const f of faces) {
+      va.fromArray(f[0]); vb.fromArray(f[1]).sub(va); vc.fromArray(f[2]).sub(va); vb.cross(vc);
+      const cx = (f[0][0] + f[1][0] + f[2][0]) / 3, cz = (f[0][2] + f[1][2] + f[2][2]) / 3;
+      if (f[4] === 'under' ? vb.y > 0 : vb.x * cx + vb.z * cz < 0) [f[1], f[2]] = [f[2], f[1]];
+    }
+    // smooth across the bough's back, crisp at its valleys and its hem (each bough, and each part of it, apart)
+    for (const part of ['top', 'under', 'lip']) {
+      const list = faces.filter(f => f[4] === part);
+      if (!list.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(f => [0, 1, 2].flatMap(v => f[v].slice(0, 3))), 3));
+      const nrm = smoothNormals(g, part === 'top' ? 80 : part === 'lip' ? 60 : 30).attributes.normal.array;
+      list.forEach((f, i) => {
+        const snow = part === 'lip' || (part === 'top' && (f[3] === 1 || (top && f[3] === 0))), o = out[snow ? 'snow' : 'leaf'];
+        for (let v = 0; v < 3; v++) {
+          const p = f[v], ridge = p[3] === 1, r = Math.hypot(p[0], p[2]);
+          // (snow's top leans its normals to the sky: it lies flat and catches the light)
+          const q = (i * 3 + v) * 3, up = snow && part === 'top' ? 0.6 : 0;
+          va.set(nrm[q], nrm[q + 1] + up, nrm[q + 2]).normalize();
+          o[0].push(p[0], p[1], p[2]); o[1].push(va.x, va.y, va.z);
+          const k = part === 'under' ? 0.62 : part === 'lip' ? 0.92 : snow ? (r < 0.05 ? 1 : ridge ? 1 : 0.9) : r < 0.05 ? 0.9 : ridge ? 1.06 : 0.74;
+          o[2].push(k, k, k);
+        }
+      });
+    }
   }
-  for (let i = 0; i < N; i++) {
-    const a = ring[i], b = ring[(i + 1) % N];
-    pos.push(0, 0.5, 0, ...b, ...a, 0, -0.3, 0, ...a, ...b);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  g.userData.shared = true;
-  return g;
-})());
+  const mk = ([pos, nor, col]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.userData.shared = true;
+    return g;
+  };
+  return (_tiers[key] = { leaf: mk(out.leaf), snow: mk(out.snow) });
+}
 // a palm frond: a broad leaf along +x that rises from the crown and droops at its tip, folded along its spine, its
 // edge cut into leaflets; it has an upper and an under side
 const frondGeo = () => _frond || (_frond = (() => {
@@ -285,18 +353,19 @@ export function tree(W, kind, x, z, s, y = W.floorAt(x, z) ?? 0) {
     }
   } else if (kind === 'pine') {
     const lc = leaf(), turns = [rng(), rng(), rng(), d()];
-    put(W, GEO.taper(7, 0.5), T.trunk, x, y + 0.9 * s, z, { sx: 0.26 * s, sy: 2.2 * s, sz: 0.26 * s, tint: footTint(0.78, 1) });
-    // four tiers of boughs, each smaller and lighter than the one below, snow lying on every one
+    const t = seeded(((W.seed | 0) * 7919) ^ (Math.round(x * 97) * 131) ^ Math.round(z * 89)), low = W.quality === 'low';
+    const sides = low ? 6 : 8, B = low ? 6 : 8, bark = barkTint(y, 2.3 * s, low ? 0 : sides);
+    // the trunk, flaring at the foot
+    put(W, GEO.softTaper(sides, 0.5), T.trunk, x, y + 0.95 * s, z, { sx: 0.27 * s, sy: 2.0 * s, sz: 0.27 * s, tint: bark });
+    put(W, GEO.softTaper(sides, 0.62), T.trunk, x, y + 0.16 * s, z, { sx: 0.4 * s, sy: 0.4 * s, sz: 0.4 * s, tint: bark });
+    // four tiers of boughs, each smaller and lighter than the one below and turned from it, snow lying along the
+    // shoulder of every bough, the top tier's tip under a cap of it
     const tiers = [[1.56, 1.5, 1.55], [1.26, 1.4, 2.35], [0.96, 1.25, 3.05], [0.64, 1.15, 3.7]];
     tiers.forEach(([r, h, cy], i) => {
-      const ry = turns[i] * 3;
-      put(W, tierGeo(), C1.set(lc).offsetHSL(0, 0, (i - 1.5) * 0.022).getHex(), x, y + cy * s, z, { sx: r * s, sy: h * s, sz: r * s, ry, tint: footTint(0.84, 1.06) });
-      put(W, tierGeo(), 0xffffff, x, y + (cy + h * 0.26) * s, z, { sx: r * 0.6 * s, sy: h * 0.5 * s, sz: r * 0.6 * s, ry, tint: footTint(0.9, 1) });
-      // a few dollops of snow out on the boughs
-      for (let k = 0; k < 2; k++) {
-        const sa = ry + (Math.floor(d() * 5) * 2 * Math.PI) / 5, rr = r * 0.8 * s;
-        put(W, GEO.mound(), 0xffffff, x + Math.cos(sa) * rr, y + (cy - h * 0.34) * s, z - Math.sin(sa) * rr, { sx: 0.24 * s, sy: 0.12 * s, sz: 0.2 * s, ry: sa });
-      }
+      const ry = turns[i] * 3, g = pineTier(B, i === 3, !low), Y = y + cy * s;
+      put(W, g.leaf, C1.set(lc).offsetHSL(0, 0, (i - 1.5) * 0.022).getHex(), x, Y, z, { sx: r * s, sy: h * s, sz: r * s, ry, tint: needleTint });
+      put(W, g.snow, 0xffffff, x, Y, z, { sx: r * s, sy: h * s, sz: r * s, ry, tint: snowTint });
+      d(); d(); // (where the dollops of snow used to go: drawn still, so what comes after keeps its looks)
     });
   } else if (kind === 'palm') {
     const dir = rng() * Math.PI * 2, lean = (0.9 + rng() * 0.6) * s, h = 3.6 * s;
