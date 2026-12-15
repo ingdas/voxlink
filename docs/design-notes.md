@@ -737,3 +737,13 @@ islands against the build before each change.
 ### Worlds and landmarks
 
 ### Places, Kubo, the sky and the sea
+
+- **The portal.** Its ring is a true arch now: sixteen wedge-shaped stones fitted round the opening, long and short
+  in turn and in the world's two colours, every edge chamfered and each stone a shade of its own, set a little
+  unevenly. A rounded lip lines the opening; what faces the opening, and the stones' faces near it, take the
+  portal's light. The keystone stands deeper with its gem in a setting, the stones at the ring's sides hold smaller
+  ones, a bead of light is set into each short stone, and the ring rests on a stepped plinth at each side (its slab
+  and steps bevelled, on the hub and the Keeper's Isle alike). Inside, the view sinks into the portal's colour
+  towards the rim so the middle reads far away, finer spiral arms turn against the main ones, specks of light drift
+  down the tube twinkling, the view ripples slowly and a thin line of light runs where it meets the lip
+  (`portalRing` in `js/world-layouts.js`, `wedgeGeo` in `js/world-kit.js`, `js/portal.js`).

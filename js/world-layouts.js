@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -1651,8 +1651,7 @@ function hub(W) {
   W.portal = { x: 0, z: pz };
   portalRing(W, 0, pz, 0, [T.pedestal[0], T.pedestal[1]], T.pedestal[2]);
   block(W, T.pedestal[0], 0, 0.12, pz, 3.6, 0.24, 1.3, { b: 0.04, tint: footTint(0.88, 1.03) });
-  put(W, GEO.box(), T.pedestal[1], 0, 0.06, pz + 0.95, { sx: 2.6, sy: 0.12, sz: 0.7, kind: 'ground' });
-  put(W, GEO.box(), T.pedestal[1], 0, 0.06, pz - 0.95, { sx: 2.6, sy: 0.12, sz: 0.7, kind: 'ground' });
+  for (const f of [-1, 1]) block(W, T.pedestal[1], 0, 0.06, pz + f * 0.95, 2.6, 0.12, 0.7, { b: 0.035, kind: 'ground', tint: footTint(0.84, 1.04) });
   for (const s of [-1, 1]) W.box(s * 1.55 - 0.35, 0, pz - 0.3, s * 1.55 + 0.35, 3.4, pz + 0.3, { sound: 'stone' });
   W.extras = W.extras || [];
   W.extras.push(() => {
@@ -1738,24 +1737,48 @@ function keeper(W) {
   W.clouds = 20; W.cloudR = 55; W.cloudY = -14; W.cloudScale = 1.3;
 }
 
-// a portal's ring of stones (two colours, a little bevel of the second on each), standing at (x, z) across ry, with a
-// keystone on top holding a gem of the portal's light and two small gems where the ring meets its pillars
+// a portal's ring of stones standing at (x, z) across ry: sixteen wedge-shaped stones fitted into a true arch, long
+// and short in turn and in two colours, every edge chamfered and each stone a shade of its own, set a little unevenly;
+// a rounded lip of the second colour lines the opening, and what faces the opening (and the stones' faces near it)
+// takes the portal's light. The keystone stands deeper, holding a gem of the portal's light in a setting on each face
+// (you see the portal from either side), the stones at its sides hold smaller ones, a bead of light is set into
+// each short stone, and the ring rests on a stepped plinth at each side. (Decoration only: its own random source.)
 function portalRing(W, x, z, ry, cols, light) {
-  const c = Math.cos(ry), s = Math.sin(ry);
+  const c = Math.cos(ry), s = Math.sin(ry), CY = 1.85;
   const at = (lx, y, lz = 0) => [x + lx * c + lz * s, y, z - lx * s + lz * c];
-  for (let k = 0; k < 14; k++) {
-    const a = (k / 14) * Math.PI * 2, r = 1.55;
-    // each stone bevelled, and a slimmer band of the other colour set into its face
-    putL(W, GEO.bevel(0.09), cols[k % 2], ...at(Math.cos(a) * r, 1.85 + Math.sin(a) * r), { sx: 0.66, sy: 0.66, sz: 0.5, ry, rz: a });
-    putL(W, GEO.box(), cols[(k + 1) % 2], ...at(Math.cos(a) * r, 1.85 + Math.sin(a) * r), { sx: 0.2, sy: 0.4, sz: 0.53, ry, rz: a });
+  const d = seeded(Math.round(x * 31 + z * 17) + 5);
+  const N = 16, span = (Math.PI * 2) / N, RI = 1.33, RO = 1.98, RS = 1.86;
+  const ctr = new THREE.Vector3(...at(0, CY)), ax = new THREE.Vector3(s, 0, c), lit = new THREE.Color(light);
+  const v = new THREE.Vector3(), lo = W.quality === 'low';
+  const tint = (p, n, col) => {
+    v.copy(p).sub(ctr);
+    v.addScaledVector(ax, -v.dot(ax));
+    const rad = v.length() || 1, inward = -n.dot(v) / rad;
+    if (inward > 0.5) col.lerp(lit, 0.38);
+    else if (Math.abs(n.dot(ax)) > 0.7) { const k = Math.max(0, 1 - (rad - RI) / 0.55); col.lerp(lit, 0.16 * k * k); }
+    if (n.y > 0.6 && inward < 0.5) col.multiplyScalar(1.05);
+    if (p.y < 0.9) col.multiplyScalar(0.8 + 0.2 * Math.max(0, p.y) / 0.9);
+  };
+  for (let k = 0; k < N; k++) {
+    const a = Math.PI / 2 + k * span, long = k % 2 === 0, side = k === N / 4 || k === (3 * N) / 4;
+    const dd = k === 0 ? 0.68 : side ? 0.6 : 0.52;
+    putL(W, wedgeGeo(RI, long ? RO : RS, span, dd, 0.05, 0.035), shade(cols[k % 2], 0.95 + d() * 0.08), ...at(0, CY, (d() - 0.5) * 0.024), { ry, rz: a - Math.PI / 2 + (d() - 0.5) * 0.016, tint });
+    // a bead of the portal's light in each short stone, on both faces
+    if (!long) for (const f of [-1, 1]) putL(W, GEO.octa(), light, ...at(Math.cos(a) * 1.6, CY + Math.sin(a) * 1.6, f * 0.265), { sx: 0.055, sy: 0.095, sz: 0.03, ry, rz: a - Math.PI / 2, kind: 'glow' });
   }
-  putL(W, GEO.bevel(0.09), cols[1], ...at(0, 1.85 + 1.62), { sx: 0.86, sy: 0.72, sz: 0.64, ry });
-  // a foot under each side of the ring
-  for (const side of [-1, 1]) putL(W, GEO.bevel(0.08), cols[0], ...at(side * 1.55, 0.36), { sx: 0.86, sy: 0.5, sz: 0.66, ry });
-  // gems on both faces (you see the portal from either side)
+  // the rounded lip lining the opening
+  putL(W, torusGeo(1.3, 0.075, lo ? 5 : 6, lo ? 36 : 44), shade(cols[1], 0.86), ...at(0, CY), { ry, sz: 1.75, tint });
+  // gems in their settings: the keystone's, and smaller ones at the ring's sides
   for (const f of [-1, 1]) {
-    put(W, GEO.octa(), light, ...at(0, 1.85 + 1.62, f * 0.33), { sx: 0.2, sy: 0.3, sz: 0.1, ry, kind: 'glow' });
-    for (const side of [-1, 1]) put(W, GEO.octa(), light, ...at(side * 1.62, 1.85, f * 0.27), { sx: 0.12, sy: 0.2, sz: 0.07, ry, kind: 'glow' });
+    for (const [gx, gy, gs, gz] of [[0, CY + 1.66, 1, 0.34], [-1.66, CY, 0.7, 0.3], [1.66, CY, 0.7, 0.3]]) {
+      putL(W, GEO.octa(), light, ...at(gx, gy, f * (gz + 0.02)), { sx: 0.15 * gs, sy: 0.24 * gs, sz: 0.08 * gs, ry, kind: 'glow' });
+      putL(W, GEO.cyl(8), shade(cols[1], 0.72), ...at(gx, gy, f * (gz - 0.01)), { sx: 0.2 * gs, sy: 0.06, sz: 0.25 * gs, rx: Math.PI / 2, ry });
+    }
+  }
+  // a stepped plinth under each side of the ring
+  for (const side of [-1, 1]) {
+    block(W, shade(cols[0], 0.84), ...at(side * 1.62, 0.16), 1.04, 0.32, 0.84, { b: 0.05, ry, tint: footTint(0.85, 1.02) });
+    block(W, cols[0], ...at(side * 1.62, 0.45), 0.82, 0.28, 0.68, { b: 0.05, ry, tint: footTint(0.9, 1.04) });
   }
 }
 
@@ -1781,7 +1804,8 @@ function gate(W) {
       put(W, GEO.blob(), T.flowers[k % T.flowers.length], x - u.x * 0.3, y + 0.2, z - u.z * 0.3, { sx: 0.13, sy: 0.13, sz: 0.13 });
     }
   }
-  put(W, GEO.box(), garden ? 0xb07a50 : T.pedestal[0], px, 0.12, pz, { sx: 3.6, sy: 0.24, sz: 1.3, ry });
+  block(W, garden ? 0xb07a50 : T.pedestal[0], px, 0.12, pz, 3.6, 0.24, 1.3, { b: 0.04, ry, tint: footTint(0.88, 1.03) });
+  for (const f of [-1, 1]) { const [x, z] = at(pa + f * 0.95, 0); block(W, garden ? 0xc99a6a : mix(T.pedestal[0], T.pedestal[1], 0.45), x, 0.06, z, 2.6, 0.12, 0.7, { b: 0.035, ry, tint: footTint(0.84, 1.04) }); }
   for (const s of [-1, 1]) {
     const [x, z] = at(pa, s * 1.55);
     W.box(x - 0.35, 0, z - 0.35, x + 0.35, 3.4, z + 0.35, { sound: 'stone' });

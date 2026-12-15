@@ -9,23 +9,34 @@ import { glows } from './looks.js';
 
 const vert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const frag = `uniform sampler2D view; uniform vec3 col; uniform float time; uniform float spin; varying vec2 vUv;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main(){
   vec2 p = vUv * 2.0 - 1.0;
   float r = length(p);
   if (r > 1.0) discard;
-  float a = atan(p.y, p.x);
+  float a = atan(p.y, p.x), lr = log(r + 0.04);
   // the view down a tube: magnified in the middle, twisting more towards the rim
   float tw = spin * (1.0 - r) * (0.5 + 0.25 * sin(time * 0.6));
   float ca = cos(tw), sa = sin(tw);
   vec2 q = mat2(ca, -sa, sa, ca) * p * (0.7 + 0.25 * r * r);
-  vec3 c = texture2D(view, q * 0.5 + 0.5).rgb * (1.0 - 0.5 * smoothstep(0.4, 1.0, r));
-  // three spiral arms and rings rushing inwards
-  float arms = smoothstep(0.3, 1.0, sin(3.0 * a + 7.0 * log(r + 0.04) - time * 2.2 * spin)) * smoothstep(0.12, 0.8, r);
-  float rings = pow(0.5 + 0.5 * sin(16.0 * r + time * 4.0 * spin), 8.0) * smoothstep(0.25, 1.0, r);
-  c += col * (arms * 0.6 + rings * 0.3);
-  // the rim glows, its edge white; a soft bright core that breathes
-  c += col * pow(r, 6.0) * 1.3 + vec3(smoothstep(0.93, 1.0, r) * 0.55);
-  c += mix(col, vec3(1.0), 0.5) * pow(1.0 - r, 4.0) * (0.22 + 0.08 * sin(time * 2.0));
+  q *= 1.0 + 0.012 * sin(r * 20.0 - time * 3.0) * spin; // a slow ripple, as on water
+  vec3 c = texture2D(view, q * 0.5 + 0.5).rgb;
+  // the tube's mouth: the view sinks into the portal's colour towards the rim, so the middle reads far away
+  c = mix(c, c * 0.55 + col * 0.25, smoothstep(0.5, 0.93, r));
+  // three soft spiral arms sweeping in, finer ones turning against them, and rings rushing inwards
+  float arms = smoothstep(0.15, 1.0, sin(3.0 * a + 7.0 * lr - time * 2.2 * spin)) * smoothstep(0.1, 0.8, r);
+  float fine = smoothstep(0.55, 1.0, sin(5.0 * a - 10.0 * lr - time * 1.4 * spin)) * smoothstep(0.3, 0.9, r);
+  float rings = pow(0.5 + 0.5 * sin(16.0 * r + time * 4.0 * spin), 10.0) * smoothstep(0.3, 1.0, r);
+  c += col * (arms * 0.5 + fine * 0.18 + rings * 0.25);
+  // specks of light drifting down the tube, shrinking as they go, each twinkling in its own time
+  vec2 g = vec2(a * 2.5, lr * 3.2 + time * 0.7 * spin), id = floor(g), f = fract(g) - 0.5;
+  float h = hash(id);
+  vec2 o = vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5;
+  float sp = step(0.6, h) * smoothstep(0.2, 0.02, length(f - o * 0.5)) * (0.55 + 0.45 * sin(time * 3.0 + h * 40.0));
+  c += mix(col, vec3(1.0), 0.65) * sp * 0.7 * smoothstep(0.12, 0.5, r);
+  // the rim glows, a white line at its edge; a soft bright core that breathes
+  c += col * smoothstep(0.8, 0.98, r) * 0.95 + vec3(smoothstep(0.91, 0.975, r) * 0.5);
+  c += mix(col, vec3(1.0), 0.5) * pow(1.0 - r, 3.0) * (0.24 + 0.08 * sin(time * 2.0));
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -56,14 +67,14 @@ export function makePortal({ view, color, radius = 1.25, motes = 16 }) {
   const u = { view: { value: view }, col: { value: col }, time: { value: 0 }, spin: { value: 1 } };
   // two discs back to back (not one two-sided disc: the outline pass only sees front faces, and would draw what's
   // behind the portal through it)
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), new THREE.ShaderMaterial({ uniforms: u, vertexShader: vert, fragmentShader: frag }));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 64), new THREE.ShaderMaterial({ uniforms: u, vertexShader: vert, fragmentShader: frag }));
   disc.material.addEventListener('dispose', () => view.dispose());
   const back = new THREE.Mesh(disc.geometry, disc.material);
   back.rotation.y = Math.PI;
   group.add(disc, back);
   // a thin ring of light just inside the stones
   const ringMat = new THREE.MeshBasicMaterial({ color: col.clone().lerp(new THREE.Color(0xffffff), 0.35), transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.04, 0.045, 6, 56), ringMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius - 0.02, 0.03, 8, 96), ringMat);
   ring.layers.set(LAYER_FX);
   group.add(ring);
   // the halo behind the stones

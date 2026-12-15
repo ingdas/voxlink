@@ -481,3 +481,21 @@ export function smoothNormals(geo, crease = 50) {
 
 // ---------- second pass helpers: places, Kubo and the sky ----------
 
+// one stone of an arch (a voussoir): it fills the ring between radii ri and ro across `span` radians (less `gap`
+// metres at each joint), d deep along z, every edge chamfered by b; its middle points up (+y) from the ring's centre
+// at the origin, its sides run along the ring's radii. Flat-shaded, cached by its sizes.
+export function wedgeGeo(ri, ro, span, d, b = 0.05, gap = 0.03) {
+  return geo(`wedge${ri}:${ro}:${span.toFixed(4)}:${d}:${b}:${gap}`, () => {
+    const rm = (ri + ro) / 2, hw = r => r * Math.tan(span / 2) - gap / 2, hw0 = hw(rm);
+    const g = bevelBox(hw0 * 2, ro - ri, d, b), p = g.attributes.position;
+    // each corner keeps its distance in from the stone's side, the sides now following the radii
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), r = p.getY(i) + rm;
+      p.setXY(i, Math.sign(x) * (hw(r) - (hw0 - Math.abs(x))), r);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+}
+// a smooth ring (torus) about z: radius r, tube t; cached
+export const torusGeo = (r, t, rs = 8, ts = 48) => geo(`torus${r}:${t}:${rs}:${ts}`, () => new THREE.TorusGeometry(r, t, rs, ts));
