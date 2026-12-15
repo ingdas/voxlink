@@ -721,3 +721,19 @@ thing, not more realism. Detail that is added draws from a random source of its 
   phones is untested. Every one of the 50 islands was compared with the old build on a half-metre grid: where
   loose blocks may lie, the surfaces to stand on and the landmark's spot are identical, and the whole browser
   suite (21 suites) passes.
+
+## 2026-12-16 · A second pass over the visuals: smoother, more detailed models
+
+Every model is redone again, one commit each, with a before/after still of each from a fixed camera
+(`tools/shots.mjs`). Same look (toon steps, ink outlines, chunky cartoon shapes), pushed further: round things
+are smooth-shaded (`smoothNormals` in `js/world-kit.js`: soft curves under the toon steps instead of facets,
+edges sharper than a crease angle stay crisp) and have the segments to read round, hard things get bevels and
+proper joints, and every model gains the secondary parts and shades that make it read up close. Detail draws from
+the decoration random source, never a layout's, and no collider moves: `tools/layout-print.mjs` checks all 50
+islands against the build before each change.
+
+### Shared models
+
+### Worlds and landmarks
+
+### Places, Kubo, the sky and the sea

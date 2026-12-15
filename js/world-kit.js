@@ -333,6 +333,8 @@ export const GEO = {
   // a lumpy ball (boulders, leafy crowns): one of a few fixed shapes, k picks which
   lump: (k = 0, detail = 1) => geo(`lump${k % 4}:${detail}`, () => lumpGeo(k % 4, detail)),
   // a five-sided, slightly leaning shard (ice, crystal): unit height, standing on its base
+  // a smooth ball (smooth-shaded icosphere): detail 2 for things you walk up to, 1 for small or far ones
+  ball: (detail = 2) => geo('ball' + detail, () => new THREE.IcosahedronGeometry(1, detail)),
   shard: () => geo('shard', () => { const g = new THREE.CylinderGeometry(0.34, 1, 1, 5).translate(0, 0.5, 0); const c = new THREE.ConeGeometry(0.34, 0.42, 5).translate(0, 1.21, 0); return mergeGeos([g, c]); }),
 };
 
@@ -431,3 +433,51 @@ export function sharedDot() {
   if (!dot) { dot = dotTexture(); dot.userData.shared = true; }
   return dot;
 }
+
+// Smooth shading for any shape: each corner's normal becomes the average of the faces that meet there, except across
+// edges sharper than `crease` degrees, which stay crisp (a log's cut end, a cap's rim). Rounded things (leafy
+// crowns, snow, bodies, mushroom caps) read as soft curves under the toon steps instead of facets. Returns a
+// non-indexed geometry (the one given, or a non-indexed copy of an indexed one).
+export function smoothNormals(geo, crease = 50) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const pa = g.attributes.position, n = pa.count, cos = Math.cos((crease * Math.PI) / 180);
+  const fn = new Float32Array(n * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < n; i += 3) {
+    a.fromBufferAttribute(pa, i); b.fromBufferAttribute(pa, i + 1).sub(a); c.fromBufferAttribute(pa, i + 2).sub(a);
+    b.cross(c); // (area-weighted)
+    for (let k = 0; k < 3; k++) fn.set([b.x, b.y, b.z], (i + k) * 3);
+  }
+  const groups = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(pa.getX(i) * 1e4)},${Math.round(pa.getY(i) * 1e4)},${Math.round(pa.getZ(i) * 1e4)}`;
+    let l = groups.get(k);
+    if (!l) groups.set(k, (l = []));
+    l.push(i);
+  }
+  const unit = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const x = fn[i * 3], y = fn[i * 3 + 1], z = fn[i * 3 + 2], l = Math.hypot(x, y, z) || 1;
+    unit[i * 3] = x / l; unit[i * 3 + 1] = y / l; unit[i * 3 + 2] = z / l;
+  }
+  const out = new Float32Array(n * 3);
+  for (const list of groups.values()) for (const i of list) {
+    let sx = 0, sy = 0, sz = 0;
+    for (const j of list) {
+      if (unit[i * 3] * unit[j * 3] + unit[i * 3 + 1] * unit[j * 3 + 1] + unit[i * 3 + 2] * unit[j * 3 + 2] < cos) continue;
+      sx += fn[j * 3]; sy += fn[j * 3 + 1]; sz += fn[j * 3 + 2];
+    }
+    const l = Math.hypot(sx, sy, sz) || 1;
+    out[i * 3] = sx / l; out[i * 3 + 1] = sy / l; out[i * 3 + 2] = sz / l;
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return g;
+}
+
+// ---------- second pass helpers: shared models ----------
+
+
+// ---------- second pass helpers: worlds and landmarks ----------
+
+
+// ---------- second pass helpers: places, Kubo and the sky ----------
+

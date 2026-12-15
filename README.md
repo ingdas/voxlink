@@ -215,6 +215,23 @@ PLAYWRIGHT_DIR=… node tests/e2e/run.mjs gift hud                              
 
 Playwright isn't a dependency of the game; point `PLAYWRIGHT_DIR` at any folder whose `node_modules` has it.
 
+## Judging a change to the looks
+
+Two tools for changes to how things look. `tools/shots.mjs` renders fixed-camera stills (a camera per shot, the
+page's clock and `Math.random` in the script's hands) from any checkout, so a `git archive` of the last commit and
+the working tree give before and after shots that line up, side by side with `--compare`, with each frame's
+triangles and draw calls. `tools/layout-print.mjs` fingerprints all 50 islands (colliders, where loose blocks may
+lie and where you can stand on a half-metre grid, where the blocks lie at the start, the sparks) and lists any island
+that differs from another checkout's fingerprint: a change to the looks should leave every island the same.
+
+```
+git archive HEAD | tar -x -C /tmp/before
+PLAYWRIGHT_DIR=… node tools/shots.mjs shots.json --root=/tmp/before --out=/tmp/shots-before
+PLAYWRIGHT_DIR=… node tools/shots.mjs shots.json --out=/tmp/shots-after --compare=/tmp/shots-before
+PLAYWRIGHT_DIR=… node tools/layout-print.mjs --root=/tmp/before --out=/tmp/before.json             # ~1 minute
+PLAYWRIGHT_DIR=… node tools/layout-print.mjs --out=/tmp/after.json --compare=/tmp/before.json
+```
+
 ## Debug mode
 
 Open with `?debug` for a panel to play any figure, quick-solve, solve a part, win instantly,
