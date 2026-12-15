@@ -18,6 +18,8 @@
 //     "place": "isle" | "garden" | "opening" | "finale",
 //     "cam": { "pos": [x,y,z], "look": [x,y,z], "fov": 50 },
 //                                     metres from the island's middle (the figure on its pedestal is the origin);
+//     "local": true,                  in the island's own coordinates, as its layout code places things (it may
+//                                     stand turned in its archipelago); without it, in the scene's;
 //     "rel": "portal" | "<level id>", the camera is relative to the world's portal or that figure's island instead;
 //     "at": 1.5,                      seconds of game time before the still (cutscenes: seconds into them);
 //     "kubo": false,                  Kubo out of the shot (default), or a pose { pos, face?, ground? };
@@ -142,7 +144,11 @@ async function stage(P, s) {
     if (s.rel === 'portal') off = await p.evaluate(() => window.__art.portal());
     else if (s.rel) off = await p.evaluate(id => window.__art.island(id), s.rel);
     if (!off) throw new Error(`no offset for ${s.rel}`);
-    const add = v => v.map((x, k) => x + off[k]);
+    // local: the coordinates are the island's own, as its layout code places things (islands stand turned by
+    // quarter turns in their archipelago; the active one's turn is game.world.spin)
+    const spin = s.local ? await p.evaluate(() => window.__voxlink.game.world.spin || 0) : 0;
+    const c = Math.round(Math.cos(spin)), sn = Math.round(Math.sin(spin));
+    const add = ([x, y, z]) => [x * c + z * sn + off[0], y + off[1], -x * sn + z * c + off[2]];
     await p.evaluate(c => window.__art.camera(c), { pos: add(s.cam.pos), look: add(s.cam.look), fov: s.cam.fov ?? 50 });
   } else if (!cine) throw new Error(`${s.name}: no cam`);
   if (s.eval) {
