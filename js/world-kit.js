@@ -614,3 +614,90 @@ export function wedgeGeo(ri, ro, span, d, b = 0.05, gap = 0.03) {
 }
 // a smooth ring (torus) about z: radius r, tube t; cached
 export const torusGeo = (r, t, rs = 8, ts = 48) => geo(`torus${r}:${t}:${rs}:${ts}`, () => new THREE.TorusGeometry(r, t, rs, ts));
+// a convex solid from its triangles (flat [x,y,z, x,y,z, x,y,z, ...], any winding): each turned to face away from the
+// origin (which must lie inside), flat-shaded
+function convexGeo(pos) {
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < pos.length; i += 9) {
+    a.fromArray(pos, i); b.fromArray(pos, i + 3); c.fromArray(pos, i + 6);
+    const n = b.clone().sub(a).cross(c.clone().sub(a)), m = a.add(b).add(c);
+    if (n.dot(m) < 0) for (let k = 0; k < 3; k++) { const t = pos[i + 3 + k]; pos[i + 3 + k] = pos[i + 6 + k]; pos[i + 6 + k] = t; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+// a prism of a closed convex outline (points [x, y] round it) from z = -0.5 to 0.5, with its ends (caps: which)
+function prismOf(outline, caps = [-0.5, 0.5]) {
+  const pos = [], n = outline.length;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = outline[i], [x1, y1] = outline[(i + 1) % n];
+    pos.push(x0, y0, -0.5, x1, y1, -0.5, x1, y1, 0.5, x0, y0, -0.5, x1, y1, 0.5, x0, y0, 0.5);
+  }
+  for (const z of caps) for (let i = 1; i < n - 1; i++) pos.push(...outline[0], z, ...outline[i], z, ...outline[i + 1], z);
+  return convexGeo(pos);
+}
+// a beam (or post) one unit square across with its long edges cut off by c of its width, one long along z (a post:
+// axis 'y', along y; 'post': the same with no bottom, which is never seen): scaled to any size, its chamfers catch
+// the light like a planed or dressed edge
+export const prismGeo = (c = 0.2, axis = 'z') => geo(`prism${c}${axis}`, () => {
+  const h = 0.5, g = prismOf([[-h + c, -h], [h - c, -h], [h, -h + c], [h, h - c], [h - c, h], [-h + c, h], [-h, h - c], [-h, -h + c]], axis === 'post' ? [-0.5] : undefined);
+  return axis === 'z' ? g : g.rotateX(Math.PI / 2);
+});
+// a plank one long (along x), 0.44 wide and 0.06 thick, its top edges cut off and its ends weathered darker
+// (shades in its own colours, which multiply the colour it's put in); v picks one of three ways the wear lies
+export const plankGeo = (v = 0) => geo(`plank${v % 3}`, () => {
+  const W = 0.22, H = 0.03, c = 0.016, prof = [[-W, -H], [-W, H - c], [-W + c, H], [W - c, H], [W, H - c], [W, -H]];
+  const xs = [-0.5, 0, 0.5], pos = [];
+  // (the top and its cut edges in two lengths, for the shading along it; the sides, mostly hidden, in one)
+  for (let s = 0; s < 2; s++) for (let i = 1; i < prof.length - 2; i++) {
+    const [z0, y0] = prof[i], [z1, y1] = prof[i + 1], xa = xs[s], xb = xs[s + 1];
+    pos.push(xa, y0, z0, xb, y0, z0, xb, y1, z1, xa, y0, z0, xb, y1, z1, xa, y1, z1);
+  }
+  for (const i of [0, prof.length - 2]) {
+    const [z0, y0] = prof[i], [z1, y1] = prof[i + 1];
+    pos.push(-0.5, y0, z0, 0.5, y0, z0, 0.5, y1, z1, -0.5, y0, z0, 0.5, y1, z1, -0.5, y1, z1);
+  }
+  for (const x of [-0.5, 0.5]) for (let i = 1; i < prof.length - 1; i++) pos.push(x, prof[0][1], prof[0][0], x, prof[i][1], prof[i][0], x, prof[i + 1][1], prof[i + 1][0]);
+  const g = convexGeo(pos), p = g.attributes.position, col = new Float32Array(p.count * 3);
+  const [e0, m, e1] = [[0.84, 1, 0.86], [0.8, 1.02, 0.93], [0.9, 0.97, 0.82]][v % 3];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), k = x < 0 ? m + (e0 - m) * -2 * x : m + (e1 - m) * 2 * x;
+    col.fill(k, i * 3, i * 3 + 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+});
+// shapes merged into one vertex-coloured geometry, for small things that move as one (gates, doors): parts are
+// [geo, color, matrix]; the geometries given are left alone
+export function mergeColored(parts) {
+  const list = parts.map(([g0, color, m]) => {
+    const g = (g0.index ? g0.toNonIndexed() : g0.clone()).applyMatrix4(m), n = g.attributes.position.count, c = new THREE.Color(color), own = g.attributes.color;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r * (own ? own.getX(i) : 1); col[i * 3 + 1] = c.g * (own ? own.getY(i) : 1); col[i * 3 + 2] = c.b * (own ? own.getZ(i) : 1); }
+    return { g, col };
+  });
+  let n = 0;
+  for (const { g } of list) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  let o = 0;
+  for (const { g, col: c } of list) {
+    pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(c, o * 3);
+    o += g.attributes.position.count;
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.computeBoundingSphere();
+  return out;
+}
+// a cylinder with no bottom (posts standing in something, the bottom never seen; open: no top either: ropes, bands),
+// n sides, smooth round, one tall and one in radius, centred
+export const tubeGeo = (n = 8, open = false) => geo(`tube${n}${open}`, () => {
+  const g = new THREE.CylinderGeometry(1, 1, 1, n, 1, open);
+  if (!open) { const [side, top] = g.groups; g.setIndex(Array.from(g.index.array).slice(side.start, top.start + top.count)); g.clearGroups(); }
+  return g;
+});

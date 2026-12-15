@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { PEDESTAL_TOP } from './world.js';
 import { thrive } from './looks.js';
 import { coastOf } from './sea.js';
-import { Batch, GEO, projectInside } from './world-kit.js';
+import { Batch, GEO, projectInside, seeded, prismGeo, plankGeo, torusGeo, tubeGeo, bevelBox, mergeColored } from './world-kit.js';
 import { toon, LAYER_OVERLAY } from './render.js';
 import { mergeFigure, mulberry32 } from './voxels.js';
 import { expandLevel } from './levels.js';
@@ -40,8 +40,8 @@ export const STYLES = {
   farm: { base: 0x9a6b4f, planks: [0xd9b27a, 0xc9a06a], rail: 0xf4efe6, post: 0xc0392b, top: 'hay', sound: 'wood' },
   frost: { base: 0x5aaee6, planks: [0xbfe8ff, 0x9ad8ff], rail: 0xdff4ff, post: 0x7cc4f0, cap: 0xffffff, top: 'ice', sound: 'ice' },
   frostwood: { base: 0x5c3f2e, planks: [0x8a6a52, 0x7a5a48], rail: 0x6b4a36, railTop: 0xf4f7ff, post: 0x6b4a36, round: true, cap: 0xffffff, edge: 0xf4f7ff, top: 'lantern', sound: 'wood' },
-  reef: { base: 0xb08850, planks: [0xead48e, 0xdcc076], rail: 0xb8935a, rails: [[0.5, 0.05, 0.05], [0.88, 0.05, 0.05]], post: 0xc9b06a, round: true, top: 'torch', sound: 'wood' },
-  cove: { base: 0x5a4a3c, planks: [0x8a7560, 0x7a6552], rail: 0xd9c49a, rails: [[0.5, 0.06, 0.06], [0.88, 0.06, 0.06]], post: 0x5c4a3c, round: true, postW: 0.2, top: 'lantern', sound: 'wood' },
+  reef: { base: 0xb08850, planks: [0xead48e, 0xdcc076], rail: 0xb8935a, rails: [[0.5, 0.05, 0.05], [0.88, 0.05, 0.05]], rope: true, post: 0xc9b06a, round: true, top: 'torch', sound: 'wood' },
+  cove: { base: 0x5a4a3c, planks: [0x8a7560, 0x7a6552], rail: 0xd9c49a, rails: [[0.5, 0.06, 0.06], [0.88, 0.06, 0.06]], rope: true, post: 0x5c4a3c, round: true, postW: 0.2, top: 'lantern', sound: 'wood' },
   starfall: { base: 0x5a4a8a, planks: [0x9d8fd0, 0x8a7bc0], rail: 0x6ee7ff, railKind: 'glow', post: 0xb693f5, edge: 0x6ee7ff, edgeKind: 'glow', top: 'crystal', sound: 'crystal' },
   moon: { base: 0x4f4c60, planks: [0xa9a5ba, 0x9a96ad], rail: 0xcfcbe0, post: 0x6f6a85, edge: 0xffd23f, top: 'beacon', sound: 'stone' },
   cliffs: { base: 0xb9b0a0, planks: [0xeee8da, 0xe0d9c8], rail: 0xd8d2c4, rails: [[0.3, 0.6, 0.3]], post: 0xc9c2b2, postW: 0.32, piers: true, cap: 0xeee8da, top: 'flowers', sound: 'stone' },
@@ -75,6 +75,241 @@ export function makeBeacon() {
   };
   beacon.dispose = () => { beam.geometry.dispose(); beamMat.dispose(); mark.material.dispose(); tex.dispose(); };
   return beacon;
+}
+
+// ---- what a bridge is made of (the worlds' archipelagos and the Keeper's Isle alike) ----
+// The parts in a world's style S, put into the batch B: planks with their top edges cut off and weathered ends over
+// a deck with its edge beams showing; rails that are chamfered beams (a stone parapet is laid in blocks under a
+// coping; in the cove and on the reef, ropes sag from post to post); braces from post to post under the deck; posts
+// chamfered with a pointed top (or a cap), or round with a lighter sawn end (a rope lashing in the cove), darker
+// towards their foot and wet and mossy where they stand in the sea; stone piers on a footing under a corbel with
+// string courses up them; the world's lamp on a newel. sea: the sea's height (null over the void); lo (phones): the
+// plain shapes.
+const IRON = 0x3a3a44, MOSS = new THREE.Color(0x4f6b3a);
+export function bridgeKit(B, S, { lo = false, seed = 1, sea = null, flowers = [0xff8fc7, 0xffd23f, 0xffffff] } = {}) {
+  const r = seeded(seed), C = new THREE.Color(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
+  const shade = (hex, k) => C.set(hex).multiplyScalar(k).getHex();
+  const rails = S.rails || [[0.42, 0.08, 0.09], [0.86, 0.08, 0.09]], wall = rails[0][1] >= 0.3;
+  const wet = (p, n, c, box) => {
+    if (n.y > 0.9) { c.multiplyScalar(S.round ? 1.35 : 1.08); return; } // (a round post's sawn end, lighter)
+    const k = (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y);
+    c.multiplyScalar(0.8 + 0.2 * Math.min(1, k * 1.5));
+    if (sea !== null && p.y < sea + 0.4) { c.lerp(MOSS, 0.35); c.multiplyScalar(0.8); }
+  };
+  // something round from p to q ([x, y, z]), rad thick
+  const rod = (geo, color, p, q, rad) => {
+    V.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    const L = V.length();
+    Q.setFromUnitVectors(UPV, V.divideScalar(L || 1));
+    M4.compose(new THREE.Vector3((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2), Q, new THREE.Vector3(rad, L + rad, rad));
+    B.add(geo, color, M4, 'solid');
+  };
+  // a bevelled block of real size (the bevel stays b wide)
+  const blk = (x, y, z, w, h, d, ry, color, b = 0.05, tint = null) => {
+    M4.compose(V.set(x, y, z), Q.setFromAxisAngle(UPV, ry), new THREE.Vector3(1, 1, 1));
+    B.own(bevelBox(w, h, d, Math.min(b, w * 0.3, h * 0.3, d * 0.3)), color, M4, 'solid', tint);
+  };
+  const kit = {
+    // a plank across the way at (x, y, z) (y: its middle), len long, wid wide, turned ry
+    plank(x, y, z, len, wid, ry, color, kind = 'ground', thick = 0.06) {
+      if (lo) B.put(GEO.box(), color, x, y, z, { sx: len, sy: thick, sz: wid, ry, kind });
+      else B.put(plankGeo(Math.floor(r() * 3)), shade(color, 0.95 + r() * 0.09), x, y, z, { sx: len, sy: thick / 0.06, sz: wid / 0.44, ry, kind });
+    },
+    // a beam from a to b ([x, z]) at height y, sy tall and sw wide, its long edges cut off by c of its width
+    beam(a, b, y, sy, sw, color, kind = 'solid', c = 0.22) {
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      B.put(lo || !c ? GEO.box() : prismGeo(c), color, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, { sx: sw, sy, sz: Math.hypot(dx, dz) + 0.02, ry: Math.atan2(dx, dz), kind });
+    },
+    // the deck under the planks from a to b, its edge beams showing under the planks' ends
+    deck(a, b, y) {
+      kit.beam(a, b, y - 0.12, 0.16, 2 * HW - (lo ? 0 : 0.1), S.base, 'solid', 0);
+      if (lo) return;
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+      for (const s of [-1, 1]) { const o = s * (HW - 0.06); kit.beam([a[0] + nx * o, a[1] + nz * o], [b[0] + nx * o, b[1] + nz * o], y - 0.15, 0.2, 0.13, shade(S.base, 0.82), 'ground', 0); }
+    },
+    // the rails along a stretch at deck height y (line: its straight pieces; at: where its posts stand)
+    railing(line, at, y) {
+      if (S.rope && !lo) for (let i = 1; i < at.length; i++) for (const [h] of rails) kit.rope(at[i - 1], at[i], y + h, S.rail);
+      // braces from post to post under the deck, down towards the sea, leaning one way and the next in turn
+      if (sea !== null && !wall && !lo) for (let i = 1; i < at.length; i++) {
+        const [p, q] = i % 2 ? [at[i - 1], at[i]] : [at[i], at[i - 1]];
+        rod(GEO.box(), shade(S.post, 0.88), [p[0], y - 0.26, p[1]], [q[0], Math.max(sea + 0.35, y - 1.6), q[1]], 0.06);
+      }
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1], b = line[i];
+        if (!S.rope || lo) for (const [h, sy, sw] of rails) (wall ? kit.wall : kit.beam)(a, b, y + h, sy, sw, S.rail, S.railKind || 'solid');
+        if (S.railTop || (wall && !lo)) { const [h, sy, sw] = rails[rails.length - 1]; kit.beam(a, b, y + h + sy / 2 + 0.03, 0.06, sw + (wall ? 0.1 : 0.04), S.railTop || S.cap || shade(S.rail, 1.06), 'solid', 0.3); }
+        if (S.edge) kit.beam(a, b, y + 0.02, 0.06, 0.16, S.edge, S.edgeKind || 'ground', 0.3);
+      }
+    },
+    // a rope from post to post, sagging between them
+    rope(a, b, y, color) {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), sag = Math.min(0.13, 0.055 * L);
+      const pt = t => [a[0] + (b[0] - a[0]) * t, y - sag * 4 * t * (1 - t), a[1] + (b[1] - a[1]) * t];
+      for (let i = 0; i < 3; i++) rod(tubeGeo(5, true), color, pt(i / 3), pt((i + 1) / 3), 0.032);
+    },
+    // a parapet from a to b: dressed blocks along it, each a shade of its own (its coping: railing)
+    wall(a, b, y, sy, sw, color, kind = 'solid') {
+      if (lo) return kit.beam(a, b, y, sy, sw, color, kind, 0);
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), n = Math.max(1, Math.round(L / 1.1)), ry = Math.atan2(dx, dz);
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n;
+        B.put(GEO.box(), shade(color, 0.93 + r() * 0.1), a[0] + dx * t, y, a[1] + dz * t, { sx: sw, sy, sz: L / n - 0.035, ry, kind });
+      }
+    },
+    // a post at (x, z) up to `top`, h tall, w across, turned ry (a newel carries a lamp: no point)
+    post(x, z, top, h, w, ry, newel) {
+      const y = top - h / 2;
+      if (S.round) {
+        B.put(lo ? GEO.cyl(8) : tubeGeo(8), S.post, x, y, z, { sx: w * 0.6, sy: h, sz: w * 0.6, tint: lo ? null : wet });
+        if (S.cap) B.put(lo ? GEO.box() : GEO.dome(), S.cap, x, top + (lo ? 0.03 : 0), z, lo ? { sx: w + 0.06, sy: 0.07, sz: w + 0.06 } : { sx: w * 0.66, sy: 0.09, sz: w * 0.66 });
+        if (S.rope && !lo) B.put(tubeGeo(8, true), shade(S.rail, 0.85), x, top - 0.17, z, { sx: w * 0.65, sy: 0.1, sz: w * 0.65 }); // a lashing
+        return;
+      }
+      B.put(lo ? GEO.box() : prismGeo(0.16, 'post'), S.post, x, y, z, { sx: w, sy: h, sz: w, ry, tint: lo ? null : wet });
+      if (S.cap) B.put(lo ? GEO.box() : prismGeo(0.2, 'y'), S.cap, x, top + 0.035, z, { sx: w + 0.07, sy: 0.08, sz: w + 0.07, ry });
+      else if (!newel) B.put(GEO.cone(4), S.post, x, top + 0.05, z, { sx: w * 0.78, sy: 0.1, sz: w * 0.78, ry: ry + Math.PI / 4 });
+    },
+    // a stone pier (sx across the way, sz along it; round: a landing's, sx its width) from y - sy/2 to y + sy/2, on a
+    // footing at the waterline and under a corbel, with string courses up it
+    pier(x, y, z, sx, sy, sz, ry, round = false) {
+      const top = y + sy / 2, bot = y - sy / 2;
+      if (round) B.put(GEO.cyl(lo ? 10 : 16), S.post, x, y, z, { sx: sx / 2, sy, sz: sz / 2, tint: lo ? null : wet });
+      else B.put(lo ? GEO.box() : prismGeo(0.1, 'y'), S.post, x, y, z, { sx, sy, sz, ry, tint: lo ? null : wet });
+      if (lo) return;
+      const ring = (yy, h, grow, color, tint = null, plain = false) => {
+        if (round) B.put(plain ? tubeGeo(16, true) : GEO.cyl(16), color, x, yy, z, { sx: sx / 2 + grow, sy: h, sz: sz / 2 + grow, tint });
+        else if (plain) B.put(GEO.box(), color, x, yy, z, { sx: sx + grow * 2, sy: h, sz: sz + grow * 2, ry });
+        else blk(x, yy, z, sx + grow * 2, h, sz + grow * 2, ry, color, 0.04, tint);
+      };
+      ring(top - 0.1, 0.2, 0.08, shade(S.post, 1.08));
+      if (sea !== null) ring(sea + 0.15, 0.6, 0.12, shade(S.post, 0.85), wet);
+      for (let yy = (sea ?? bot) + 2.2; yy < top - 1; yy += 2.2) ring(yy, 0.09, 0.035, shade(S.post, 0.92), null, true);
+    },
+    // the round deck of a landing at (x, z), radius R, with a darker ring beam round its edge
+    landing(x, z, y, R) {
+      B.put(GEO.cyl(lo ? 16 : 32), S.base, x, y - 0.12, z, { sx: R - (lo ? 0 : 0.06), sy: 0.16, sz: R - (lo ? 0 : 0.06) });
+      if (!lo) B.put(GEO.cyl(32), shade(S.base, 0.82), x, y - 0.15, z, { sx: R + 0.005, sy: 0.2, sz: R + 0.005 });
+    },
+    // the world's lamp on a newel post, its foot at height y
+    lamp(x, y, z, ry) {
+      const c = Math.cos(ry), sn = Math.sin(ry);
+      // (o: [across, up, along] from the post's top)
+      const put = (geo, color, [ox, oy, oz], [sx, sy, sz], o = {}) => B.put(geo, color, x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c, { sx, sy, sz, ry, ...o });
+      const n = lo ? 8 : 12;
+      switch (S.top) {
+        case 'flowers':
+          // a pot with a rolled rim, its earth, a mound of leaves and a posy
+          put(GEO.taper(n, 1.25), 0xd9774a, [0, 0.1, 0], [0.15, 0.2, 0.15], { tint: lo ? null : (p, nn, cc, box) => cc.multiplyScalar(0.82 + 0.2 * (p.y - box.min.y) / (box.max.y - box.min.y)) });
+          put(lo ? GEO.cyl(8) : torusGeo(0.18, 0.032, 5, 14), 0xc0623a, [0, 0.2, 0], lo ? [0.2, 0.04, 0.2] : [1, 1, 1], lo ? {} : { rx: Math.PI / 2, ry: 0 });
+          put(GEO.cyl(n), 0x5a3d2a, [0, 0.205, 0], [0.16, 0.02, 0.16]);
+          for (let i = 0; i < 3; i++) put(GEO.ball(1), 0x5fae4f, [Math.cos(i * 2.1) * 0.07, 0.25 + (i % 2) * 0.03, Math.sin(i * 2.1) * 0.07], [0.1, 0.08, 0.1]);
+          for (let i = 0; i < 5; i++) put(GEO.ico(), flowers[i % flowers.length], [Math.cos(i * 1.257) * 0.11, 0.32 + (i % 2) * 0.04, Math.sin(i * 1.257) * 0.11], [0.06, 0.06, 0.06]);
+          break;
+        case 'hay':
+          // a bale, tied twice
+          put(lo ? GEO.box() : GEO.bevel(0.18), 0xe9c75a, [0, 0.14, 0], [0.42, 0.28, 0.32]);
+          for (const o of [-0.1, 0.1]) put(GEO.box(), 0xb8892e, [o, 0.14, 0], [0.03, 0.29, 0.33]);
+          break;
+        case 'ice':
+        case 'crystal': {
+          // a cluster of shards on a cap
+          const k = S.top === 'ice' ? 0xc8f0ff : 0xff9ee8;
+          put(GEO.shard(), k, [0, 0, 0], [0.07, 0.24, 0.07], { kind: 'glow' });
+          if (!lo) {
+            put(GEO.shard(), k, [0.07, 0, 0.03], [0.045, 0.14, 0.045], { rz: -0.4, kind: 'glow' });
+            put(GEO.shard(), k, [-0.06, 0, -0.04], [0.04, 0.12, 0.04], { rz: 0.45, rx: -0.2, kind: 'glow' });
+          }
+          break;
+        }
+        case 'lantern':
+          // a lantern: a base, corner bars round warm glass, a roof with a knob
+          put(lo ? GEO.box() : GEO.bevel(0.15), 0x3a2a20, [0, 0.03, 0], [0.26, 0.06, 0.26]);
+          put(GEO.box(), 0xffd27a, [0, 0.17, 0], [0.15, 0.21, 0.15], { kind: 'glow' });
+          if (!lo) for (const [ox, oz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) put(GEO.box(), 0x3a2a20, [ox * 0.085, 0.17, oz * 0.085], [0.03, 0.23, 0.03]);
+          put(GEO.box(), 0x3a2a20, [0, 0.295, 0], [0.24, 0.03, 0.24]);
+          put(GEO.cone(4), 0x3a2a20, [0, 0.37, 0], [0.2, 0.13, 0.2], { ry: ry + Math.PI / 4 });
+          if (!lo) put(GEO.ico(), 0x3a2a20, [0, 0.45, 0], [0.035, 0.035, 0.035]);
+          break;
+        case 'torch':
+          // a basket of wicker with a flame in it
+          put(GEO.taper(n, 1.5), 0x8a6a3c, [0, 0.08, 0], [0.09, 0.14, 0.09]);
+          put(GEO.cyl(n), 0x6b4f2c, [0, 0.15, 0], [0.14, 0.03, 0.14]);
+          put(GEO.ball(1), 0xff8a30, [0, 0.22, 0], [0.1, 0.11, 0.1], { kind: 'glow' });
+          put(GEO.cone(8), 0xffc060, [0, 0.33, 0], [0.075, 0.16, 0.075], { kind: 'glow' });
+          break;
+        case 'beacon':
+          // a lamp of glass on a metal ring, a little aerial over it
+          put(lo ? GEO.box() : GEO.bevel(0.15), 0x3a3850, [0, 0.04, 0], [0.24, 0.08, 0.24]);
+          put(GEO.cyl(n), 0x8a879e, [0, 0.095, 0], [0.14, 0.03, 0.14]);
+          put(GEO.dome(), 0x4cc9f0, [0, 0.1, 0], [0.12, 0.14, 0.12], { kind: 'glow' });
+          if (!lo) { put(GEO.cyl(6), 0x8a879e, [0, 0.29, 0], [0.01, 0.12, 0.01]); put(GEO.ico(), 0xffd23f, [0, 0.36, 0], [0.025, 0.025, 0.025], { kind: 'glow' }); }
+          break;
+        case 'rune':
+          // a rune-stone of light turned on its point over a cap, a ring of light round it
+          put(lo ? GEO.box() : GEO.bevel(0.15), shade(S.post, 1.1), [0, 0.04, 0], [0.26, 0.08, 0.26]);
+          put(GEO.box(), 0x9cf5ff, [0, 0.26, 0], [0.13, 0.13, 0.13], { rx: Math.PI / 4, rz: Math.PI / 4, kind: 'glow' });
+          if (!lo) put(torusGeo(0.15, 0.012, 4, 16), 0x9cf5ff, [0, 0.26, 0], [1, 1, 1], { rx: Math.PI / 2, ry: 0, kind: 'glow' });
+          break;
+      }
+    },
+  };
+  return kit;
+}
+
+// one vertex-coloured mesh of parts [geo, color, x, y, z, sx, sy, sz, rx?, ry?, rz?] (one-off geometries: own: true)
+function piece(parts, mat) {
+  const list = parts.map(([geo, color, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0]) => [geo, color, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz))]);
+  const m = new THREE.Mesh(mergeColored(list), mat);
+  for (const [geo] of parts) if (!geo.userData.shared) geo.dispose();
+  m.castShadow = true;
+  return m;
+}
+// a closed bridge's gate in its style S (mat: a vertex-coloured material): posts of the deck's wood with round knobs,
+// two bars of the posts' colour braced corner to corner, iron hinges
+export function bridgeGate(S, mat) {
+  const g = new THREE.Group(), x = HW - 0.05, bw = 2 * HW - 0.2, ang = Math.atan2(0.55, bw - 0.2);
+  const parts = [];
+  for (const s of [-1, 1]) {
+    parts.push([prismGeo(0.18, 'y'), S.base, s * x, DECK + 0.75, 0, 0.24, 1.5, 0.24]);
+    parts.push([GEO.ball(1), S.base, s * x, DECK + 1.56, 0, 0.14, 0.12, 0.14]);
+    for (const y of [0.55, 1.1]) parts.push([GEO.box(), IRON, s * (x - 0.2), DECK + y, 0, 0.26, 0.06, 0.14]);
+  }
+  for (const y of [0.55, 1.1]) parts.push([prismGeo(0.25), S.post, 0, DECK + y, 0, 0.1, 0.14, bw, 0, Math.PI / 2]);
+  parts.push([GEO.box(), S.post, 0, DECK + 0.825, -0.02, Math.hypot(bw - 0.2, 0.55), 0.11, 0.08, 0, 0, ang]);
+  parts.push([GEO.box(), S.post, 0, DECK + 0.825, 0, 0.1, 0.55, 0.08]);
+  g.add(piece(parts, mat));
+  return g;
+}
+// the door at an island's end of its bridge (mat: a vertex-coloured material): posts with caps under a lintel and a
+// coping board, braced at the corners; two leaves of planks on iron straps with ring pulls, each on its own hinge
+// (userData.leaves: the hinges, turned to swing them; userData.s: which side)
+export function bridgeDoor(S, mat) {
+  const d = new THREE.Group(), x = HW - 0.02, frame = [];
+  for (const s of [-1, 1]) {
+    frame.push([prismGeo(0.16, 'y'), S.base, s * x, DECK + 1.2, 0, 0.28, 2.4, 0.28]);
+    frame.push([GEO.box(), S.base, s * (x - 0.26), DECK + 2.22, 0, 0.42, 0.1, 0.14, 0, 0, -s * Math.PI / 4]);
+  }
+  frame.push([bevelBox(2 * HW + 0.3, 0.3, 0.34, 0.04), S.base, 0, DECK + 2.55, 0, 1, 1, 1]);
+  frame.push([bevelBox(2 * HW + 0.5, 0.08, 0.46, 0.025), S.post, 0, DECK + 2.74, 0, 1, 1, 1]);
+  d.add(piece(frame, mat));
+  const lw = HW - 0.18, bw = (lw - 0.04) / 3;
+  d.userData.leaves = [-1, 1].map(s => {
+    const hinge = new THREE.Group();
+    hinge.position.set(s * (HW - 0.16), DECK, 0);
+    const parts = [];
+    for (let i = 0; i < 3; i++) parts.push([prismGeo(0.18, 'y'), new THREE.Color(S.post).multiplyScalar([1, 0.93, 0.97][i]).getHex(), -s * (0.02 + bw / 2 + i * (bw + 0.02)), 1.1, 0, bw, 2.2, 0.1]);
+    for (const y of [0.45, 1.75]) for (const f of [-1, 1]) parts.push([GEO.box(), IRON, -s * lw / 2, y, f * 0.06, lw - 0.04, 0.07, 0.025]);
+    for (const f of [-1, 1]) {
+      parts.push([GEO.box(), 0xc9a032, -s * (HW - 0.36), 1.05, f * 0.06, 0.1, 0.12, 0.02]);
+      parts.push([torusGeo(0.055, 0.013, 4, 12), 0xffd23f, -s * (HW - 0.36), 0.99, f * 0.08, 1, 1, 1]);
+    }
+    hinge.add(piece(parts, mat));
+    hinge.userData.s = s;
+    d.add(hinge);
+    return hinge;
+  });
+  return d;
 }
 
 // a padlock badge (for the gates of closed bridges); the caller disposes it
@@ -744,9 +979,12 @@ export function buildArchipelago({ chapter, levels, makePart, makeHub, isOpen, i
 
   // ---- bridge looks ----
   // Planks across the way, round landings where bridges meet; rails along every open edge, stopping where a bridge
-  // meets land or a landing, each opening onto a landing marked by a taller post with the world's lamp.
+  // meets land or a landing, each opening onto a landing marked by a taller post with the world's lamp (the parts
+  // themselves: bridgeKit).
   const S = STYLES[hubWorld.themeId] || STYLES.meadow;
   const B = new Batch();
+  const lo = hubWorld.out?.quality === 'low'; // (the hub's layout passes it on)
+  const K = bridgeKit(B, S, { lo, seed: 77 + chapter * 13, sea: hubWorld.hasSea ? hubWorld.seaY : null, flowers: hubWorld.theme.flowers });
   const plankRng = mulberry32(77 + chapter * 13), shadeOf = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
   const pieceList = [hub, ...parts];
   const onLand = (ax, az) => pieceList.some(k => k.world.walkSd(...toLocal(k, ax, az)) < -0.05);
@@ -755,25 +993,19 @@ export function buildArchipelago({ chapter, levels, makePart, makeHub, isOpen, i
   const postH = piers ? 1.15 : floating ? 1.6 : DECK - hubWorld.seaY + 0.9;
   const rails = S.rails || [[0.42, 0.08, 0.09], [0.86, 0.08, 0.09]];
   const posts = [];
-  // a box from a to b (its length along the way), sw wide, sy tall, centred at height y
-  const beam = (a, b, y, sy, sw, color, kind = 'solid') => {
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    B.put(GEO.box(), color, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, { sx: sw, sy, sz: Math.hypot(dx, dz) + 0.02, ry: Math.atan2(dx, dz), kind });
-  };
   const pierH = DECK - 0.2 - (hubWorld.seaY - 1), pierY = DECK - 0.2 - pierH / 2;
   // one stretch of railing along a line of points (straight pieces), with newels at the ends that open onto a landing
   const railing = (run, na, nb) => {
     const L = arcLen(run);
     if (L < 0.3) return;
     const line = simplify(run, 0.03);
-    for (let i = 1; i < line.length; i++) {
-      const a = line[i - 1], b = line[i];
-      for (const [y, sy, sw] of rails) beam(a, b, DECK + y, sy, sw, S.rail, S.railKind);
-      if (S.railTop) { const [y, sy, sw] = rails[rails.length - 1]; beam(a, b, DECK + y + sy / 2 + 0.02, 0.05, sw + 0.04, S.railTop); }
-      if (S.edge) beam(a, b, DECK + 0.02, 0.06, 0.16, S.edge, S.edgeKind || 'ground');
+    const k = Math.max(1, Math.round(L / 1.8)), at = [];
+    for (let i = 0; i <= k; i++) {
+      const s = (L * i) / k, ab = along(run, Math.max(0, s - 0.05), Math.min(L, s + 0.05)), a = ab[0], b = ab[ab.length - 1];
+      at.push(along(run, s, s)[0]);
+      posts.push({ p: at[i], newel: (i === 0 && na) || (i === k && nb), ry: Math.atan2(b[0] - a[0], b[1] - a[1]) });
     }
-    const k = Math.max(1, Math.round(L / 1.8));
-    for (let i = 0; i <= k; i++) posts.push({ p: along(run, (L * i) / k, (L * i) / k)[0], newel: (i === 0 && na) || (i === k && nb) });
+    K.railing(line, at, DECK);
   };
   // the stretches of a side line over open water (open(x, z): where it opens onto a landing or another bridge)
   const sides = (line, open) => {
@@ -792,13 +1024,13 @@ export function buildArchipelago({ chapter, levels, makePart, makeHub, isOpen, i
       const t = tangent(P, i);
       // each plank its own length and lie, a touch darker now and then
       const pr = plankRng();
-      B.put(GEO.box(), pr < 0.18 ? shadeOf(S.planks[i % 2], 0.92) : S.planks[i % 2], x, DECK - 0.02, z, { sx: 2 * HW + 0.04 + pr * 0.16, sy: 0.06, sz: 0.455, ry: Math.atan2(t[0], t[1]) + (plankRng() - 0.5) * 0.035, kind: 'ground' });
+      K.plank(x, DECK - 0.02, z, 2 * HW + 0.04 + pr * 0.16, 0.455, Math.atan2(t[0], t[1]) + (plankRng() - 0.5) * 0.035, pr < 0.18 ? shadeOf(S.planks[i % 2], 0.92) : S.planks[i % 2]);
     });
     const line = simplify(P, 0.05);
-    for (let i = 1; i < line.length; i++) beam(line[i - 1], line[i], DECK - 0.12, 0.16, 2 * HW, S.base);
+    for (let i = 1; i < line.length; i++) K.deck(line[i - 1], line[i], DECK);
     if (piers) for (let s = 1.8; s < e.len - 0.6; s += 3.6) {
       const [[x, z]] = along(P, s, s), t = tangent(P, Math.round(s * 2));
-      if (!onLand(x, z) && !inLanding(x, z, 0.4)) B.put(GEO.box(), S.post, x, pierY, z, { sx: 2 * HW - 0.2, sy: pierH, sz: 0.8, ry: Math.atan2(t[0], t[1]) });
+      if (!onLand(x, z) && !inLanding(x, z, 0.4)) K.pier(x, pierY, z, 2 * HW - 0.2, pierH, 0.8, Math.atan2(t[0], t[1]));
     }
     const others = (x, z) => inLanding(x, z, 0.1) || bridges.some(f => f !== e && boxGap(f.box, x, z) < 3 && polyDist(f.sd, x, z) < HW + 0.02);
     for (const side of [-1, 1]) sides(P.map((p, i) => { const t = tangent(P, i), o = side * (HW + 0.05); return [p[0] - t[1] * o, p[1] + t[0] * o]; }), others);
@@ -813,19 +1045,19 @@ export function buildArchipelago({ chapter, levels, makePart, makeHub, isOpen, i
         const lx = x0 + ux * t, lz = z0 + uz * t, y = k.world.floorAt(lx, lz);
         if (y === null || !plainGround(k, lx, lz, y)) continue;
         const [x, z] = toWorld(k, lx + (r() - 0.5) * 0.25 * uz, lz - (r() - 0.5) * 0.25 * ux);
-        B.put(GEO.box(), S.planks[i % 2], x, y + 0.02, z, { sx: 2 * LANE - 0.2 + (r() - 0.5) * 0.4, sy: 0.05, sz: 0.4, ry: Math.atan2(ux, uz) + (k.spin || 0) + (r() - 0.5) * 0.12, kind: 'fx' });
+        K.plank(x, y + 0.02, z, 2 * LANE - 0.2 + (r() - 0.5) * 0.4, 0.4, Math.atan2(ux, uz) + (k.spin || 0) + (r() - 0.5) * 0.12, S.planks[i % 2], 'fx', 0.05);
       }
     }
   }
   for (const n of landings) {
     // planks across the first bridge that comes in
     const e0 = n.edges[0], q = e0.a === n ? e0.pts[3] : e0.pts[e0.pts.length - 4], u = unit(q[0] - n.x, q[1] - n.z), ry = Math.atan2(u[0], u[1]);
-    B.put(GEO.cyl(16), S.base, n.x, DECK - 0.12, n.z, { sx: LANDING, sy: 0.16, sz: LANDING });
+    K.landing(n.x, n.z, DECK, LANDING);
     for (let t = -LANDING + 0.25, i = 0; t < LANDING; t += 0.5, i++) {
       const w = 2 * Math.sqrt(Math.max(0, LANDING * LANDING - t * t));
-      if (w > 0.3) B.put(GEO.box(), S.planks[i % 2], n.x + u[0] * t, DECK - 0.02, n.z + u[1] * t, { sx: w, sy: 0.06, sz: 0.46, ry, kind: 'ground' });
+      if (w > 0.3) K.plank(n.x + u[0] * t, DECK - 0.02, n.z + u[1] * t, w, 0.46, ry, S.planks[i % 2]);
     }
-    if (piers) B.put(GEO.cyl(10), S.post, n.x, pierY, n.z, { sx: LANDING * 0.55, sy: pierH, sz: LANDING * 0.55 });
+    if (piers) K.pier(n.x, pierY, n.z, LANDING * 1.1, pierH, LANDING * 1.1, 0, true);
     // the rail round its rim, open where each bridge comes in (starting at an opening, so a run doesn't wrap round)
     const rim = [];
     for (let k = 0; k <= 48; k++) { const a = (k / 48) * Math.PI * 2; rim.push([n.x + Math.sin(a) * (LANDING + 0.05), n.z + Math.cos(a) * (LANDING + 0.05)]); }
@@ -839,81 +1071,32 @@ export function buildArchipelago({ chapter, levels, makePart, makeHub, isOpen, i
     const o = kept.find(k => Math.hypot(k.p[0] - q.p[0], k.p[1] - q.p[1]) < 0.35);
     if (o) o.newel ||= q.newel; else kept.push(q);
   }
-  const flowers = hubWorld.theme.flowers;
-  for (const { p: [px, pz], newel } of kept) {
+  for (const { p: [px, pz], newel, ry } of kept) {
     const w = (S.postW || 0.14) * (newel ? 1.5 : 1), top = DECK + (newel ? 1.2 : 0.95), h = postH + top - DECK - 0.95;
-    B.put(S.round ? GEO.cyl(8) : GEO.box(), S.post, px, top - h / 2, pz, S.round ? { sx: w * 0.6, sy: h, sz: w * 0.6 } : { sx: w, sy: h, sz: w });
-    if (S.cap) B.put(GEO.box(), S.cap, px, top + 0.03, pz, { sx: w + 0.06, sy: 0.07, sz: w + 0.06 });
-    // (a square wooden post is cut to a point)
-    else if (!S.round && !newel) B.put(GEO.cone(4), S.post, px, top + 0.05, pz, { sx: w * 0.78, sy: 0.1, sz: w * 0.78, ry: Math.PI / 4 });
-    if (!newel) continue;
-    const y = top + (S.cap ? 0.07 : 0);
-    const put = (geo, color, dy, s, o = {}) => B.put(geo, color, px, y + dy, pz, { sx: s[0], sy: s[1], sz: s[2], ...o });
-    switch (S.top) {
-      case 'flowers':
-        // a pot of flowers: a rim, leaves, a posy
-        put(GEO.taper(8, 1.25), 0xd9774a, 0.1, [0.15, 0.2, 0.15]);
-        put(GEO.cyl(8), 0xc0623a, 0.2, [0.2, 0.04, 0.2]);
-        put(GEO.lump(1), 0x5fae4f, 0.27, [0.19, 0.11, 0.19]);
-        for (let i = 0; i < 5; i++) B.put(GEO.ico(), flowers[i % flowers.length], px + Math.cos(i * 1.257) * 0.11, y + 0.33 + (i % 2) * 0.04, pz + Math.sin(i * 1.257) * 0.11, { sx: 0.065, sy: 0.065, sz: 0.065 });
-        break;
-      case 'hay':
-        put(GEO.box(), 0xe9c75a, 0.14, [0.42, 0.28, 0.32]);
-        put(GEO.box(), 0xc9a03a, 0.14, [0.44, 0.06, 0.34]);
-        break;
-      case 'ice': put(GEO.octa(), 0xc8f0ff, 0.22, [0.15, 0.28, 0.15], { kind: 'glow' }); break;
-      case 'crystal': put(GEO.octa(), 0xff9ee8, 0.22, [0.15, 0.28, 0.15], { kind: 'glow' }); break;
-      case 'lantern':
-        put(GEO.box(), 0x3a2a20, 0.03, [0.26, 0.06, 0.26]);
-        put(GEO.box(), 0xffd27a, 0.17, [0.17, 0.22, 0.17], { kind: 'glow' });
-        put(GEO.cone(4), 0x3a2a20, 0.36, [0.22, 0.16, 0.22], { ry: Math.PI / 4 });
-        break;
-      case 'torch':
-        put(GEO.cone(6), 0x8a6a3c, 0.1, [0.14, 0.2, 0.14], { rx: Math.PI });
-        put(GEO.ico(), 0xffa040, 0.3, [0.1, 0.18, 0.1], { kind: 'glow' });
-        break;
-      case 'beacon':
-        put(GEO.box(), 0x3a3850, 0.04, [0.24, 0.08, 0.24]);
-        put(GEO.dome(), 0x4cc9f0, 0.08, [0.12, 0.14, 0.12], { kind: 'glow' });
-        break;
-      case 'rune': put(GEO.box(), 0x9cf5ff, 0.22, [0.15, 0.15, 0.15], { rx: Math.PI / 4, rz: Math.PI / 4, kind: 'glow' }); break;
-    }
+    K.post(px, pz, top, h, w, ry, newel);
+    if (newel) K.lamp(px, top + (S.cap ? 0.07 : 0), pz, ry);
   }
   const bridgeBlockers = [];
   B.build(root, bridgeBlockers);
 
   // gates on the bridges of locked islands, and finished figures on the islands you're not on
-  const gateGeo = new THREE.BoxGeometry(1, 1, 1);
-  const wood = toon(S.base), dark = toon(S.post);
+  const vc = toon(0xffffff, { vertexColors: true });
   let lockTex = null;
   const lockBadge = () => lockTex || (lockTex = lockTexture());
   for (const pt of parts) {
-    const g = new THREE.Group();
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(gateGeo, wood); m.scale.set(0.24, 1.5, 0.24); m.position.set(s * (HW - 0.05), DECK + 0.75, 0); g.add(m); }
-    for (const y of [0.55, 1.1]) { const m = new THREE.Mesh(gateGeo, dark); m.scale.set(HW * 2, 0.14, 0.1); m.position.set(0, DECK + y, 0); g.add(m); }
+    const g = bridgeGate(S, vc);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lockBadge(), depthWrite: false, transparent: true }));
     sp.scale.setScalar(0.7); sp.position.set(0, DECK + 1.95, 0); sp.layers.set(LAYER_OVERLAY); sp.renderOrder = 5;
     g.add(sp);
     g.position.copy(pt.gatePos);
     g.rotation.y = Math.atan2(pt.gateDir[0], pt.gateDir[1]);
-    g.traverse(o => { o.castShadow = true; });
     root.add(g);
     pt.gate = g;
     // a door at the island end, for the figure that has to be rebuilt before you may leave
-    const d = new THREE.Group();
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(gateGeo, wood); m.scale.set(0.28, 2.5, 0.28); m.position.set(s * (HW - 0.02), DECK + 1.25, 0); d.add(m); }
-    const lintel = new THREE.Mesh(gateGeo, wood); lintel.scale.set(HW * 2 + 0.3, 0.3, 0.34); lintel.position.set(0, DECK + 2.55, 0); d.add(lintel);
-    pt.leaves = [-1, 1].map(s => {
-      const hinge = new THREE.Group(); hinge.position.set(s * (HW - 0.16), DECK, 0);
-      const leaf = new THREE.Mesh(gateGeo, dark); leaf.scale.set(HW - 0.18, 2.2, 0.1); leaf.position.set(-s * (HW - 0.18) / 2, 1.1, 0); hinge.add(leaf);
-      const knob = new THREE.Mesh(gateGeo, toon(0xffd23f)); knob.scale.setScalar(0.12); knob.position.set(-s * (HW - 0.36), 1.05, 0.08); hinge.add(knob);
-      hinge.userData.s = s;
-      d.add(hinge);
-      return hinge;
-    });
+    const d = bridgeDoor(S, vc);
+    pt.leaves = d.userData.leaves;
     d.position.copy(pt.doorPos);
     d.rotation.y = Math.atan2(pt.leadDir[0], pt.leadDir[1]);
-    d.traverse(o => { o.castShadow = true; });
     root.add(d);
     pt.door = d;
   }
@@ -1049,7 +1232,7 @@ export function buildArchipelago({ chapter, levels, makePart, makeHub, isOpen, i
       for (const k of pieces) k.world.dispose();
       root.traverse(o => { if (o.parent && o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
       for (const d of displays.values()) d.geometry.dispose();
-      wood.dispose(); dark.dispose(); lockTex?.dispose(); beacon.dispose(); halfTex.dispose();
+      vc.dispose(); lockTex?.dispose(); beacon.dispose(); halfTex.dispose();
       for (const s of halves.values()) s.material.dispose();
     },
   };

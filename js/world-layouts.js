@@ -1633,6 +1633,7 @@ function hub(W) {
   const isl = sdBlob(0, 0, R, seed, 0.5);
   W.walkSd = isl; W.coastSd = isl; W.radiusAt = isl.radiusAt;
   const lay = T.layout;
+  W.out.quality = W.quality; // (for the bridges: js/archipelago.js)
   const floating = lay === 'starfall' || lay === 'moon';
   if (floating) {
     W.hasSea = false; W.voidY = -7; W.gravityScale = lay === 'moon' ? MOON_G : STAR_G;

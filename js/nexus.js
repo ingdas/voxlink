@@ -5,7 +5,7 @@
 // edges, footsteps) across the plaza, the islets and the bridges; js/features/nexus.js does the rest.
 import * as THREE from 'three';
 import { buildWorld, THEMES } from './world.js';
-import { STYLES, makeBeacon, lockTexture } from './archipelago.js';
+import { STYLES, makeBeacon, lockTexture, bridgeKit, bridgeGate } from './archipelago.js';
 import { Batch, GEO, projectInside } from './world-kit.js';
 import { toon, LAYER_FX, LAYER_OVERLAY } from './render.js';
 import { glows } from './looks.js';
@@ -114,50 +114,40 @@ export function buildNexus({ quality, slots, figureMat, sign }) {
     update() {},
   };
 
-  // ---- the bridges, each in its world's style ----
+  // ---- the bridges, each in its world's style (the worlds' own parts: bridgeKit) ----
   const B = new Batch(), plankRng = mulberry32(4711);
   for (const k of islets) {
     const { u, ry, style: St } = k;
-    const at = (a, s, y) => [u.x * a + u.z * s, y, u.z * a - u.x * s];
+    const K = bridgeKit(B, St, { lo: quality === 'low', seed: 4711 + k.i * 7 });
+    const at = (a, s) => [u.x * a + u.z * s, u.z * a - u.x * s];
     const L = a1 - a0;
-    B.put(GEO.box(), St.base, ...at(mid, 0, DECK - 0.12), { sx: HW * 2, sy: 0.16, sz: L, ry });
+    K.deck(at(a0, 0), at(a1, 0), DECK);
     // planks of uneven length, each a touch askew (like the worlds' own bridges)
     for (let t = 0.25; t < L; t += 0.5) {
-      const pr = plankRng();
-      B.put(GEO.box(), pr < 0.18 ? new THREE.Color(St.planks[Math.round(t * 2) % 2]).multiplyScalar(0.92).getHex() : St.planks[Math.round(t * 2) % 2], ...at(a0 + t, 0, DECK - 0.02), { sx: HW * 2 + 0.04 + pr * 0.16, sy: 0.06, sz: 0.44, ry: ry + (plankRng() - 0.5) * 0.035, kind: 'ground' });
+      const pr = plankRng(), [x, z] = at(a0 + t, 0);
+      K.plank(x, DECK - 0.02, z, HW * 2 + 0.04 + pr * 0.16, 0.44, ry + (plankRng() - 0.5) * 0.035, pr < 0.18 ? new THREE.Color(St.planks[Math.round(t * 2) % 2]).multiplyScalar(0.92).getHex() : St.planks[Math.round(t * 2) % 2]);
     }
     // rails over the open air, posts hanging a little below the deck
-    const r0 = PLAZA_R + 0.3, r1 = RING - ISLET_R - 0.3, rm = (r0 + r1) / 2, rl = r1 - r0;
-    const rails = St.rails || [[0.42, 0.08, 0.09], [0.86, 0.08, 0.09]];
+    const r0 = PLAZA_R + 0.3, r1 = RING - ISLET_R - 0.3, rl = r1 - r0;
     for (const s of [-1, 1]) {
-      const c = s * (HW + 0.05);
-      for (const [y, sy, sw] of rails) B.put(GEO.box(), St.rail, ...at(rm, c, DECK + y), { sx: sw, sy, sz: rl, ry, kind: St.railKind || 'solid' });
-      if (St.railTop) { const [y, sy, sw] = rails[rails.length - 1]; B.put(GEO.box(), St.railTop, ...at(rm, c, DECK + y + sy / 2 + 0.02), { sx: sw + 0.04, sy: 0.05, sz: rl, ry }); }
-      if (St.edge) B.put(GEO.box(), St.edge, ...at(rm, c, DECK + 0.02), { sx: 0.16, sy: 0.06, sz: rl, ry, kind: St.edgeKind || 'ground' });
-      const posts = Math.max(1, Math.round(rl / 1.8));
-      for (let j = 0; j <= posts; j++) {
-        const a = r0 + (rl * j) / posts, w = St.postW || 0.14, h = 1.6 + 0.95;
-        B.put(St.round ? GEO.cyl(8) : GEO.box(), St.post, ...at(a, c, DECK + 0.95 - h / 2), St.round ? { sx: w * 0.6, sy: h, sz: w * 0.6 } : { sx: w, sy: h, sz: w, ry });
-        if (St.cap) B.put(GEO.box(), St.cap, ...at(a, c, DECK + 0.98), { sx: w + 0.06, sy: 0.07, sz: w + 0.06, ry });
-        else if (!St.round) B.put(GEO.cone(4), St.post, ...at(a, c, DECK + 1.0), { sx: w * 0.78, sy: 0.1, sz: w * 0.78, ry: ry + Math.PI / 4 });
-      }
+      const c = s * (HW + 0.05), posts = Math.max(1, Math.round(rl / 1.8)), pts = [];
+      for (let j = 0; j <= posts; j++) pts.push(at(r0 + (rl * j) / posts, c));
+      K.railing([at(r0, c), at(r1, c)], pts, DECK);
+      for (const [x, z] of pts) K.post(x, z, DECK + 0.95, 1.6 + 0.95, St.postW || 0.14, ry, false);
     }
   }
   for (const m of B.build(root, [])) { keep(m.geometry); keep(m.material); }
 
   // ---- gates on closed bridges ----
   const lockTex = keep(lockTexture());
-  const gateGeo = keep(new THREE.BoxGeometry(1, 1, 1));
+  const gateMat = keep(toon(0xffffff, { vertexColors: true }));
   for (const k of islets) {
     if (k.open) continue;
-    const wood = keep(toon(k.style.base)), dark = keep(toon(k.style.post));
-    const g = new THREE.Group();
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(gateGeo, wood); m.scale.set(0.24, 1.5, 0.24); m.position.set(s * (HW - 0.05), DECK + 0.75, 0); g.add(m); }
-    for (const y of [0.55, 1.1]) { const m = new THREE.Mesh(gateGeo, dark); m.scale.set(HW * 2, 0.14, 0.1); m.position.set(0, DECK + y, 0); g.add(m); }
+    const g = bridgeGate(k.style, gateMat);
+    g.traverse(o => { if (o.isMesh) keep(o.geometry); });
     const sp = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: lockTex, depthWrite: false, transparent: true })));
     sp.scale.setScalar(0.7); sp.position.set(0, DECK + 1.95, 0); sp.layers.set(LAYER_OVERLAY); sp.renderOrder = 5;
     g.add(sp);
-    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     g.position.set(k.u.x * (GATE_A + 0.35), 0, k.u.z * (GATE_A + 0.35));
     g.rotation.y = k.ry;
     root.add(g);

@@ -773,3 +773,16 @@ islands against the build before each change.
   towards the rim so the middle reads far away, finer spiral arms turn against the main ones, specks of light drift
   down the tube twinkling, the view ripples slowly and a thin line of light runs where it meets the lip
   (`portalRing` in `js/world-layouts.js`, `wedgeGeo` in `js/world-kit.js`, `js/portal.js`).
+- **Bridges.** Planks have their top edges cut off and ends weathered darker, each a shade of its own, over a deck
+  whose edge beams show under the planks' ends; rails are chamfered beams, and in Shipwreck Cove and on the reef
+  they are ropes sagging from post to post, the round posts lashed with rope under a lighter sawn end. Braces run
+  from post to post under the deck, down towards the sea, leaning one way and the next in turn; posts are chamfered,
+  darker towards their foot and wet and mossy where they stand in the water. Stone bridges are walled with dressed
+  blocks under a coping, their piers stand on a footing at the waterline under a corbel with string courses up them.
+  Landings have a ring beam round their edge. The lamps on the newels are made up: a lantern with corner bars and a
+  knobbed roof, a pot with a rolled rim, leaves and a posy, a bale tied twice, clusters of ice or crystal shards, a
+  wicker basket with a two-tone flame, a glass lamp on a metal ring with an aerial, a rune of light inside a ring.
+  A closed bridge's gate has knobbed posts, a braced bar and iron hinges; the door at an island's end has capped posts
+  braced to a lintel under a coping board and leaves of planks on iron straps with brass ring pulls. The Keeper's
+  Isle's bridges are built from the same parts (`bridgeKit`, `bridgeGate`, `bridgeDoor` in `js/archipelago.js`;
+  `plankGeo`, `prismGeo`, `tubeGeo` in `js/world-kit.js`). Phones keep the plain shapes.
