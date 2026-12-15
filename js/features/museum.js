@@ -8,6 +8,7 @@ import { t } from '../i18n.js';
 import { setLookTheme, LK } from '../looks.js';
 import { makePortal, paintView } from '../portal.js';
 import { makeLife, idleHop } from '../life.js';
+import { kuboModel } from './companion.js';
 
 const gardenName = () => t('museum.name');
 export const FONTS = "Fredoka, 'M PLUS Rounded 1c', Jua, Mitr, 'Baloo Bhaijaan 2', sans-serif";
@@ -306,7 +307,7 @@ class Garden {
       this.addSign(ch, c, nDone, T, mat, galleries[c]);
     });
 
-    this.addKubo(mat);
+    this.addKubo();
     this.addExit(mat);
     this.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.allColliders = this.world.colliders.concat(this.colliders);
@@ -407,27 +408,17 @@ class Garden {
     for (const sx of [-1, 1]) this.colliders.push(new THREE.Box3(new THREE.Vector3(sx * 1.55 - 0.35, 0, EXIT_Z - 0.3), new THREE.Vector3(sx * 1.55 + 0.35, 3.4, EXIT_Z + 0.3)));
   }
 
-  addKubo(mat) {
+  addKubo() {
     const k = new THREE.Group();
     const s = 1.35;
-    const bodyGeo = new THREE.BoxGeometry(s, s, s);
-    const eyeGeo = new THREE.BoxGeometry(0.15, 0.3, 0.06);
-    const shineGeo = new THREE.BoxGeometry(0.06, 0.08, 0.03);
-    const mouthGeo = new THREE.BoxGeometry(0.34, 0.07, 0.05);
-    const cheekGeo = new THREE.BoxGeometry(0.2, 0.1, 0.03);
-    this.disposables.push(bodyGeo, eyeGeo, shineGeo, mouthGeo, cheekGeo);
-    const body = new THREE.Mesh(bodyGeo, mat(0xffc93c));
+    // the same Kubo as on the islands, at his Garden size
+    const { body, eyes, own } = kuboModel(s, { low: !!ctx.renderer?.mobile });
+    this.disposables.push(...own);
     k.add(body);
-    const ink = mat(0x2a1f3d), white = mat(0xffffff), pink = mat(0xff8f8f);
-    for (const sx of [-1, 1]) {
-      const e = new THREE.Mesh(eyeGeo, ink); e.position.set(sx * 0.27, 0.12, s / 2 + 0.02); k.add(e);
-      const w = new THREE.Mesh(shineGeo, white); w.position.set(sx * 0.27 - 0.03, 0.2, s / 2 + 0.06); k.add(w);
-      const ck = new THREE.Mesh(cheekGeo, pink); ck.position.set(sx * 0.48, -0.12, s / 2 + 0.01); k.add(ck);
-    }
-    const mouth = new THREE.Mesh(mouthGeo, ink); mouth.position.set(0, -0.2, s / 2 + 0.02); k.add(mouth);
+    this.kuboEyes = eyes; this.kuboBlink = 1.5;
     // the hat he's earned with your stars (as on the islands)
     const hat = ctx.kuboHat?.();
-    if (hat && ctx.makeKuboHat) { const h = ctx.makeKuboHat(hat.id, s); h.position.y = s / 2; k.add(h); }
+    if (hat && ctx.makeKuboHat) { const h = ctx.makeKuboHat(hat.id, s); h.position.y = s / 2 - 0.012 * s / 0.56; k.add(h); }
     k.position.set(0, PEDESTAL_TOP + s / 2, 0);
     k.rotation.z = -0.07;
     this.kubo = k;
@@ -455,6 +446,11 @@ class Garden {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.kubo.rotation.y += d * Math.min(1, dt * 3);
     this.kubo.position.y = this.kuboBaseY + Math.abs(Math.sin(this.t * 2.2)) * 0.08;
+    // and blinks now and then, like the Kubo at your side
+    this.kuboBlink -= dt;
+    const shut = this.kuboBlink < 0.2 ? Math.sin(Math.PI * Math.min(1, (0.2 - this.kuboBlink) / 0.2)) : 0;
+    if (this.kuboBlink < 0) this.kuboBlink = 2.5 + Math.random() * 3;
+    for (const e of this.kuboEyes) e.scale.y = 1 - shut * 0.88;
   }
 
   update(dt) {

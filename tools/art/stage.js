@@ -4,9 +4,10 @@
   const V = window.__voxlink, ctx = V.ctx, game = V.game, THREE = ctx.THREE;
   let cam = null, kuboPose = null, camT0 = 0, camDur = 1;
 
-  // Kubo the companion is a group in the scene: a 0.56 m yellow cube with a soft shadow ring
-  const kuboGroup = () => game.scene.children.find(o => o.isGroup && o.children[0]?.isMesh && o.children[0].geometry?.type === 'BoxGeometry'
-    && Math.abs(o.children[0].geometry.parameters.width - 0.56) < 1e-3);
+  // Kubo the companion is a group in the scene (marked userData.kubo; in older builds, the group whose first child is
+  // a 0.56 m yellow BoxGeometry): his body first, then his soft shadow ring
+  const kuboGroup = () => game.scene.children.find(o => o.isGroup && o.children[0]?.isMesh && (o.userData.kubo
+    || (o.children[0].geometry?.type === 'BoxGeometry' && Math.abs(o.children[0].geometry.parameters.width - 0.56) < 1e-3)));
 
   // our camera and our Kubo win over whatever the game set this frame: applied right before each render, which
   // every mode goes through (islands, the Keeper's Isle, cutscenes)

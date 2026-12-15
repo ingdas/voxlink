@@ -736,6 +736,14 @@ islands against the build before each change.
 
 ### Worlds and landmarks
 
+- **Kubo** (`kuboModel` in `js/features/companion.js`, which builds the Garden's big Kubo too) is a soft cube now:
+  rounded edges and corners, smooth-shaded so the toon steps run round them, a shade warmer and deeper towards the
+  bottom. He has big glossy oval eyes with two catchlights each, rosy oval cheeks and a little open smile with a
+  tongue in it, all set a touch proud of his face so the ink line rings them; same size, colour and poses. He moves
+  more softly: his eyes close and open in a curve when he blinks (the Garden's Kubo blinks too), his mouth eases into
+  and out of its chatter, he breathes with his bob, his lean follows his speed smoothly, the cheer's spin eases in and
+  out, and his shadow is soft at the edge. He's four meshes in vertex colours where he was eight.
+
 ### Places, Kubo, the sky and the sea
 
 - **The portal.** Its ring is a true arch now: sixteen wedge-shaped stones fitted round the opening, long and short
