@@ -800,3 +800,11 @@ islands against the build before each change.
   braced to a lintel under a coping board and leaves of planks on iron straps with brass ring pulls. The Keeper's
   Isle's bridges are built from the same parts (`bridgeKit`, `bridgeGate`, `bridgeDoor` in `js/archipelago.js`;
   `plankGeo`, `prismGeo`, `tubeGeo` in `js/world-kit.js`). Phones keep the plain shapes.
+- **The hub.** Where the ways across a world's middle island meet, in the middle of its plaza, a compass rose is
+  set into the flagstones in the portal's colours, where the planks of the three ways used to pile up over each
+  other: eight points, the four long ones reaching to the rim, each two faces meeting along a low ridge, one lit and
+  one in shade, inside a darker ring and a rim, with a glowing boss at the middle and four beads of light round the
+  ring. The planks stop short of it. Under the floating hubs of Starfall Peak and the Moon Isle the rock is jagged
+  now, where it was a smooth nine-sided cone: bands of rock each a shade of its own, darker towards its point,
+  smaller crags hanging off it, and on Starfall Peak clusters of crystal growing down and out of it
+  (`compassRose`, `underside` in `js/world-layouts.js`). Phones get a flat rose and a plainer rock without crags.

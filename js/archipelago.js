@@ -112,6 +112,7 @@ export function bridgeKit(B, S, { lo = false, seed = 1, sea = null, flowers = [0
   const kit = {
     // a plank across the way at (x, y, z) (y: its middle), len long, wid wide, turned ry
     plank(x, y, z, len, wid, ry, color, kind = 'ground', thick = 0.06) {
+      if (x === undefined) { if (!lo) r(), r(); return; } // (none: only its draws from the random source)
       if (lo) B.put(GEO.box(), color, x, y, z, { sx: len, sy: thick, sz: wid, ry, kind });
       else B.put(plankGeo(Math.floor(r() * 3)), shade(color, 0.95 + r() * 0.09), x, y, z, { sx: len, sy: thick / 0.06, sz: wid / 0.44, ry, kind });
     },
@@ -1045,6 +1046,8 @@ export function buildArchipelago({ chapter, levels, makePart, makeHub, isOpen, i
         const lx = x0 + ux * t, lz = z0 + uz * t, y = k.world.floorAt(lx, lz);
         if (y === null || !plainGround(k, lx, lz, y)) continue;
         const [x, z] = toWorld(k, lx + (r() - 0.5) * 0.25 * uz, lz - (r() - 0.5) * 0.25 * ux);
+        // (where the ways meet, the compass rose in the hub's plaza: no plank, though its draws are made)
+        if (k === hub && Math.hypot(lx, lz) < 1.7) { r(); r(); K.plank(); continue; }
         K.plank(x, y + 0.02, z, 2 * LANE - 0.2 + (r() - 0.5) * 0.4, 0.4, Math.atan2(ux, uz) + (k.spin || 0) + (r() - 0.5) * 0.12, S.planks[i % 2], 'fx', 0.05);
       }
     }

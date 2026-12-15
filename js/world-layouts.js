@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -1639,13 +1639,14 @@ function hub(W) {
     W.hasSea = false; W.voidY = -7; W.gravityScale = lay === 'moon' ? MOON_G : STAR_G;
     W.floorAt = (x, z) => (isl(x, z) < 0.05 ? 0 : null);
     W.ground(isl, { top: T.grass, side: T.cliff, depth: 3, taper: 1, jag: 0.5 });
-    put(W, GEO.cone(9), T.dirt, 0, -2.9 - R * 0.55, 0, { sx: R - 1, sy: R * 1.1, sz: R - 1, rx: Math.PI });
+    underside(W, R - 1, -2.9, R * 1.1, lay === 'starfall' ? T.leaves : null);
   } else W.ground(isl, { top: T.grass, side: T.cliff, depth: Math.max(5, -W.seaY + 4), jag: 0.4 });
   if (lay === 'storm' || lay === 'cliffs') { W.windDir = rng() * Math.PI * 2; gusts(W, { first: 6, len: 2.6, peak: lay === 'storm' ? 1.0 : 0.8, calm: [9, 7] }); }
   // a round plaza of flagstones
   for (let i = 0; i < 360; i++) rng(); // (the draws the old scattered flagstones made: what follows stays as it was)
   plaza(W, 0, 0, 5.1, [0xd9cfbd, 0xc9bea9]);
   W.noTuft = (x, z) => Math.hypot(x, z) < 5.05;
+  compassRose(W, 1.55, T.pedestal);
   // the portal: a ring of stones in the world's colours on a stepped slab, a glowing keystone, and inside it the
   // way to the Keeper's Isle (js/portal.js)
   const pz = R - 3.2;
@@ -1674,6 +1675,106 @@ function hub(W) {
   // the world's own clouds (the hub holds the whole archipelago's sky), their ring following you most of the way
   // round it so every island has them about as near as a lone island would
   Object.assign(W, SKIES[lay] || {}, { cloudFollow: 0.75 });
+}
+
+// where the ways across the hub meet, in the middle of its plaza: a compass rose of stone inlaid a little proud of the
+// flagstones, in the portal's colours. Its long points lie along the ways (to the portal in the south and the
+// bridges west, north and east), each ridged down its middle so one half catches the light; short points between
+// them; a ring round it with a bead at each long point, and a round stone of the portal's light in the middle.
+function compassRose(W, R, [c1, c2, light]) {
+  const lo = W.quality === 'low', y0 = 0.05, ridge = lo ? 0 : 0.035, pos = [], col = [];
+  const C = new THREE.Color();
+  const tri = (a, b, c, hex, k = 1) => { pos.push(...a, ...b, ...c); C.set(hex).multiplyScalar(k); for (let i = 0; i < 3; i++) col.push(C.r, C.g, C.b); };
+  const at = (r, a, y = y0) => [Math.cos(a) * r, y, Math.sin(a) * r];
+  // the points: two faces each, meeting along a ridge from the middle out to the tip
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4, long = k % 2 === 0, L = long ? R * 0.9 : R * 0.58, w = long ? 0.2 : 0.14;
+    const tip = at(L, a), mid = at(0, a, y0 + ridge), side = s => at(w / Math.cos(Math.PI / 4.6), a + s * (Math.PI / 4.6));
+    tri(mid, side(1), tip, long ? c2 : c1, long ? 1.06 : 0.95);
+    tri(mid, tip, side(-1), long ? c1 : c2, long ? 0.92 : 0.84);
+  }
+  // the ring, a darker band, with a bead of the light colour at each long point
+  const n = lo ? 24 : 40, r0 = R * 0.62, r1 = R * 0.7;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2;
+    tri(at(r0, a, y0 - 0.01), at(r1, a, y0 - 0.01), at(r1, b, y0 - 0.01), c1, 0.72);
+    tri(at(r0, a, y0 - 0.01), at(r1, b, y0 - 0.01), at(r0, b, y0 - 0.01), c1, 0.72);
+  }
+  // the disc under it all, of the paler stone, and its rim
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2;
+    tri(at(0, 0, y0 - 0.022), at(R, a, y0 - 0.022), at(R, b, y0 - 0.022), c2, 1.1);
+    tri(at(R, a, y0 - 0.02), at(R + 0.12, a, y0 - 0.02), at(R + 0.12, b, y0 - 0.02), c1, 0.8);
+    tri(at(R, a, y0 - 0.02), at(R + 0.12, b, y0 - 0.02), at(R, b, y0 - 0.02), c1, 0.8);
+  }
+  const g = new THREE.BufferGeometry();
+  // (face up: the winding of each triangle is put right, then flat-shaded)
+  for (let i = 0; i < pos.length; i += 9) {
+    const ax = pos[i + 3] - pos[i], az = pos[i + 5] - pos[i + 2], bx = pos[i + 6] - pos[i], bz = pos[i + 8] - pos[i + 2];
+    if (az * bx - ax * bz < 0) for (let k = 0; k < 3; k++) { [pos[i + 3 + k], pos[i + 6 + k]] = [pos[i + 6 + k], pos[i + 3 + k]]; [col[i + 3 + k], col[i + 6 + k]] = [col[i + 6 + k], col[i + 3 + k]]; }
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  W.B.own(g, 0xffffff, null, 'ground');
+  // (the beads, one shape, so that they make no more draws than one)
+  const M = (x, y, z, s, h) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(s, h, s));
+  const beads = [[GEO.cyl(lo ? 8 : 16), light, M(0, y0 + ridge * 0.5, 0, 0.15, 0.03)]];
+  for (let k = 0; k < 4; k++) beads.push([GEO.cyl(8), light, M(...at((r0 + r1) / 2, (k * Math.PI) / 2 + Math.PI / 4, y0 - 0.005), 0.07, 0.02)]);
+  W.B.own(mergeColored(beads), 0xffffff, null, 'glow');
+  put(W, GEO.cyl(lo ? 8 : 16), shade(c1, 0.7), 0, y0 + ridge * 0.4, 0, { sx: 0.2, sy: 0.026, sz: 0.2, kind: 'ground' });
+}
+
+// the rock under a floating island: an upside-down cone of its own earth from radius r at height top, h deep, in
+// jagged bands of rock each a shade of its own, darker towards its point, with smaller crags hanging off it (and,
+// given crystal colours, shards of crystal growing down out of it). Decoration only, from its own random source.
+function underside(W, r, top, h, crystals = null) {
+  const d = seeded(Math.round(r * 97 + W.seed * 13) + 3), lo = W.quality === 'low';
+  const crag = (cx, cz, r0, y0, H, n, rings) => {
+    const pts = [];
+    for (let j = 0; j <= rings; j++) {
+      const t = j / rings, row = [];
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (j % 2) * 0.5) / n) * Math.PI * 2 + (d() - 0.5) * 0.25, rr = j === rings ? 0 : r0 * (1 - t) ** 0.9 * (0.88 + d() * 0.24);
+        row.push([cx + Math.cos(a) * rr + (j === rings ? (d() - 0.5) * r0 * 0.2 : 0), y0 - H * t + (j && j < rings ? (d() - 0.5) * H * 0.06 : 0), cz + Math.sin(a) * rr]);
+      }
+      pts.push(row);
+    }
+    const pos = [], col = [];
+    for (let j = 0; j < rings; j++) {
+      const k = (0.92 + d() * 0.14) * (1 - 0.32 * (j / rings));
+      for (let i = 0; i < n; i++) {
+        const a = pts[j][i], b = pts[j][(i + 1) % n], c = pts[j + 1][i], e = pts[j + 1][(i + 1) % n];
+        const quad = j + 1 === rings ? [[a, b, c]] : [[a, b, e], [a, e, c]];
+        for (const tr of quad) { pos.push(...tr[0], ...tr[1], ...tr[2]); for (let v = 0; v < 3; v++) col.push(k, k, k); }
+      }
+    }
+    // (outward: a triangle whose normal points in towards the axis is turned round)
+    for (let i = 0; i < pos.length; i += 9) {
+      const ux = pos[i + 3] - pos[i], uy = pos[i + 4] - pos[i + 1], uz = pos[i + 5] - pos[i + 2], vx = pos[i + 6] - pos[i], vy = pos[i + 7] - pos[i + 1], vz = pos[i + 8] - pos[i + 2];
+      const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx, mx = (pos[i] + pos[i + 3] + pos[i + 6]) / 3 - cx, mz = (pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3 - cz;
+      if (nx * mx + nz * mz < 0) for (let k = 0; k < 3; k++) [pos[i + 3 + k], pos[i + 6 + k]] = [pos[i + 6 + k], pos[i + 3 + k]];
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    W.B.own(g, W.T.dirt, null, 'solid');
+  };
+  crag(0, 0, r, top + 0.15, h, lo ? 9 : 16, lo ? 2 : 5);
+  if (lo) return;
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.7 + d() * 0.8, t = 0.25 + d() * 0.2, rr = r * (1 - t) * 0.72;
+    crag(Math.cos(a) * rr, Math.sin(a) * rr, r * (0.22 + d() * 0.12), top - h * t + 0.4, h * (0.3 + d() * 0.15), 9, 3);
+  }
+  // (clusters of two or three, each growing down and out from the rock's face, the first the biggest)
+  if (crystals) for (let c = 0; c < 4; c++) {
+    const a0 = c * 1.57 + d() * 0.9, t = 0.3 + d() * 0.35, col = crystals[c % crystals.length];
+    for (let k = 0; k < 3 - (c > 0); k++) {
+      const a = a0 + (k ? (d() - 0.5) * 0.3 : 0), rr = r * (1 - t) ** 0.9 * 0.93, s = (k ? 0.2 : 0.32) + d() * 0.1, tilt = 0.45 + k * 0.25;
+      put(W, GEO.shard(), col, Math.cos(a) * rr, top + 0.15 - h * t + (k ? 0.25 : 0), Math.sin(a) * rr, { sx: s, sy: s * 2.4, sz: s, rx: Math.PI - Math.sin(a) * tilt, rz: -Math.cos(a) * tilt, kind: 'glow' });
+    }
+  }
 }
 
 // ---------- the Keeper's Isle (js/nexus.js): a floating plaza with a bridge out to every world's portal ----------
