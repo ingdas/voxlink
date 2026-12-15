@@ -754,6 +754,13 @@ islands against the build before each change.
   more softly: his eyes close and open in a curve when he blinks (the Garden's Kubo blinks too), his mouth eases into
   and out of its chatter, he breathes with his bob, his lean follows his speed smoothly, the cheer's spin eases in and
   out, and his shadow is soft at the edge. He's four meshes in vertex colours where he was eight.
+- **Kubo's hats** (`js/features/hats.js`) are small models now, where they were stacks of boxes. The seedling has a
+  curved stem, two round leaves cupped along their vein and the bud of a third; the party hat is a cone with crisp
+  spiral stripes of coral and sky, a ruffled cream brim and a fluffy pompom; the crown follows his rounded-square
+  head, with beaded rims, pointed fleurons tipped with pearls, red and blue gems in settings and a red velvet
+  cushion inside, and the star crown has a glowing gold star on a stalk above it, where a diamond used to float.
+  They rest on his rounded top, and move a little with him (the seedling sways, the party hat nods, the star rocks
+  to and fro), in the Garden too; one mesh each (the star two).
 
 ### Places, Kubo, the sky and the sea
 

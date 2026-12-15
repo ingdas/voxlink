@@ -134,8 +134,8 @@ export function kuboModel(s = 0.56, { low = false } = {}) {
 }
 
 // several shapes as one geometry in vertex colours: [geometry, colour, matrix?] each (a shape's own colours, if it
-// has them, multiply its colour); the shapes given are disposed of
-function paint(parts) {
+// has them, multiply its colour); the shapes given are disposed of (Kubo's hats are built with it too)
+export function paint(parts) {
   const list = parts.map(([g, c, m]) => { const q = g.index ? g.toNonIndexed() : g.clone(); g.dispose(); if (m) q.applyMatrix4(m); return [q, new THREE.Color(c)]; });
   const n = list.reduce((a, [q]) => a + q.attributes.position.count, 0);
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);

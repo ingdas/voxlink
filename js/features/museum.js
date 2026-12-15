@@ -418,7 +418,8 @@ class Garden {
     this.kuboEyes = eyes; this.kuboBlink = 1.5;
     // the hat he's earned with your stars (as on the islands)
     const hat = ctx.kuboHat?.();
-    if (hat && ctx.makeKuboHat) { const h = ctx.makeKuboHat(hat.id, s); h.position.y = s / 2 - 0.012 * s / 0.56; k.add(h); }
+    this.kuboHat = null;
+    if (hat && ctx.makeKuboHat) { const h = ctx.makeKuboHat(hat.id, s); h.position.y = s / 2 - 0.012 * s / 0.56; k.add(h); this.kuboHat = h; this.disposables.push(...(h.userData.own || [])); }
     k.position.set(0, PEDESTAL_TOP + s / 2, 0);
     k.rotation.z = -0.07;
     this.kubo = k;
@@ -451,6 +452,8 @@ class Garden {
     const shut = this.kuboBlink < 0.2 ? Math.sin(Math.PI * Math.min(1, (0.2 - this.kuboBlink) / 0.2)) : 0;
     if (this.kuboBlink < 0) this.kuboBlink = 2.5 + Math.random() * 3;
     for (const e of this.kuboEyes) e.scale.y = 1 - shut * 0.88;
+    // his hat moves as it does on the islands (the seedling sways, the star rocks)
+    this.kuboHat?.userData.move?.(document.body.classList.contains('reduce-motion') ? 0 : this.t);
   }
 
   update(dt) {
