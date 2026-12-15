@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -52,6 +52,22 @@ export const capTint = (cap, from = 0.5, foot = 0.82) => {
     const k = (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y);
     c.multiplyScalar(foot + (1 - foot) * Math.min(1, k * 1.6));
   };
+};
+// a leafy crown round its middle C (radius R): what faces the sky lighter and warmer, the underside darker and
+// cooler, and darker still deep in the folds between its lumps
+export const crownTint = (C, R) => (p, n, c) => {
+  const hy = (p.y - C.y) / R, deep = Math.max(0, Math.min(1, (1.02 - p.distanceTo(C) / R) / 0.5));
+  const lift = Math.max(-1, Math.min(1, n.y * 0.6 + hy * 0.45));
+  if (lift > 0) c.offsetHSL(-0.018 * lift, 0.03 * lift, 0.1 * lift);
+  else c.offsetHSL(0.018 * -lift, 0, -0.07 * -lift);
+  c.multiplyScalar(1 - 0.1 * deep);
+};
+// bark: darker towards the foot (y0, over h metres), and with `sides` (a trunk's corners round) in soft ridges up
+// it, every other corner a shade lighter
+export const barkTint = (y0, h, sides = 0) => (p, n, c) => {
+  let f = 0.72 + 0.34 * Math.max(0, Math.min(1, (p.y - y0) / h));
+  if (sides) f *= 1 + 0.12 * Math.cos((Math.PI / 2 - Math.atan2(n.z, n.x)) * sides / 2);
+  c.multiplyScalar(f);
 };
 // what grows or lies on top of things in this world: moss on grass and stone, snow, bleached sand
 export function capOf(T) {
@@ -173,39 +189,98 @@ export function tree(W, kind, x, z, s, y = W.floorAt(x, z) ?? 0) {
     const q = new THREE.Quaternion().setFromAxisAngle(V.set(dz, 0, -dx).normalize(), tilt);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
     const at = h => base.clone().addScaledVector(up, h * s);
-    // the trunk: wide at the foot with a few roots, narrowing up into the crown, a bough or two off its side
-    putQ(W, GEO.taper(8, 0.58), T.trunk, at(1.25), q, new THREE.Vector3(0.3 * s, 2.5 * s, 0.3 * s), 'solid', footTint(0.74, 1.05));
+    // (d is drawn just as it always was, so what comes after the tree keeps its looks; the tree's newer detail draws
+    // from a source of its own, t)
+    const t = seeded(((W.seed | 0) * 7919) ^ (Math.round(x * 97) * 131) ^ Math.round(z * 89)), low = W.quality === 'low';
+    const sides = low ? 7 : 10, bark = barkTint(y, 2.9 * s, low ? 0 : sides);
+    // the trunk: a foot flaring into roots, then two tapering lengths, the upper one bending a little further (with
+    // the wind on a bent tree), and limbs parting from it up into the crown
+    putQ(W, GEO.softTaper(sides, 0.7), T.trunk, at(0.72), q, new THREE.Vector3(0.33 * s, 1.5 * s, 0.33 * s), 'solid', bark);
+    putQ(W, GEO.softTaper(sides, 0.66), T.trunk, at(0.2), q, new THREE.Vector3(0.44 * s, 0.5 * s, 0.44 * s), 'solid', bark);
+    const la = bent ? a : t() * 6.283, lean2 = bent ? 0.16 : 0.04 + t() * 0.06;
+    const q2 = new THREE.Quaternion().setFromAxisAngle(V.set(Math.sin(la), 0, -Math.cos(la)).normalize(), lean2).multiply(q);
+    const up2 = new THREE.Vector3(0, 1, 0).applyQuaternion(q2), P1 = at(1.4);
+    putQ(W, GEO.softTaper(sides, 0.62), T.trunk, P1.clone().addScaledVector(up2, 0.72 * s), q2, new THREE.Vector3(0.235 * s, 1.45 * s, 0.235 * s), 'solid', bark);
     const roots = 3 + Math.floor(d() * 2), r0 = d() * 6;
     for (let k = 0; k < roots; k++) {
       const ra = r0 + (k / roots) * Math.PI * 2 + (d() - 0.5) * 0.5;
-      E.set(0, -ra, -2.05 - d() * 0.15, 'YXZ');
-      putQ(W, GEO.cone(5), shade(T.trunk, 0.88), V.set(x + Math.cos(ra) * 0.24 * s, y + 0.15 * s, z + Math.sin(ra) * 0.24 * s), Q.setFromEuler(E), new THREE.Vector3(0.2 * s, 0.5 * s, 0.2 * s));
+      E.set(0, -ra, -2.0 - d() * 0.15, 'YXZ');
+      putQ(W, GEO.softCone(low ? 5 : 7), T.trunk, V.set(x + Math.cos(ra) * 0.36 * s, y + 0.1 * s, z + Math.sin(ra) * 0.36 * s), Q.setFromEuler(E), new THREE.Vector3(0.22 * s, 0.8 * s, 0.17 * s), 'solid', bark);
     }
-    for (let k = 0; k < (bent ? 1 : 2); k++) {
-      const ba = d() * 6.283, c = at(1.75 + k * 0.35);
-      E.set(0, -ba, -0.85, 'YXZ');
-      putQ(W, GEO.taper(5, 0.5), shade(T.trunk, 0.92), c.add(V.set(Math.cos(ba) * 0.42 * s, 0.36 * s, Math.sin(ba) * 0.42 * s)), Q.setFromEuler(E), new THREE.Vector3(0.075 * s, 1.0 * s, 0.075 * s));
+    // a knot in the bark, on some
+    if (!low && t() < 0.5) {
+      const ka = t() * 6.283, kh = 0.8 + t() * 0.35, out = new THREE.Vector3(Math.cos(ka), 0, Math.sin(ka));
+      const kp = at(kh).addScaledVector(out, 0.33 * s * (1 - (0.3 * kh) / 1.5) * 0.9);
+      Q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), out);
+      putQ(W, GEO.bead(), shade(T.trunk, 1.12), kp, Q, new THREE.Vector3(0.1 * s, 0.14 * s, 0.05 * s));
+      putQ(W, GEO.bead(), shade(T.trunk, 0.45), kp.addScaledVector(out, 0.03 * s), Q, new THREE.Vector3(0.055 * s, 0.085 * s, 0.035 * s));
     }
-    // the crown: one big leafy lump with smaller ones nestled round it and one on top, each its own shade
+    const limbs = [];
+    for (let k = 0; k < (bent ? 1 : 2); k++) limbs.push(d() * 6.283);
+    while (limbs.length < 3) limbs.push(limbs[limbs.length - 1] + 2.1 + (t() - 0.5) * 0.6);
+    limbs.forEach((ba, k) => {
+      if (bent) ba = a + (k - 1) * 0.9 + (t() - 0.5) * 0.3; // a bent tree's limbs reach downwind
+      const from = P1.clone().addScaledVector(up2, (0.18 + k * 0.14 + t() * 0.1) * s), ang = 0.6 + t() * 0.3, len = (1.1 + t() * 0.3) * s;
+      const dir = V.set(Math.cos(ba) * Math.sin(ang), Math.cos(ang), Math.sin(ba) * Math.sin(ang)).add(up2).normalize();
+      putQ(W, GEO.softTaper(low ? 5 : 7, 0.45), T.trunk, from.addScaledVector(dir, len * 0.5), Q.setFromUnitVectors(UP, dir), new THREE.Vector3(0.1 * s, len, 0.1 * s), 'solid', bark);
+    });
+    // the crown: one big leafy lump with others round it and one on top, smooth and round, each its own shade, all
+    // one shape that goes darker in the folds between them (see Lumps)
     const R = (bent ? 1.08 : 1.26) * s, C = at(bent ? 2.95 : 3.1);
     if (bent) { C.x += dx * 0.35 * s; C.z += dz * 0.35 * s; }
-    const tone = k => C1.set(lc).offsetHSL(0, 0, k).getHex();
-    const lump = (c, r, k, flat = 0.86, wide = 1) => put(W, GEO.lump(k), tone(((k % 3) - 1) * 0.035), c.x, c.y, c.z, { sx: r * 1.05 * wide, sy: r * flat, sz: r, ry: bent ? -a : draws[k % blobs][3] * 6, tint: leafTint() });
-    lump(C, R, 0, 0.84, bent ? 1.25 : 1);
-    const sats = (bent ? 2 : 3) + (blobs - 2) + (d() < 0.5 ? 1 : 0), a0 = d() * 6.283;
+    const L = new Lumps(0.45), hue = (t() - 0.5) * 0.02;
+    const tone = k => C1.set(lc).offsetHSL(hue + (t() - 0.5) * 0.014, 0, ((k % 3) - 1) * 0.035).getHex();
+    // (as many corners as a lump's size wants: the big ones that make the outline are the roundest)
+    const lump = (c, r, k, flat = 0.86, wide = 1, detail = low ? 1 : r > 0.78 ? 3 : 2) => {
+      M.compose(c, Q.setFromEuler(E.set(0, bent ? -a : draws[k % blobs][3] * 6 + k, 0)), V.set(r * 1.05 * wide, r * flat, r));
+      L.add(k, M, tone(k), detail);
+    };
+    lump(C, R, 0, 0.84, bent ? 1.25 : 1, 1);
+    const sats = (bent ? 2 : 3) + (blobs - 2) + (d() < 0.5 ? 1 : 0), a0 = d() * 6.283, puffs = [];
     for (let k = 0; k < sats; k++) {
       const sa = a0 + (k / sats) * Math.PI * 2 + (draws[k % blobs][0] - 0.5) * 0.7, sr = R * (0.52 + d() * 0.2);
       const c = C.clone().add(V.set(Math.cos(sa) * R * 0.72, (d() - 0.6) * R * 0.5, Math.sin(sa) * R * 0.72));
       if (bent) { c.x += dx * R * 0.3; c.z += dz * R * 0.3; }
       lump(c, sr, k + 1);
+      puffs.push([c, sr]);
     }
-    lump(C.clone().add(V.set((draws[0][1] - 0.5) * 0.3 * s + dx * (bent ? 0.5 : 0) * s, R * 0.62, (draws[0][2] - 0.5) * 0.3 * s + dz * (bent ? 0.5 : 0) * s)), R * 0.62, 2);
-    // an orchard island's trees carry fruit
+    const top = C.clone().add(V.set((draws[0][1] - 0.5) * 0.3 * s + dx * (bent ? 0.5 : 0) * s, R * 0.62, (draws[0][2] - 0.5) * 0.3 * s + dz * (bent ? 0.5 : 0) * s));
+    lump(top, R * 0.62, 2);
+    puffs.push([top, R * 0.62]);
+    // a round tree's underside billows with two smaller lumps tucked in between the others; a bent tree's crown
+    // trails off downwind in smaller ones
+    for (let k = 0; k < 2; k++) {
+      if (bent) {
+        const c = C.clone().add(V.set(dx * R * (0.92 + k * 0.38), R * (-0.1 + k * 0.08 + (t() - 0.5) * 0.1), dz * R * (0.92 + k * 0.38)));
+        lump(c, R * (0.5 - k * 0.12), k + 3, 0.78, 1.1, low ? 1 : 2);
+        continue;
+      }
+      const sa = a0 + ((k + 0.5) / 2) * Math.PI * 2 + (t() - 0.5) * 0.5, sr = R * (0.4 + t() * 0.08);
+      const c = C.clone().add(V.set(Math.cos(sa) * R * 0.62, -R * (0.42 + t() * 0.08), Math.sin(sa) * R * 0.62));
+      lump(c, sr, k + 3, 0.8, 1, 1);
+    }
+    W.B.own(L.geometry(), 0xffffff, null, 'solid', crownTint(C, R));
+    // sprays of leaves lying on each big puff, lighter the higher they sit: highlights painted on (no ink round them)
+    if (!low) for (const [pc, pr] of puffs) for (let k = 0; k < 3; k++) {
+      const la2 = t() * 6.283, el = 0.15 + t() * 1.25, spin = t() * 6.283;
+      const hex = C1.set(lc).offsetHSL(-0.025, 0.05, 0.03 + el * 0.05 + t() * 0.03).getHex();
+      for (let f = 0; f < 3; f++) {
+        const fa = la2 + (f - 1) * 0.16 / Math.max(0.3, Math.cos(el)), fe = el + (f === 1 ? 0.12 : -0.04);
+        const dir = new THREE.Vector3(Math.cos(fa) * Math.cos(fe), Math.sin(fe), Math.sin(fa) * Math.cos(fe));
+        const p = L.surface(pc, dir, 0.02);
+        if (p.distanceTo(pc) > pr * 1.3) continue;
+        Q.setFromUnitVectors(V.set(0, 0, 1), dir).multiply(new THREE.Quaternion().setFromAxisAngle(V.set(0, 0, 1), spin + (f - 1) * 0.7));
+        putQ(W, GEO.leaf(), hex, p.addScaledVector(dir, 0.015), Q, V.set(0.11 * s, 0.2 * s, 0.11 * s), 'fx');
+      }
+    }
+    // an orchard island's trees carry fruit, hanging where the leaves end
     if (W.mood?.fruit && !bent) {
       for (let i = 0; i < blobs; i++) for (let f = 0; f < 3; f++) {
-        const fa = draws[i][5 + f] * 6.3, fy = -0.15 - d() * 0.5;
-        const rr = R * Math.sqrt(Math.max(0.2, 1 - fy * fy)) * 1.02;
-        put(W, GEO.ico(), W.mood.fruit, C.x + Math.cos(fa) * rr, C.y + fy * R * 0.84, C.z + Math.sin(fa) * rr, { sx: 0.14, sy: 0.14, sz: 0.14 });
+        const fa = draws[i][5 + f] * 6.3, fy = -0.15 - d() * 0.5, h = Math.sqrt(1 - fy * fy);
+        const dir = new THREE.Vector3(Math.cos(fa) * h, fy, Math.sin(fa) * h);
+        const p = L.surface(C, dir).addScaledVector(dir, -0.05);
+        put(W, low ? GEO.bead() : GEO.ball(1), W.mood.fruit, p.x, p.y, p.z, { sx: 0.14, sy: 0.13, sz: 0.14, tint: leafTint(1.4) });
+        put(W, GEO.cone(4), 0x5a3d26, p.x, p.y + 0.15, p.z, { sx: 0.02, sy: 0.08, sz: 0.02 });
       }
     }
   } else if (kind === 'pine') {

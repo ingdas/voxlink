@@ -372,13 +372,12 @@ export function bevelBox(w, h, d, b) {
 }
 
 // an icosphere pushed in and out by a few fixed waves: lumpy, still round
-function lumpGeo(k, detail) {
+function lumpGeo(k, detail, wave = 1) {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const p = g.attributes.position, v = new THREE.Vector3();
-  const a = 1.3 + k * 2.1, b = 0.7 + k * 1.3, c = 2.9 + k * 0.8;
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();
-    const r = 1 + 0.13 * Math.sin(v.x * 3.1 + a) * Math.cos(v.z * 2.7 + b) + 0.1 * Math.sin(v.y * 4.3 + c) + 0.07 * Math.sin((v.x + v.z) * 5.2 + a * 2);
+    const r = lumpR(k, v.x, v.y, v.z, wave);
     p.setXYZ(i, v.x * r, v.y * r, v.z * r);
   }
   g.computeVertexNormals();
@@ -474,6 +473,122 @@ export function smoothNormals(geo, crease = 50) {
 }
 
 // ---------- second pass helpers: shared models ----------
+
+// How far lump k's skin lies from its middle towards the unit direction (x, y, z): the few fixed waves lumpGeo
+// pushes an icosphere in and out by.
+export function lumpR(k, x, y, z, wave = 1) {
+  const a = 1.3 + k * 2.1, b = 0.7 + k * 1.3, c = 2.9 + k * 0.8;
+  return 1 + wave * (0.13 * Math.sin(x * 3.1 + a) * Math.cos(z * 2.7 + b) + 0.1 * Math.sin(y * 4.3 + c) + 0.07 * Math.sin((x + z) * 5.2 + a * 2));
+}
+
+// Smooth-shaded versions of the shared shapes, cached like the rest of GEO.
+Object.assign(GEO, {
+  // a lump (see GEO.lump) with soft normals, its waves scaled by `wave` (leafy crowns, bushes: rounder puffs)
+  softLump: (k = 0, detail = 2, wave = 1) => geo(`softLump${k % 4}:${detail}:${wave}`, () => smoothNormals(lumpGeo(k % 4, detail, wave), 80)),
+  // a tapering tube without ends (trunks, limbs, roots: their ends are hidden in the ground or the leaves)
+  softTaper: (n = 12, top = 0.6) => geo(`softTaper${n}:${top}`, () => smoothNormals(new THREE.CylinderGeometry(top, 1, 1, n, 1, true), 60)),
+  // an open cone with soft sides (root flares)
+  softCone: (n = 7) => geo(`softCone${n}`, () => smoothNormals(new THREE.ConeGeometry(1, 1, n, 1, true), 60)),
+  // a small smooth pebble of a ball, 20 triangles (fruit, berries)
+  bead: () => geo('bead', () => smoothNormals(new THREE.IcosahedronGeometry(1, 0), 90)),
+  // a leaf: a pointed diamond a unit long, lying in the xy plane facing +z, a little cupped along its midrib
+  leaf: () => geo('leaf', () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, -0.5, 0, 0.5, -0.12, -0.08, 0, 0.5, 0, 0, -0.5, 0, 0, 0.5, 0, -0.5, -0.12, -0.08], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0.12, 0, 0.99, 0, 0, 1, 0, 0, 1, 0, 0, 1, -0.12, 0, 0.99], 3));
+    return g;
+  }),
+});
+
+const _lv = new THREE.Vector3(), _lw = new THREE.Vector3();
+// a non-indexed shape's distinct corners (cached on it): idx maps each vertex to its corner, first is a vertex of each
+function corners(g) {
+  if (g.userData.corners) return g.userData.corners;
+  const pa = g.attributes.position, idx = new Int32Array(pa.count), first = [], seen = new Map();
+  for (let i = 0; i < pa.count; i++) {
+    const k = `${Math.round(pa.getX(i) * 1e4)},${Math.round(pa.getY(i) * 1e4)},${Math.round(pa.getZ(i) * 1e4)}`;
+    let c = seen.get(k);
+    if (c === undefined) { seen.set(k, (c = first.length)); first.push(i); }
+    idx[i] = c;
+  }
+  return (g.userData.corners = { idx, first });
+}
+// A crown of leaves (or a bush) as one shape of overlapping smooth lumps, each lump's skin that lies hidden inside
+// another left out: a dozen lumps cost about half their triangles, in the shadow and outline passes too. add()
+// places a unit lump (GEO.softLump k) by a matrix, in a colour of its own; geometry() returns the whole as one
+// non-indexed shape in place (positions, normals, each lump's colour as its own shade, darker in the folds where
+// lumps meet), for Batch.own with no matrix and a base colour of white.
+export class Lumps {
+  // wave: how lumpy each lump is (1: a boulder's waves; less for rounder puffs)
+  constructor(wave = 1) { this.parts = []; this.wave = wave; }
+  add(k, m, color, detail = 2) {
+    const sc = new THREE.Vector3().setFromMatrixScale(m);
+    this.parts.push({ k: k % 4, m: m.clone(), inv: m.clone().invert(), c: new THREE.Vector3().setFromMatrixPosition(m),
+      reach: Math.max(sc.x, sc.y, sc.z) * (1 + 0.32 * this.wave), color: new THREE.Color(color), detail });
+    return this;
+  }
+  // how far p lies from lump j's middle, as a share of the way out to its skin (9 if well clear of it)
+  depth(j, p) {
+    const q = this.parts[j];
+    if (p.distanceToSquared(q.c) > q.reach * q.reach * 1.7) return 9;
+    _lv.copy(p).applyMatrix4(q.inv);
+    const l = _lv.length();
+    return l < 1e-6 ? 0 : l / lumpR(q.k, _lv.x / l, _lv.y / l, _lv.z / l, this.wave);
+  }
+  // whether p lies inside lump j by `margin` of its radius (a faceted lump's skin sags a little between its corners)
+  within(j, p, margin = 1) { return this.depth(j, p) < margin; }
+  inside(p, margin = 1) {
+    for (let j = 0; j < this.parts.length; j++) if (this.within(j, p, margin)) return true;
+    return false;
+  }
+  // the first point outside every lump, going from `from` along the unit direction `dir`
+  surface(from, dir, step = 0.04) {
+    const p = from.clone();
+    for (let i = 0; i < 400 && this.inside(p); i++) p.addScaledVector(dir, step);
+    return p;
+  }
+  // fold: how much darker the skin goes in the folds where lumps meet
+  geometry(fold = 0.18) {
+    const P = this.parts, nm = new THREE.Matrix3(), pos = [], nor = [], col = [];
+    P.forEach((q, i) => {
+      const g = GEO.softLump(q.k, q.detail, this.wave), pa = g.attributes.position.array, na = g.attributes.normal.array, n = pa.length / 3;
+      const { idx, first } = corners(g), m = first.length;
+      // only the lumps that can reach this one
+      const near = [];
+      for (let j = 0; j < P.length && j < 32; j++) if (j !== i && q.c.distanceTo(P[j].c) < q.reach + P[j].reach * 1.3) near.push(j);
+      // each corner once: where it lands, which lumps it lies inside, how deep in a fold it sits
+      const wp = new Float32Array(m * 3), mask = new Int32Array(m), dim = new Float32Array(m);
+      for (let c = 0; c < m; c++) {
+        _lw.fromArray(pa, first[c] * 3).applyMatrix4(q.m).toArray(wp, c * 3);
+        let bits = 0, o = 9;
+        for (const j of near) {
+          const dj = this.depth(j, _lw);
+          if (dj < (P[j].detail > 1 ? 0.965 : 0.93)) bits |= 1 << j;
+          o = Math.min(o, dj);
+        }
+        mask[c] = bits;
+        dim[c] = 1 - fold * Math.max(0, Math.min(1, (1.35 - o) / 0.35));
+      }
+      nm.getNormalMatrix(q.m);
+      for (let v = 0; v < n; v += 3) {
+        const a = idx[v], b = idx[v + 1], c = idx[v + 2];
+        if (mask[a] & mask[b] & mask[c]) continue; // all three corners inside the same other lump
+        for (const u of [v, v + 1, v + 2]) {
+          const w = idx[u];
+          pos.push(wp[w * 3], wp[w * 3 + 1], wp[w * 3 + 2]);
+          _lw.fromArray(na, u * 3).applyMatrix3(nm).normalize();
+          nor.push(_lw.x, _lw.y, _lw.z);
+          col.push(q.color.r * dim[w], q.color.g * dim[w], q.color.b * dim[w]);
+        }
+      }
+    });
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return out;
+  }
+}
 
 
 // ---------- second pass helpers: worlds and landmarks ----------

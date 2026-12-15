@@ -734,6 +734,17 @@ islands against the build before each change.
 
 ### Shared models
 
+- **Round and wind-bent trees.** The crown is the same few leafy lumps in the same places, now smooth-shaded and
+  rounder (less lumpy, the big ones that make its outline with more corners), lighter and warmer where they face the
+  sky, darker and cooler underneath and in the folds where they meet; two smaller lumps billow under a round
+  tree's crown, a bent tree's crown trails off downwind. Sprays of little leaves lie on each big lump, a shade
+  lighter the higher they sit (painted highlights, no ink round them). The trunk flares at the foot into thicker
+  roots, rises in two tapering lengths (the upper one bending further, with the wind on a bent tree) and parts
+  into limbs under the crown; its bark is darker at the foot and runs in faint ridges, and some trunks have a knot.
+  Orchard fruit are round and hang on a stalk where the leaves end. The crown is built as one shape
+  (`Lumps` in `js/world-kit.js`): what lies hidden inside another lump is left out, about half the triangles.
+  Phones get rounder crowns too, with fewer corners and no leaves or knots.
+
 ### Worlds and landmarks
 
 - **Kubo** (`kuboModel` in `js/features/companion.js`, which builds the Garden's big Kubo too) is a soft cube now:
