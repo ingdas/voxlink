@@ -829,6 +829,14 @@ islands against the build before each change.
   their face. The stone is warmed towards sand, and what faces the sky is warmer and lighter. Every collider is the
   layout's and unchanged, and the decoration source is drawn as before. The new triangles cost about what the
   moss strips did (each strip was a bevelled block). Phones get ten-sided drums, coarser tongues and no cushions.
+- **Towers.** The climbable plateaus and their steps (`tower`: on Kubo's Garden, the Frost Isles, Sunset Reef with
+  its sea stack, Starfall Peak, the Eye of the Storm, Frostwood, Shipwreck Cove, Moon Isle's mesas and the Gale
+  Cliffs) are towers of layered rock, where each was one box under a flat cap. The body is laid in strata
+  (`GEO.slab`), each band with its corners rounded and its top edge rolled, a shade of its own and darker at its
+  foot, the lower bands standing out a little further, as a mesa's do. The cap (grass, sand, snow or moss) is a
+  thick slab rolled over at its edge. It spills down the sides in rounded tongues, where it hung in flat strips.
+  Every collider, height and ledge is as it was, and the decoration source is drawn as before. Phones get coarser
+  corners and no tongues, a little under the old cost.
 
 ### Worlds and landmarks
 

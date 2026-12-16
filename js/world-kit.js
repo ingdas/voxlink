@@ -794,6 +794,39 @@ Object.assign(GEO, {
     cap.computeVertexNormals();
     return outward(mergeGeos([side.toNonIndexed(), cap]));
   }),
+  // a slab w × h × d standing on 0 with its middle on the axis: its corners rounded (radius rc), its top edge rolled
+  // over (b), its foot tucked in a little; smooth, no bottom. Cached by its size (to 0.02)
+  slab: (w, h, d, rc = 0.12, b = 0.05, tuck = 0.025, seg = 3) => {
+    const q = v => Math.round(v * 50) / 50;
+    w = q(w); h = q(h); d = q(d);
+    return geo(`slab${w}:${h}:${d}:${rc}:${b}:${tuck}:${seg}`, () => {
+      const ring = (y, s) => {
+        const out = [];
+        for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 0.5], [-1, -1, 1], [1, -1, 1.5]]) for (let i = 0; i <= seg; i++) {
+          const a = (a0 + (i / seg) * 0.5) * Math.PI, rr = Math.max(0.004, rc - s);
+          out.push([sx * (w / 2 - rc) + Math.cos(a) * rr, y, sz * (d / 2 - rc) + Math.sin(a) * rr]);
+        }
+        return out;
+      };
+      const rings = [ring(0, tuck), ring(Math.max(h * 0.4, h - b), 0), ring(h - b * 0.32, b * 0.3), ring(h, b)], m = rings[0].length;
+      const pos = [], idx = [];
+      for (const R of rings) for (const p of R) pos.push(...p);
+      for (let k = 0; k < 3; k++) for (let i = 0; i < m; i++) {
+        const j = (i + 1) % m, A = k * m + i, B = k * m + j, C = (k + 1) * m + j, D = (k + 1) * m + i;
+        idx.push(A, C, B, A, D, C);
+      }
+      const side = new THREE.BufferGeometry();
+      side.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      side.setIndex(idx);
+      side.computeVertexNormals();
+      const top = [], T = rings[3];
+      for (let i = 0; i < m; i++) { const P = T[i], Q = T[(i + 1) % m]; top.push(0, h, 0, ...Q, ...P); }
+      const cap = new THREE.BufferGeometry();
+      cap.setAttribute('position', new THREE.Float32BufferAttribute(top, 3));
+      cap.computeVertexNormals();
+      return mergeGeos([side, cap]);
+    });
+  },
   // a column's base moulding (a torus round its foot, standing on 0) and its capital's flare (widening up to 1),
   // for a shaft of radius 0.5
   colBase: (seg = 16) => geo(`colBase${seg}`, () => lathe([[0.62, 0], [0.64, 0.35], [0.56, 0.8], [0.5, 1]], seg)),

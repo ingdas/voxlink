@@ -529,21 +529,36 @@ export function rock(W, x, z, s, y = W.floorAt(x, z) ?? 0, shape = W.T.rockShape
 }
 
 // ---------- towers ----------
-// a box tower with a cap; `steps` little boxes wind up one side (each 1.05 lower) so it can be climbed. The body is
-// a dressed block, darker at the foot, with the cap's stuff (grass, snow, moss) spilling a little way down its
-// sides and loose stones at its feet.
+// a tower of layered rock with a cap; `steps` smaller ones (each 1.05 lower) stand against one side so it can be
+// climbed. The body is laid in strata, each band with its corners rounded and its top edge rolled, a shade of its
+// own and darker at its foot, the lower ones standing out a little further (as a mesa's do); the cap (grass, sand,
+// snow, moss) is a thick slab rolled over at its edge, spilling down the sides in rounded tongues; loose stones at
+// its feet. Its colliders are as they always were, and the decoration source is drawn as it always was; the strata
+// and the tongues come from a seeded source of the tower's own
 export function tower(W, x, z, w, d, h, base, ox, oz, steps, { body, cap, step = body, lines = null, sound = 'stone' }) {
-  const r = W.drng;
+  const r = W.drng, low = W.quality === 'low', seg = low ? 2 : 3;
+  const e = seeded(((Math.round(x * 23) * 7919) ^ (Math.round(z * 29) * 131)) + 4421);
   const part = (bx, bz, bw, bd, bh, color, isTop) => {
-    block(W, color, bx, base + (bh - 0.2) / 2, bz, bw, bh - 0.2, bd, { b: 0.07, tint: footTint(0.8, 1.04) });
-    block(W, cap, bx, base + bh - 0.1, bz, bw + 0.16, 0.2, bd + 0.16, { b: 0.05 });
-    if (lines) for (let ly = 0.7; ly < bh - 0.4; ly += 0.75) put(W, GEO.box(), lines, bx, base + ly, bz, { sx: bw + 0.04, sy: 0.07, sz: bd + 0.04 });
-    // the cap spills over the edge here and there
+    // the strata, from the cap down
+    const H = bh - 0.22, nb = Math.max(1, Math.round(H / 0.62)), hs = [];
+    for (let j = 0; j < nb; j++) hs.push(0.8 + e() * 0.4);
+    const sum = hs.reduce((u, v) => u + v, 0);
+    let yy = base + H;
+    for (let j = 0; j < nb; j++) {
+      const hb = H * hs[j] / sum, o = j === 0 ? 0 : Math.min(0.075, 0.028 * j + e() * 0.02), c = lines && j % 2 ? mix(color, lines, 0.3) : shade(color, (j % 2 ? 0.94 : 1) * (0.97 + e() * 0.06));
+      yy -= hb;
+      put(W, GEO.slab(bw + 2 * o, hb + 0.04, bd + 2 * o, 0.13, 0.06, 0.03, seg), c, bx, yy, bz, { tint: footTint(0.84, 1.04) });
+    }
+    put(W, GEO.slab(bw + 0.16, 0.25, bd + 0.16, 0.17, 0.1, 0.02, seg), cap, bx, base + bh - 0.25, bz, { tint: capTint(shade(cap, 1.07), 0.55, 0.84) });
+    // the cap spills over the edge here and there, in rounded tongues down the side
     for (let k = 0; k < 6; k++) {
       const side = Math.floor(r() * 4), t = (r() - 0.5) * 0.7, dw = 0.28 + r() * 0.4, dh = 0.14 + r() * 0.24;
-      const alongX = side < 2, sg = side % 2 ? 1 : -1;
-      const px = alongX ? bx + t * bw : bx + sg * (bw / 2 + 0.05), pz = alongX ? bz + sg * (bd / 2 + 0.05) : bz + t * bd;
-      block(W, cap, px, base + bh - 0.2 - dh / 2 + 0.02, pz, alongX ? dw : 0.07, dh, alongX ? 0.07 : dw, { b: 0.025 });
+      if (low) continue;
+      const alongX = side < 2, sg = side % 2 ? 1 : -1, span = alongX ? bw : bd, ww = Math.min(dw * 1.2, span - 0.4), tt = Math.max(-(span / 2 - 0.2 - ww / 2), Math.min(span / 2 - 0.2 - ww / 2, t * span));
+      const n2 = ww > 0.45 ? 3 : 2, ls = []; for (let j = 0; j < n2; j++) ls.push(dh * (0.6 + e() * 0.8) + 0.06);
+      const off = (alongX ? bd : bw) / 2 + 0.014, nx = alongX ? 0 : sg, nz = alongX ? sg : 0, ux = alongX ? 1 : 0, uz = alongX ? 0 : 1;
+      const place = (f, v) => [ux * (f - 0.5) * ww + nx * off, -v, uz * (f - 0.5) * ww + nz * off];
+      own(W, mossTongues(place, () => [nx, 0, nz], ls, { m: 8, base: 0.04 }), cap, bx + ux * tt, base + bh - 0.2, bz + uz * tt, { tint: footTint(0.86, 1.02) });
     }
     // in the snow worlds icicles hang from its edge
     if (W.T.step === 'snow' && bh > 1.2) for (let k = 0; k < 7; k++) {
