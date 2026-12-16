@@ -1410,6 +1410,43 @@ Object.assign(GEO, {
   lampShaft: (h, seg = 10) => geo(`lampShaft${h}:${seg}`, () => lathe([[0.058, 0.3], [0.046, h * 0.5], [0.044, h * 0.59], [0.068, h * 0.6], [0.072, h * 0.63], [0.046, h * 0.645],
     [0.04, h - 0.14], [0.06, h - 0.11], [0.072, h - 0.05], [0.06, h]], seg)),
   lampRoof: () => geo('lampRoof', () => { const g = lathe([[0.215, 0], [0.22, 0.03], [0.16, 0.065], [0.1, 0.12], [0.056, 0.2], [0.04, 0.25], [0, 0.26]], 4).toNonIndexed(); g.computeVertexNormals(); return g; }),
+  // a barrel's body, 1 across at its belly and 1 tall, standing on 0: staves bulging out to the middle, each its own
+  // shade and a little darker at its edges (so they read apart without ink); smooth all round, open at its ends.
+  // Its own colours
+  barrel: (n = 14) => geo(`barrel${n}`, () => {
+    const ts = [0, 0.15, 0.32, 0.5, 0.68, 0.85, 1], r = seeded(4111 + n), pos = [], nor = [], col = [];
+    for (let j = 0; j < n; j++) {
+      const sh = 0.87 + r() * 0.24, as = [0, 0.5, 1].map(u => ((j + u) / n) * Math.PI * 2), edge = [0.76, 1, 0.76];
+      const V = (t, q) => [Math.cos(as[q]) * barrelR(t), t, Math.sin(as[q]) * barrelR(t)];
+      const N = (t, q) => { const v = new THREE.Vector3(Math.cos(as[q]), -barrelD(t), Math.sin(as[q])).normalize(); return [v.x, v.y, v.z]; };
+      for (let i = 0; i < ts.length - 1; i++) for (let q = 0; q < 2; q++)
+        for (const [t, qq] of [[ts[i], q], [ts[i + 1], q + 1], [ts[i], q + 1], [ts[i], q], [ts[i + 1], q], [ts[i + 1], q + 1]]) {
+          pos.push(...V(t, qq)); nor.push(...N(t, qq)); const k = sh * edge[qq]; col.push(k, k, k);
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  }),
+  // a barrel's chime (in GEO.barrel's frame): the staves' ends round its top and down inside to the lid
+  barrelChime: (n = 14) => geo(`barrelChime${n}`, () => lathe([[barrelR(1), 1], [barrelR(1) - 0.045, 1], [barrelR(1) - 0.045, 0.955]], n)),
+  // an iron hoop round a barrel (in GEO.barrel's frame) from t - w/2 to t + w/2 of its height, following the
+  // staves' bulge and standing proud of them by `out`
+  barrelHoop: (t, w = 0.07, out = 0.03, n = 14) => geo(`barrelHoop${t}:${w}:${out}:${n}`, () => {
+    const y0 = t - w / 2, y1 = t + w / 2, at = (y, o) => [barrelR(y) + o, y];
+    return lathe([at(y0, 0.002), at(y0 + w * 0.2, out), at(y1 - w * 0.2, out), at(y1, 0.002)], n);
+  }),
+  // half a ring of rope (a crate's handle): radius 1, tube 0.2, the arc over +y in the xy plane; its normals lean
+  // towards +z, so against a surface facing +z it shades softly and draws no ink
+  ropeLoop: (low = false) => geo(`ropeLoop${low}`, () => leanTo(new THREE.TorusGeometry(1, 0.2, low ? 4 : 5, low ? 6 : 9, Math.PI), [0, 0, 1], 3)),
+  // painted-on and nailed-on things that shade as the surface they lie on (so they draw no ink against it, though
+  // they are in the outlined kind): a unit box with all its normals along +z (or +y), a unit square and a disc of
+  // radius 1 facing +z
+  flatBox: (axis = 'z') => geo(`flatBox${axis}`, () => leanTo(new THREE.BoxGeometry(1, 1, 1), axis === 'y' ? [0, 1, 0] : [0, 0, 1], 1e6)),
+  decal: () => geo('decal', () => new THREE.PlaneGeometry(1, 1)),
+  dot: (n = 8) => geo(`dot${n}`, () => new THREE.CircleGeometry(1, n)),
   // a column's base moulding (a torus round its foot, standing on 0) and its capital's flare (widening up to 1),
   // for a shaft of radius 0.5
   colBase: (seg = 16) => geo(`colBase${seg}`, () => lathe([[0.62, 0], [0.64, 0.35], [0.56, 0.8], [0.5, 1]], seg)),
@@ -1596,6 +1633,14 @@ function outward(g) {
   }
   return g;
 }
+// a shape's normals leaned towards n (k: how strongly; a large k sets them all to n)
+function leanTo(g, n, k) {
+  const na = g.attributes.normal, v = new THREE.Vector3();
+  for (let i = 0; i < na.count; i++) { v.fromBufferAttribute(na, i).addScaledVector(new THREE.Vector3(...n), k).normalize(); na.setXYZ(i, v.x, v.y, v.z); }
+  return g;
+}
+// a barrel's radius at t of its height (GEO.barrel: 0.5 at its belly, 0.43 at its ends) and its slope
+const barrelR = t => 0.43 + 0.07 * Math.sin(Math.PI * t), barrelD = t => 0.07 * Math.PI * Math.cos(Math.PI * t);
 // a round bale's profile (GEO.bale): radius 1, 1 long
 const BALE = [[0, -0.5], [0.35, -0.494], [0.7, -0.483], [0.88, -0.468], [0.97, -0.43], [1, -0.36], [1, 0.36], [0.97, 0.43], [0.88, 0.468], [0.7, 0.483], [0.35, 0.494], [0, 0.5]];
 // a round shape turned from a profile [[radius, y], ...] (bottom to top), smooth all round

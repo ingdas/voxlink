@@ -860,6 +860,19 @@ islands against the build before each change.
   one part of the batch, so the meshes are as many as before. The collider is the layout's, and the decoration
   source is drawn as before.
 
+- **Crates and barrels.** The cove's beach crates (`crate`) have a frame of bevelled battens along their twelve
+  edges, where it was a dark box frame round a plain block. Between the battens each side and the top is three
+  planks, each its own shade, with dark joints between them. Two opposite sides have a brace corner to corner. The
+  other two have a rope handle through two holes, its loop hanging a little out. Square nail heads sit on the
+  posts and battens. The barrels (`barrel`, and the barrel by the wreck landmark) are staves bulging to the
+  middle, each its own shade and a little darker at its edges, where they were two tapered halves with thin dark
+  lines stuck round them. Three warm iron hoops stand proud of the staves and follow their bulge. The staves'
+  ends stand up round a lid that is set in, with its planks' joints and a bung on it, and each barrel is turned
+  its own way. Each crate and each barrel is one part of the batch, so there are no new meshes. The planks,
+  nails, rope and lid marks are in the outlined kind, but their normals follow the surface they lie on (`flatBox`,
+  `decal`, `dot`, `ropeLoop`), so only the frame, braces, rims and hoops draw ink. The colliders are the layout's,
+  and no random source is drawn. Phones get square battens, no nails and coarser barrels.
+
 - **The igloo** (the Seal's island, and the igloo landmark on the Igloo's and the Snowman's islands) is
   built of pillowy snow blocks now, where it was a dome with flat bevelled boxes stuck round it. Each block is
   slightly domed and rounds over at its rim, sinking into soft blue joints, so the blocks read by their shade and

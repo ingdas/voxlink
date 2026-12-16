@@ -1363,32 +1363,64 @@ export function shipwreck(W, M0, { L = 5.2, wood = 0x9a6b4f, dark = 0x6b4a36, sa
 export function starfish(W, x, y, z, color, turn = 0, s = 1, kind = 'fx') {
   put(W, starfishGeo(W.quality === 'low'), color, x, y, z, { sx: 0.22 * s, sy: 0.045 * s, sz: 0.22 * s, ry: turn, kind });
 }
-// a wooden crate: plank faces in a frame, a brace across each side
+// a wooden crate (s across, standing on y, turned ry): a frame of bevelled battens along its twelve edges and planks
+// between them on its sides and top, each its own shade, with dark joints; a brace across two sides, a rope handle on
+// the other two, nail heads on the frame. One piece; the planks, nails and ropes shade as the sides they lie on, so
+// only the frame and braces draw ink
 export function crate(W, x, y, z, s, ry, wood = 0xb07a50) {
-  const dark = shade(wood, 0.72), h = s / 2;
-  block(W, wood, x, y + h, z, s - 0.06, s - 0.06, s - 0.06, { b: 0.02, ry, tint: footTint(0.88, 1.04) });
-  // the frame: twelve edges
-  for (const [ax, ay, az] of [[1, 1, 0], [1, -1, 0], [-1, 1, 0], [-1, -1, 0]]) {
-    putL(W, GEO.box(), dark, x + Math.cos(ry) * ax * (h - 0.035), y + h + ay * (h - 0.035), z - Math.sin(ry) * ax * (h - 0.035), { sx: 0.075, sy: 0.075, sz: s, ry });
-    putL(W, GEO.box(), dark, x + Math.sin(ry) * ax * (h - 0.035), y + h + ay * (h - 0.035), z + Math.cos(ry) * ax * (h - 0.035), { sx: s, sy: 0.075, sz: 0.075, ry });
-    putL(W, GEO.box(), dark, x + Math.cos(ry) * ax * (h - 0.035) + Math.sin(ry) * ay * (h - 0.035), y + h, z - Math.sin(ry) * ax * (h - 0.035) + Math.cos(ry) * ay * (h - 0.035), { sx: 0.075, sy: s, sz: 0.075, ry });
+  const low = W.quality === 'low', h = s / 2, bw = s * 0.125, gap = s * 0.026, pl = (s - 2 * bw - 2 * gap) / 3;
+  const r = seeded(1 + Math.floor(Math.abs(x * 73.13 + z * 37.71) * 10)), g = new Gather();
+  const bar = (w, hh, d) => (low ? new THREE.BoxGeometry(w, hh, d) : bevelBox(w, hh, d, s * 0.025)); // (phones: square battens)
+  const bat = () => shade(wood, 0.8 + r() * 0.08), nail = 0x4a3a30, rope = 0xc49a62, side = (a, u, w) => [Math.cos(a) * u + Math.sin(a) * w, -Math.sin(a) * u + Math.cos(a) * w];
+  // the dark inside, seen in the joints
+  g.put(GEO.box(), shade(wood, 0.32), 0, h, 0, { sx: s - 0.08, sy: s - 0.08, sz: s - 0.08 });
+  // the frame: corner posts, and a batten along each side's top and bottom between them
+  for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) g.put(bar(bw, s, bw), bat(), cx * (h - bw / 2), h, cz * (h - bw / 2));
+  for (let k = 0; k < 4; k++) for (const v of [bw / 2, s - bw / 2]) {
+    const a = (k * Math.PI) / 2, [px, pz] = side(a, 0, h - bw / 2);
+    g.put(bar(s - 2 * bw, bw, bw), bat(), px, v, pz, { ry: a }, 'YXZ');
   }
-  // plank joints and a brace on the four sides
-  for (let k = 0; k < 4; k++) {
-    const a = ry + (k * Math.PI) / 2, ox = Math.sin(a) * (h - 0.025), oz = Math.cos(a) * (h - 0.025);
-    for (const t of [-0.17, 0.17]) putL(W, GEO.box(), dark, x + ox, y + h + t * s, z + oz, { sx: s - 0.14, sy: 0.02, sz: 0.012, ry: a });
-    putL(W, GEO.box(), shade(wood, 0.84), x + ox * 1.01, y + h, z + oz * 1.01, { sx: s * 1.18, sy: 0.07, sz: 0.02, ry: a, rz: k % 2 ? 0.785 : -0.785 });
+  // planks across each side (under the frame at their ends), and across the top
+  for (let k = 0; k < 4; k++) for (let i = 0; i < 3; i++) {
+    const a = (k * Math.PI) / 2, [px, pz] = side(a, 0, h - 0.04);
+    g.put(GEO.flatBox('z'), shade(wood, 0.93 + r() * 0.15), px, bw + pl / 2 + i * (pl + gap), pz, { sx: s - 2 * bw + 0.04, sy: pl, sz: 0.03, ry: a }, 'YXZ');
   }
+  for (let i = 0; i < 3; i++) g.put(GEO.flatBox('y'), shade(wood, 0.98 + r() * 0.14), 0, s - 0.04, -h + bw + pl / 2 + i * (pl + gap), { sx: s - 2 * bw + 0.04, sy: 0.03, sz: pl });
+  // a brace corner to corner across two sides (its ends under the frame), nailed where it crosses the planks
+  for (const k of [0, 2]) {
+    const a = (k * Math.PI) / 2, t = r() < 0.5 ? 1 : -1, [px, pz] = side(a, 0, h - 0.0175);
+    g.put(bevelBox(Math.SQRT2 * (s - 2 * bw) + 0.04, bw * 0.85, 0.019, 0.008), shade(wood, 0.88), px, h, pz, { ry: a, rz: (t * Math.PI) / 4 }, 'YXZ');
+    if (!low) for (let i = 0; i < 3; i++) { const v = bw + pl / 2 + i * (pl + gap), [nx, nz] = side(a, t * (v - h), h - 0.005); g.put(GEO.decal(), nail, nx, v, nz, { sx: 0.026, sy: 0.026, ry: a }, 'YXZ'); }
+  }
+  // a rope handle on each of the other two, through two holes, its loop hanging a little out from the side
+  for (const k of [1, 3]) {
+    const a = (k * Math.PI) / 2, v = s * 0.64, [px, pz] = side(a, 0, h - 0.03);
+    g.put(GEO.ropeLoop(low), rope, px, v, pz, { sx: s * 0.13, sy: s * 0.13, sz: s * 0.13, ry: a, rx: -0.25, rz: Math.PI }, 'YXZ');
+    for (const u of [-1, 1]) { const [kx, kz] = side(a, u * s * 0.13, h - 0.022); g.put(GEO.dot(), 0x3a2a20, kx, v, kz, { sx: s * 0.034, sy: s * 0.034, ry: a }, 'YXZ'); }
+  }
+  // nail heads on the corner posts where the planks meet them, and on the top battens at the top planks' ends
+  if (!low) {
+    for (let k = 0; k < 4; k++) for (const u of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const a = (k * Math.PI) / 2, [nx, nz] = side(a, u * (h - bw / 2), h + 0.003);
+      g.put(GEO.decal(), nail, nx, bw + pl / 2 + i * (pl + gap), nz, { sx: 0.026, sy: 0.026, ry: a }, 'YXZ');
+    }
+    for (const u of [-1, 1]) for (let i = 0; i < 3; i++) g.put(GEO.decal(), nail, u * (h - bw / 2), s + 0.003, -h + bw + pl / 2 + i * (pl + gap), { sx: 0.026, sy: 0.026, rx: -Math.PI / 2 });
+  }
+  own(W, g.geometry(), 0xffffff, x, y, z, { ry, tint: footTint(0.86, 1.04) });
 }
-// a barrel: staves that bulge in the middle, iron hoops, a lid set in a little
+// a barrel (r: about its radius, its belly a little wider and its ends a little narrower; h tall, standing on y): staves bulging to the middle, each its own
+// shade, three iron hoops standing proud of them, and a lid set in below the staves' ends, its planks' joints and a
+// bung painted on it (they shade as the lid, so draw no ink). One piece, turned its own way
 export function barrel(W, x, y, z, r = 0.38, h = 0.9, wood = 0x9a6b4f) {
-  const iron = 0x5c5c6a;
-  put(W, GEO.taper(12, 0.84), wood, x, y + h * 0.75, z, { sx: r * 1.06, sy: h / 2, sz: r * 1.06, tint: footTint(0.96, 1.05) });
-  put(W, GEO.taper(12, 0.84), wood, x, y + h * 0.25, z, { sx: r * 1.06, sy: h / 2, sz: r * 1.06, rx: Math.PI, tint: footTint(0.84, 0.98) });
-  for (let k = 0; k < 12; k++) { const a = (k / 12) * 6.283; put(W, GEO.box(), shade(wood, 0.78), x + Math.cos(a) * r * 1.0, y + h / 2, z + Math.sin(a) * r * 1.0, { sx: 0.02, sy: h * 0.9, sz: 0.03, ry: -a }); }
-  for (const [t, k] of [[0.12, 0.93], [0.5, 1.075], [0.88, 0.93]]) put(W, GEO.cyl(12), iron, x, y + h * t, z, { sx: r * k, sy: 0.055, sz: r * k });
-  put(W, GEO.cyl(12), shade(wood, 1.12), x, y + h - 0.02, z, { sx: r * 0.8, sy: 0.03, sz: r * 0.8 });
-  put(W, GEO.cyl(6), shade(wood, 0.7), x + r * 0.3, y + h, z, { sx: 0.04, sy: 0.03, sz: 0.04 });
+  const low = W.quality === 'low', n = low ? 10 : 14, S = r * 2.1, iron = 0x54463d, ry = (((x * 12.99 + z * 78.23) % 6.283) + 6.283) % 6.283;
+  const g = new Gather(), lid = 0.385 * S, top = h * 0.968; // (lid: the chime's inside, GEO.barrelChime)
+  g.put(GEO.barrel(n), wood, 0, 0, 0, { sx: S, sy: h, sz: S, tint: footTint(0.84, 1.04) });
+  g.put(GEO.barrelChime(n * 2), shade(wood, 0.96), 0, 0, 0, { sx: S, sy: h, sz: S });
+  for (const t of [0.13, 0.5, 0.87]) g.put(GEO.barrelHoop(t, 0.075, 0.03, low ? n : n * 2), iron, 0, 0, 0, { sx: S, sy: h, sz: S });
+  g.put(GEO.dot(n * 2), shade(wood, 1.08), 0, top, 0, { sx: lid + 0.005 * S, sy: lid + 0.005 * S, rx: -Math.PI / 2 });
+  for (const d of [-1, 1]) { const o = (d * lid) / 3; g.put(GEO.decal(), shade(wood, 0.5), 0, top + 0.002, o, { sx: 2 * Math.sqrt(lid * lid - o * o) - 0.01, sy: 0.014, rx: -Math.PI / 2 }); }
+  g.put(GEO.dot(), shade(wood, 0.66), lid * 0.5, top + 0.003, 0, { sx: 0.035, sy: 0.035, rx: -Math.PI / 2 });
+  own(W, g.geometry(), 0xffffff, x, y, z, { ry });
 }
 // a giant clam, its hinge towards `ry`: two fluted shells (one lying, one tilted open), a pearl on a soft tongue
 export function clam(W, x, y, z, ry, { shell = 0xff9eb8, lip = 0xffc2d4 } = {}) {
