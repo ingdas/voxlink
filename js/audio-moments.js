@@ -162,8 +162,8 @@ export class Moments {
     trem.gain.value = 0.62; depth.gain.value = 0.38; // the throb: the level swings between a quarter and all of it
     lfo.connect(depth).connect(trem.gain);
     amp.gain.setValueAtTime(0, t0);
-    amp.gain.linearRampToValueAtTime(0.13 * g0, t0 + 0.12);
-    amp.gain.setValueAtTime(0.13 * g0, t0 + 0.24);
+    amp.gain.linearRampToValueAtTime(0.18 * g0, t0 + 0.12);
+    amp.gain.setValueAtTime(0.18 * g0, t0 + 0.24);
     amp.gain.exponentialRampToValueAtTime(0.0001, t0 + D);
     car.connect(trem).connect(amp);
     this.send(amp, { verb: 0.08 });
@@ -176,7 +176,7 @@ export class Moments {
       tick.frequency.setValueAtTime(f * 1.1, t);
       tick.frequency.exponentialRampToValueAtTime(f, t + 0.02);
       tg.gain.setValueAtTime(0, t);
-      tg.gain.linearRampToValueAtTime(0.085 * g0, t + 0.003);
+      tg.gain.linearRampToValueAtTime(0.12 * g0, t + 0.003);
       tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
     }
     tick.connect(tg);
@@ -243,5 +243,92 @@ export class Moments {
     const n = kuboNotes(this.world);
     note(this, { f: this.midi(n[2]) * 0.94, f2: this.midi(n[2]), ratio: 2, index: 0.6, idur: 0.06, t, dur: 0.1, vol: 0.045 });
     note(this, { f: this.midi(n[4]) * 0.94, f2: this.midi(n[4]), ratio: 2, index: 0.6, idur: 0.06, t: t + 0.1, dur: 0.16, vol: 0.05 });
+  }
+
+  // ---- Puzzler mode ----
+  // a carried block snapped onto a loose one on the ground (a chunk grows): a crisp little click and a wooden knock,
+  // then a soft ring on a note of the world's key, quieter than a link (nothing is built yet)
+  chunkSnap() {
+    const p = jit(0.03), g = lvl(1), n = scale(this.world, 67, 79);
+    this.noise({ dur: 0.025, vol: 0.045 * g, freq: 2400 * p, q: 1.6, attack: 0.002, lin: true });
+    this.tone({ f: 560 * p * 1.1, f2: 560 * p, dur: 0.08, vol: 0.09 * g, attack: 0.003, lin: true });
+    note(this, { f: this.midi(pick(n.slice(2))), ratio: 3, index: 0.6, idur: 0.06, t: 0.03, dur: 0.3, vol: 0.032 * g, verb: 0.1 });
+  }
+  // a carried chunk lands on the figure: after its first block's link, the rest seat one after another, a quick
+  // run of soft wooden ticks (one per block, up to eight) settling down the world's scale. n: blocks in the chunk
+  chunkLand(n = 2) {
+    const c = this.ctx; if (!c || c.state !== 'running' || n < 2) return;
+    const t0 = c.currentTime + 0.09, notes = scale(this.world, 74, 91), k = Math.min(n - 1, 7);
+    const o = c.createOscillator(), g = c.createGain();
+    g.gain.setValueAtTime(0, t0);
+    for (let j = 0; j < k; j++) {
+      const t = t0 + j * 0.045, f = this.midi(notes[Math.max(0, notes.length - 2 - j)]) * jit(0.01);
+      o.frequency.setValueAtTime(f * 1.08, t);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.015);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.06 * (1 - j * 0.07), t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04); // (gone before the next one starts)
+    }
+    o.connect(g);
+    this.send(g, { verb: 0.12 });
+    o.start(t0); o.stop(t0 + k * 0.045 + 0.06);
+  }
+
+  // ---- the tutorial ----
+  // a step learnt (looked around, walked, grabbed, linked): a soft bell and a note a fifth above it, "pling"
+  stepDone() {
+    const n = scale(this.world, 79, 96);
+    note(this, { f: this.midi(n[1]), ratio: 3.5, index: 0.55, idur: 0.07, dur: 0.5, vol: 0.047, verb: 0.15 });
+    note(this, { f: this.midi(n[4]), index: 0, t: 0.07, dur: 0.45, vol: 0.026, verb: 0.2 });
+  }
+
+  // ---- the Keeper's Isle ----
+  // a world opens: its gate sinks into the bridge (a soft stone grinding, quickening as it goes down over 1.4 s, and
+  // a low bump as it is gone); its portal then wakes with the star's chime (played by nexus.js)
+  gateOpen() {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const t0 = c.currentTime + 0.005;
+    const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
+    const bp = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 2; lp.type = 'lowpass'; lp.frequency.value = 1000;
+    bp.frequency.setValueAtTime(520, t0);
+    bp.frequency.exponentialRampToValueAtTime(300, t0 + 1.4);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(0.06, t0 + 0.35);
+    g.gain.linearRampToValueAtTime(0.17, t0 + 1.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.55);
+    s.connect(bp).connect(lp).connect(g);
+    this.send(g, { verb: 0.1 });
+    s.start(t0, Math.random() * 0.3); s.stop(t0 + 1.6);
+    this.tone({ t: 1.38, f: 240, f2: 130, dur: 0.2, vol: 0.09, attack: 0.004, lin: true });
+    this.tone({ t: 1.38, f: 420, f2: 380, dur: 0.1, vol: 0.05, attack: 0.004, lin: true, verb: 0.15 });
+  }
+
+  // ---- the Workshop's editor ----
+  // a block put on the plate: a wooden "tok", higher the higher it sits (y: its layer, 0 on the plate), on the
+  // world's pentatonic
+  wsPlace(y = 0) {
+    const n = scale(this.world, 62, 98), f = this.midi(n[Math.min(n.length - 1, 1 + Math.round(y * 0.45))]) * jit(0.01), g = lvl(1);
+    this.noise({ dur: 0.02, vol: 0.04 * g, freq: 1600, q: 1.4, attack: 0.002, lin: true });
+    this.tone({ f: f * 1.05, f2: f, dur: 0.09, vol: 0.12 * g, attack: 0.003, lin: true });
+    this.tone({ f: f * 2.62, dur: 0.035, vol: 0.022 * g, attack: 0.003, lin: true });
+  }
+  // a block painted a new colour: a drop of paint, a quick "plip" rising, with a breath of a brush stroke
+  wsPaint() {
+    const p = jit(0.05);
+    air(this, { dur: 0.08, vol: 0.06, freq: 1500 * p, f2: 2400 * p, q: 1.2, attack: 0.02 });
+    this.tone({ f: 700 * p, f2: 1250 * p, dur: 0.07, vol: 0.09, attack: 0.004, lin: true });
+  }
+  // a long press focuses the view on a spot (a ring pings there): a small soft bell
+  wsFocus() {
+    const n = scale(this.world, 76, 90);
+    note(this, { f: this.midi(n[2]), ratio: 3.5, index: 0.5, idur: 0.05, dur: 0.35, vol: 0.05, verb: 0.12 });
+  }
+  // a colour picked on the palette: each colour its own soft note, so the palette plays like a little xylophone
+  // (k: its place on the palette)
+  wsColor(k = 0) {
+    const n = scale(this.world, 72, 100), f = this.midi(n[((k % n.length) + n.length) % n.length]);
+    this.tone({ f: f * 1.06, f2: f, dur: 0.07, vol: 0.05, attack: 0.003, lin: true });
+    this.tone({ f: f * 3.9, dur: 0.025, vol: 0.008, attack: 0.002, lin: true });
   }
 }

@@ -1468,6 +1468,18 @@ sake, and cheap enough for phones.
   star from the results card lands in the world's star count with a small bright "ting", a step higher for each one
   after the first. Taking a finished figure apart for a rebuild is a soft puff of air with three notes rising in the
   world's key.
+- **Puzzles, the tutorial, the gates and the workshop.** In the puzzle islands a block snapped onto one lying on the
+  ground (a chunk growing) is a crisp little click and a wooden knock with a soft ring on a note of the world's key,
+  quieter than a link since nothing is built yet; a chunk landing on the figure, after its first block's link, is a
+  quick run of soft wooden ticks, one for each other block, settling down the scale (they were a triangle and a sine
+  sweeping up). Each step of the tutorial learnt is a soft "pling", a small bell and a note a fifth above it in the
+  world's key. On the Keeper's Isle a world's gate sinking into its bridge is heard as it goes: a soft stone
+  grinding that grows and quickens for a second and a half and a low bump as it is gone, then the star's chime as
+  before (it was a triangle sweep). In the workshop each block put on the plate is a wooden "tok" on the world's
+  pentatonic, higher the higher it sits, so building up a figure plays a rising line; painting a block is a quick
+  "plip" of paint with a breath of a brush; picking a colour plays its own soft note, so the palette is a little
+  xylophone; focusing the view on a spot is a small bell (they were plain sine and triangle beeps). The magnet is
+  about 3 dB louder than in the change before, still well under what it was.
 
 ### Ambience
 

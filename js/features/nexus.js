@@ -264,7 +264,7 @@ class Isle {
       setTimeout(() => {
         if (N !== this) return;
         this.isle.openGate(c);
-        ctx.audio.tone({ f: 330, f2: 660, type: 'triangle', dur: 0.5, vol: 0.1 });
+        ctx.audio.gateOpen?.();
         setTimeout(() => ctx.audio.star?.(2), 700);
         ctx.kuboSays(t('nexus.unlocked', { world: `<b>${CHAPTERS[c].name}</b>` }), true);
       }, 350);

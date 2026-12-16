@@ -591,7 +591,7 @@ export class Game {
     });
     if (shift > 1e-3) for (const m of before) { const w = this.voxels[m]; this.startAnim(w, 'dropping', w.rest.pos, w.rest.quat, 0.32); w.anim.quiet = true; }
     this.ghost.visible = false;
-    this.audio.tone({ f: 420, f2: 760, type: 'triangle', dur: 0.16, vol: 0.09 });
+    this.audio.chunkSnap?.();
     this.fx.burst(bv.rest.pos, bv.cell.color, 12, 2.5);
     this.events.vibrate?.(14);
     if (ch.members.size >= 3 && !this.barked.has('chunk')) { this.barked.add('chunk'); this.events.kubo?.(t('puzzler.kubo.chunk', { n: ch.members.size })); }
@@ -613,7 +613,7 @@ export class Game {
   placeGroup(order) {
     order.forEach((m, j) => { this.quietLink = j > 0; this.place(m); });
     this.quietLink = false;
-    if (order.length > 1) this.audio.tone({ f: 700, f2: 1300, type: 'sine', dur: 0.3, vol: 0.08 });
+    this.audio.chunkLand?.(order.length);
   }
 
   // Big figures are built in parts (bottom first). A block's part is never earlier than its parent's.
@@ -1429,7 +1429,7 @@ export class Game {
   tutAdvance(step, delay = 0.6) {
     if (this.tutNext) return;
     this.tutNext = { step, at: this.t + delay };
-    this.audio.tone({ f: 660, f2: 990, type: 'triangle', dur: 0.18, vol: 0.1, wet: 0.3 });
+    this.audio.stepDone?.();
   }
   // Kubo's next wake-up line; after the last one, the first block
   meetNext() {

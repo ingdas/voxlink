@@ -966,7 +966,7 @@ export function init(ctx) {
       if (!cells.length) return;
       if (vox.size + cells.length > MAX) { audio.wrong(); flash(t('workshop.status.limit', { max: MAX })); return; }
       for (const [x, y, z] of cells) vox.set(keyOf(x, y, z), color);
-      audio.tone({ f: 330 + p.place[1] * 28, f2: 520 + p.place[1] * 30, type: 'triangle', dur: 0.09, vol: 0.14 });
+      audio.wsPlace?.(p.place[1]);
     } else if (p.hit) {
       const cells = withMirror(p.hit).map(c => keyOf(...c)).filter(k => vox.has(k));
       if (toolMode === 'erase') { cells.forEach(k => vox.delete(k)); audio.drop(); }
@@ -974,7 +974,7 @@ export function init(ctx) {
         const todo = cells.filter(k => vox.get(k) !== color);
         if (!todo.length) return;
         todo.forEach(k => vox.set(k, color));
-        audio.tone({ f: 760, f2: 1040, type: 'sine', dur: 0.08, vol: 0.1 });
+        audio.wsPaint?.();
       }
     } else return;
     commit(before);
@@ -1040,7 +1040,7 @@ export function init(ctx) {
     const at = p.hit ? new THREE.Vector3(p.hit[0] * S, p.hit[1] * S + S / 2, p.hit[2] * S) : p.point;
     camCtl.focus(at);
     pingRing(at);
-    audio.tone({ f: 620, f2: 880, type: 'sine', dur: 0.08, vol: 0.08 });
+    audio.wsFocus?.();
     return true;
   };
   function tapAt(x, y) {
@@ -1163,7 +1163,7 @@ export function init(ctx) {
     color = b.dataset.c;
     if (toolMode === 'erase') setTool('add');
     renderPalette();
-    audio.tone({ f: 980, type: 'sine', dur: 0.05, vol: 0.06 });
+    audio.wsColor?.(UI_ORDER.indexOf(color));
     // touch screens have no tooltips: name the colour
     if (ctx.mobile) wsToast(t(`workshop.sw.${color}`), 1100);
     updateHover();
