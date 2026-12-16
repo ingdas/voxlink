@@ -880,13 +880,8 @@ function starfall(W) {
   const pad = (x, y, z, to) => {
     const { vel, t } = launchVel({ x, y, z }, to);
     W.pads.push({ x, y, z, r: 0.85, vel, t });
-    // a ring of dark stone set with glowing studs round a disc of light, a paler star in its middle
-    put(W, GEO.cyl(14), 0x3a2f6a, x, y + 0.03, z, { sx: 1.08, sy: 0.07, sz: 1.08 });
-    put(W, GEO.cyl(14), 0x4f4290, x, y + 0.05, z, { sx: 0.96, sy: 0.08, sz: 0.96 });
-    put(W, GEO.cyl(14), 0xff7ae0, x, y + 0.06, z, { sx: 0.8, sy: 0.08, sz: 0.8, kind: 'glow' });
-    put(W, GEO.cyl(5), 0xffc2f2, x, y + 0.07, z, { sx: 0.42, sy: 0.08, sz: 0.42, kind: 'glow' });
-    put(W, GEO.cyl(5), 0xffc2f2, x, y + 0.07, z, { sx: 0.42, sy: 0.08, sz: 0.42, ry: Math.PI / 5, kind: 'glow' });
-    for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283; put(W, GEO.octa(), 0x6ee7ff, x + Math.cos(a) * 1.01, y + 0.1, z + Math.sin(a) * 1.01, { sx: 0.07, sy: 0.07, sz: 0.07, kind: 'glow' }); }
+    // a dais of dark stone ringed with gold and gems round a disc of light with a star on it (starPad)
+    starPad(W, x, y, z);
     W.obstacles.push({ x, z, r: 1.5 });
     padRings.push({ x, y, z });
   };
@@ -905,11 +900,11 @@ function starfall(W) {
   }
   W.bound = Math.max(Rm * 1.15, ...islets.map(s => Math.hypot(s.x, s.z) + s.r)) + 1;
 
-  // glowing pulse rings over each pad
+  // glowing pulse rings over each pad, soft-edged, and motes of light swirling up from it
   W.extras = [() => {
-    const ringGeo = new THREE.RingGeometry(0.55, 0.8, 24);
+    const ringGeo = new THREE.PlaneGeometry(1.8, 1.8);
     ringGeo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffb3f0, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffb3f0, map: pulseTexture(), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const im = new THREE.InstancedMesh(ringGeo, mat, padRings.length * 2);
     im.layers.set(LAYER_OVERLAY);
     glows(im);
@@ -924,7 +919,25 @@ function starfall(W) {
         }
       });
       im.instanceMatrix.needsUpdate = true;
-      mat.opacity = 0.55 + Math.sin(t * 5) * 0.2;
+      mat.opacity = 0.7 + Math.sin(t * 5) * 0.2;
+    });
+    if (W.quality === 'low') return;
+    const NM = 9, mp = new Float32Array(padRings.length * NM * 3), mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(mp, 3));
+    const mm = new THREE.PointsMaterial({ color: 0xffd8f6, size: 0.1, map: dotTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const motes = new THREE.Points(mg, mm);
+    motes.layers.set(LAYER_OVERLAY);
+    motes.frustumCulled = false;
+    W.group.add(motes);
+    W.updaters.push((dt, t) => {
+      padRings.forEach((r, i) => {
+        for (let k = 0; k < NM; k++) {
+          const f = (t * 0.45 + k / NM + i * 0.31) % 1, a = k * 2.4 + t * 1.3 + f * 2, rr = 0.25 + 0.45 * ((k * 0.37) % 1) + f * 0.15, o = (i * NM + k) * 3;
+          mp[o] = r.x + Math.cos(a) * rr; mp[o + 1] = r.y + 0.15 + f * 1.9; mp[o + 2] = r.z + Math.sin(a) * rr;
+        }
+      });
+      mg.attributes.position.needsUpdate = true;
+      mm.opacity = 0.85;
     });
   }];
 
@@ -2585,6 +2598,70 @@ function floatIslet(W, x, z, r, top, cap, buds = null, far = false) {
     const same = Math.floor(px / 14) === Math.floor(x / 14) && Math.floor(pz / 14) === Math.floor(z / 14);
     put(W, GEO.octa(), buds ? buds[k % buds.length] : 0xffc2f2, px, py - 0.05, pz, { sx: 0.07, sy: 0.1, sz: 0.07, kind: same ? 'glow' : 'solid' });
   }
+}
+
+// A jump pad of Starfall Peak standing at (x, y, z), as wide as it was round the launch spot: a low round dais of
+// dark stone, its foot flaring onto the grass and its rim rounded, a ring of gold inlaid round its top with seven
+// gems set in gold cups; a step down to the disc of light, paler in the middle and deepening to its edge, and on it
+// a five-pointed star, white at its heart, in a fine ring.
+function starPad(W, x, y, z) {
+  const lo = W.quality === 'low', n = lo ? 16 : 28, M = new THREE.Matrix4().makeTranslation(x, y, z);
+  const prof = [[1.16, -0.02], [1.15, 0.035], [1.1, 0.095], [1.04, 0.122], [0.96, 0.126], [0.9, 0.11], [0.86, 0.09]];
+  W.B.own(new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), n), 0x3a2f6a, M, 'solid', footTint(0.72, 1.2));
+  const ring = new THREE.RingGeometry(0.975, 1.015, n).rotateX(-Math.PI / 2).translate(0, 0.127, 0);
+  W.B.own(ring, 0xe2b860, M, 'solid');
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * 6.283 + 0.45, cx = x + Math.cos(a) * 1.0, cz = z + Math.sin(a) * 1.0;
+    put(W, GEO.cyl(8), 0xd9ae58, cx, y + 0.135, cz, { sx: 0.075, sy: 0.04, sz: 0.075 });
+    put(W, GEO.octa(), 0x6ee7ff, cx, y + 0.175, cz, { sx: 0.07, sy: 0.08, sz: 0.07, ry: a, kind: 'glow' });
+  }
+  // the disc of light and what is drawn on it (one shape, in its own colours)
+  const pos = [], col = [], nor = [], C = h => new THREE.Color(h);
+  const tri = (a, b, c, ca, cb, cc) => {
+    for (const [p, q] of [[a, ca], [b, cb], [c, cc]]) { pos.push(p[0], p[1], p[2]); col.push(q.r, q.g, q.b); nor.push(0, 1, 0); }
+  };
+  const at = (r, a, h) => [Math.cos(a) * r, h, -Math.sin(a) * r];
+  const stops = [[0, C(0xffb2ee)], [0.4, C(0xff96e8)], [0.87, C(0xff6cda)]];
+  for (let s = 0; s < stops.length - 1; s++) for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * 6.283, a1 = ((i + 1) / n) * 6.283, [r0, c0] = stops[s], [r1, c1] = stops[s + 1];
+    if (r0 === 0) tri(at(0, 0, 0.1), at(r1, a0, 0.1), at(r1, a1, 0.1), c0, c1, c1);
+    else { tri(at(r0, a0, 0.1), at(r1, a0, 0.1), at(r1, a1, 0.1), c0, c1, c1); tri(at(r0, a0, 0.1), at(r1, a1, 0.1), at(r0, a1, 0.1), c0, c1, c0); }
+  }
+  const pale = C(0xffd2f6), white = C(0xfff6fd);
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * 6.283, a1 = ((i + 1) / n) * 6.283;
+    tri(at(0.6, a0, 0.105), at(0.635, a0, 0.105), at(0.635, a1, 0.105), pale, pale, pale);
+    tri(at(0.6, a0, 0.105), at(0.635, a1, 0.105), at(0.6, a1, 0.105), pale, pale, pale);
+  }
+  for (let k = 0; k < 5; k++) {
+    const a = Math.PI / 2 + (k / 5) * 6.283, b = a + Math.PI / 5, c = a - Math.PI / 5, tip = C(0xffc4f2);
+    tri(at(0, 0, 0.112), at(0.5, a, 0.112), at(0.21, b, 0.112), white, tip, white);
+    tri(at(0, 0, 0.112), at(0.21, c, 0.112), at(0.5, a, 0.112), white, white, tip);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  W.B.own(g, 0xffffff, M, 'glow');
+}
+// the pads' pulse: a soft ring of light (a canvas, bright at its middle radius and fading either side)
+function pulseTexture() {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), im = c.createImageData(S, S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const r = Math.hypot(i + 0.5 - S / 2, j + 0.5 - S / 2) / (S / 2), a = Math.exp(-(((r - 0.76) / 0.12) ** 2)) + 0.22 * Math.exp(-(((r - 0.5) / 0.22) ** 2));
+    const o = (j * S + i) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = 255; im.data[o + 3] = Math.min(255, a * 255 * (r < 1 ? 1 : 0));
+  }
+  c.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function dotTexture() {
+  const S = 32, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), gr = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = gr; c.fillRect(0, 0, S, S);
+  return new THREE.CanvasTexture(cv);
 }
 
 // where the ways across the hub meet, in the middle of its plaza: a compass rose of stone inlaid a little proud of the

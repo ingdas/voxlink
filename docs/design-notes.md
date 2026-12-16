@@ -1097,3 +1097,9 @@ islands against the build before each change.
   it, each with a glowing bud at its tip. The main island's underside is that jagged rock too, with crystals growing
   out of it, and the distant floating rocks are plainer islets of the same kind (`floatIslet`, `underside` in
   `js/world-layouts.js`). Phones get coarser turf and rock, and no drips or vines.
+- **Starfall Peak's jump pads.** Each pad is a low round dais of dark stone now, where it was a stack of
+  fourteen-sided discs: its foot flares onto the grass, its rim is rounded, and a ring of gold is inlaid round its
+  top, with the seven gems set in gold cups. A step down is the disc of light, a little paler in the middle and
+  deeper at its edge, with a five-pointed star on it, white at its heart, in a fine ring. The pulse rings rising from
+  it are soft-edged, and motes of light swirl up over it (`starPad`, `pulseTexture` in `js/world-layouts.js`). The
+  launch spot, its size and the pad's colours are as they were. Phones get fewer sides and no motes.
