@@ -754,6 +754,148 @@ Object.assign(GEO, {
   }),
 });
 
+// ---------- island edges (W.ground): a rounded turf roll and cliffs in layers of rock ----------
+// a closed loop's outward normals (interior on the left, as contours() gives them), its length along each point
+// and in all
+function loopFrame(l) {
+  const n = l.length, nrm = [], s = [0];
+  for (let i = 0; i < n; i++) {
+    const a = l[(i - 1 + n) % n], b = l[(i + 1) % n];
+    const nx = -(b.y - a.y), nz = b.x - a.x, len = Math.hypot(nx, nz) || 1;
+    nrm.push([nx / len, nz / len]);
+    if (i) s.push(s[i - 1] + l[i].distanceTo(l[i - 1]));
+  }
+  return { n, nrm, s, P: s[n - 1] + l[n - 1].distanceTo(l[0]) };
+}
+// sweep a profile round a loop: prof(i) gives point i's rows top down, each [out, dy, shade] (out: along its
+// outward normal); normals come from each point's own profile, smooth down a run of rows, and a row marked 'break'
+// ends one run and starts the next, a crisp edge between them (every point's rows must pair up with its neighbours')
+function sweep(l, y, nrm, prof, pos, nor, col) {
+  const n = l.length, P = l.map((_, i) => prof(i));
+  const vert = (i, r) => [l[i].x + nrm[i][0] * r[0], y + r[1], l[i].y + nrm[i][1] * r[0]];
+  // a profile normal for row k, from the segments either side of it within the run lo..hi
+  const pn = (rows, k, lo, hi, i) => {
+    let o = 0, u = 0;
+    for (const [a, b] of [[k - 1, k], [k, k + 1]]) {
+      if (a < lo || b > hi) continue;
+      const dO = rows[b][0] - rows[a][0], dY = rows[b][1] - rows[a][1], len = Math.hypot(dO, dY) || 1;
+      o += -dY / len; u += dO / len;
+    }
+    return norm3(nrm[i][0] * o, u, nrm[i][1] * o);
+  };
+  const rows = P[0].length, cut = [0];
+  for (let k = 1; k < rows - 1; k++) if (P[0][k][3] === 'break') cut.push(k);
+  cut.push(rows - 1);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, A = P[i], B = P[j];
+    for (let c = 0; c < cut.length - 1; c++) {
+      const lo = cut[c], hi = cut[c + 1];
+      for (let k = lo; k < hi; k++) {
+        const a = vert(i, A[k]), b = vert(j, B[k]), cc = vert(j, B[k + 1]), d = vert(i, A[k + 1]);
+        const na = pn(A, k, lo, hi, i), nb = pn(B, k, lo, hi, j), nc = pn(B, k + 1, lo, hi, j), nd = pn(A, k + 1, lo, hi, i);
+        pos.push(...a, ...d, ...b, ...b, ...d, ...cc);
+        nor.push(...na, ...nd, ...nb, ...nb, ...nd, ...nc);
+        for (const r of [A[k], A[k + 1], B[k], B[k], A[k + 1], B[k + 1]]) col.push(r[2], r[2], r[2]);
+      }
+    }
+  }
+}
+const geoOf = (pos, nor, col) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+};
+// The turf's edge as a soft roll instead of a plain band: from the flat top (whose edge is the loop) it rounds out
+// by `out` and down, then tucks back under to the cliff `lip + 0.15` inside; its foot hangs `depth` below the top,
+// and further (`drip`) in rounded tongues along the shore, like icing over the edge of a cake, their spacing and
+// phase from a seeded source of their own. Its colour darkens a little as it turns under.
+export function turfRoll(loops, y, { lip = 0.25, depth = 0.35, out = 0.08, drip = 0, low = false, seed = 1 } = {}) {
+  const pos = [], nor = [], col = [], R = Math.min(0.16, depth * 0.5);
+  for (const l of loops) {
+    const { nrm, s, P } = loopFrame(l), r = seeded(seed + l.length * 31), T = 6.283 / P;
+    const m1 = Math.max(3, Math.round(P / 2.3)), m2 = Math.max(1, Math.round(P / 6.1)), p1 = r() * 6.283, p2 = r() * 6.283;
+    sweep(l, y, nrm, i => {
+      const t = s[i] * T;
+      const f = drip ? Math.pow(0.5 + 0.5 * Math.sin(t * m1 + p1), 1.6) * (0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * m2 + p2))) : 0;
+      const D = depth + drip * f;
+      // (a shallow lip, as on drifts, terraces and crater rims, rounds over in one bend, as on phones)
+      return low || depth < 0.2
+        ? [[0, 0, 1], [out * 0.8, -R * 0.7, 1], [-(lip + 0.15), -D, 0.8]]
+        : [[0, 0, 1], [out, -R * 0.55, 1], [out * 0.75, -D + R * 0.4, 0.93], [-(lip + 0.15), -D, 0.8]];
+    }, pos, nor, col);
+  }
+  return geoOf(pos, nor, col);
+}
+// A cliff wall in layers of rock, in place of wallGeometry's flat bands: each layer is a slab whose top edge rounds
+// out from the seam above it and whose face leans back in as it goes down, to where the next one rounds out from
+// under it, so every seam is a crisp shadowed line; the whole wall wanders in and out along the shore and the seams
+// rise and fall as wallGeometry's did. Thin layers near the top, thicker lower down. Darker just under the turf
+// (`under`) and where it is wet at the waterline (seaY); below the sea it is one plain face. Phones get the layers as
+// plain faces without seams. rng is asked for the jag exactly as wallGeometry asks it, and drng as often and in the
+// same order (the layers themselves draw from a seeded source of their own).
+export function layerWall(loops, y0, y1, { taper = 0, jag = 0, rng = Math.random, strata = null, drng = rng, seaY = null, under = false, low = false, seed = 1 } = {}) {
+  const pos = [], nor = [], col = [], H = y0 - y1, wave = strata?.wave ?? 0;
+  if (strata && H > strata.h * 1.4) {
+    const n = Math.max(2, Math.round(H / strata.h));
+    for (let k = 1; k < n; k++) { drng(); drng(); }
+    for (let k = 0; k < n; k++) drng();
+  }
+  const r = seeded(seed), ledge = strata ? strata.ledge / 0.14 : 0;
+  // the layers, top down: [depth of its top, how far out it stands, shade]
+  const bands = [];
+  if (strata) {
+    let d = 0, t = Math.max(0.6, strata.h * 0.6), k = 0;
+    while (d < H) {
+      bands.push([d, (r() - 0.5) * 0.08 * ledge, strata.shades[k % strata.shades.length] * (0.97 + r() * 0.06)]);
+      // (a layer wholly under the sea runs down to the foot)
+      if (seaY !== null && k > 0 && y0 - d + wave < seaY - 0.6) break;
+      d += t * (0.8 + r() * 0.4); t = Math.min(t * 1.4, strata.h * 1.8); k++;
+      if (H - d < t * 0.5) break;
+    }
+  } else bands.push([0, 0, 1]);
+  for (const l of loops) {
+    const jags = l.map(() => (jag ? (rng() - 0.5) * jag : 0));
+    const ph = drng() * 6.283;
+    const { n, nrm, s, P } = loopFrame(l), T = 6.283 / P, mw = Math.max(2, Math.round(n / 14));
+    const m3 = Math.max(2, Math.round(P / 5.3)), m4 = Math.max(3, Math.round(P / 2.1)), m5 = Math.max(3, Math.round(P / 3.3));
+    const q = [r() * 6.283, r() * 6.283], qk = bands.map(() => r() * 6.283), q5 = r() * 6.283;
+    sweep(l, y0, nrm, i => {
+      const t = s[i] * T;
+      // inwards at depth dd (taper and jag, all of it at the foot)
+      const inw = dd => (dd >= H ? taper + jags[i] : (taper + jags[i] * 0.6) * (dd / H));
+      const seam = k => (k === 0 ? 0 : k >= bands.length ? H : Math.min(H * 0.97, bands[k][0] + Math.sin(t * mw + ph + k * 1.7) * wave));
+      const tone = 1 + Math.sin(t * m5 + q5) * 0.03;
+      // the whole wall wanders in and out together (each layer a little on its own), so a seam never turns over
+      const wob = (Math.sin(t * m3 + q[0]) * 0.05 + Math.sin(t * m4 + q[1]) * 0.025) * (strata ? 1 : 0.4);
+      const shade = (sh, dd) => {
+        let c = sh * tone;
+        if (under) c *= 1 - 0.2 * (1 - smooth01(dd / 0.45));
+        if (seaY !== null) c *= 1 - 0.18 * (1 - smooth01((y0 - dd - seaY + 0.1) / 0.45));
+        return c;
+      };
+      const rows = [];
+      for (let k = 0; k < bands.length; k++) {
+        const d0 = seam(k), d1 = seam(k + 1), th = d1 - d0, [, f0, sh] = bands[k], last = k === bands.length - 1;
+        const f = f0 + wob + (strata ? Math.sin(t * m4 * 0.5 + qk[k]) * 0.015 : 0);
+        // (with no turf over it, the wall's top edge meets the flat top's edge exactly)
+        const open = k === 0 && !under, ch = Math.min(0.12, th * 0.2);
+        const row = (dd, o, mark) => { const v = [o - inw(dd), -dd, shade(sh, dd)]; if (mark) v.push(mark); return v; };
+        const sunk = seaY !== null && k > 0 && y0 - bands[k][0] + wave < seaY - 0.6; // (the same for every point)
+        if (low || sunk || !strata) rows.push(row(d0, open ? 0 : f, k && !low ? 'break' : 0));
+        else {
+          rows.push(row(d0, open ? 0 : f - ch, k ? 'break' : 0));
+          rows.push(row(d0 + ch * 1.6, f + 0.1));
+        }
+        if (last) rows.push(row(H, f));
+      }
+      return rows;
+    }, pos, nor, col);
+  }
+  return geoOf(pos, nor, col);
+}
+const smooth01 = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 // ---------- second pass helpers: worlds and landmarks ----------
 

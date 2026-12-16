@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toon, LAYER_FX, LAYER_OVERLAY } from './render.js';
-import { Batch, GEO, contours, topGeometry, wallGeometry, projectInside, sharedDot, seeded } from './world-kit.js';
+import { Batch, GEO, contours, topGeometry, wallGeometry, turfRoll, layerWall, projectInside, sharedDot, seeded } from './world-kit.js';
 import { pedestal as buildPedestal, shoreRocks } from './world-props.js';
 import { buildSky } from './world-sky.js';
 import { LAYOUTS } from './world-layouts.js';
@@ -149,6 +149,7 @@ export function buildWorld({ rng, radius: R, seed, quality, theme: themeId = 'me
   const obstacles = []; // footprints {x, z, r} that loose blocks keep clear of
   const B = new Batch();
   const spawnZ = Math.min(R - 3, 9);
+  let grounds = 0; // how many grounds this island has built (each edge's shapes draw from a seed of their own)
 
   const W = {
     T, themeId, rng, R, clearR, seed, difficulty, quality, group, B, colliders, blockers, tops, updaters, obstacles, spawnZ, opts, out: {},
@@ -208,10 +209,16 @@ export function buildWorld({ rng, radius: R, seed, quality, theme: themeId = 'me
       const C = f => contours(f, x0, z0, x1, z1, step);
       const topSd = hole ? (x, z) => Math.max(sd(x, z) - lip, -hole(x, z)) : (x, z) => sd(x, z) - lip;
       B.add(topGeometry(C(topSd), y), top, null, 'ground');
-      if (lip > 0 && lipDepth > 0) B.add(wallGeometry(C((x, z) => sd(x, z) - lip), y, y - lipDepth), top, null, 'ground');
+      // the turf rounds over the edge (on a deep lip hanging down in tongues; sand hangs over less than turf or snow),
+      // and the cliff under it stands in layers of rock; both draw their shapes from a seeded source of their own
+      // (seed: the island's, and how many grounds came before)
+      const sandy = themeId === 'reef' || themeId === 'cove' || themeId === 'moon';
+      const turf = lip > 0 && lipDepth > 0, low = W.quality === 'low', gseed = ((seed | 0) * 7919) ^ (++grounds * 104729);
+      if (turf) B.add(turfRoll(C((x, z) => sd(x, z) - lip), y, { lip, depth: lipDepth, drip: lipDepth >= 0.25 ? lipDepth * (sandy ? 0.25 : 0.6) : 0, low, seed: gseed }), top, null, 'ground');
       // (a cliff of any height shows its layers of earth and rock)
       const layered = strata ?? (depth > 2.5 ? { h: Math.max(1.0, depth / 9), ledge: 0.14, wave: 0.12, shades: [0.9, 1.02, 0.94, 1.06, 0.88, 1.0] } : null);
-      if (depth > 0) B.add(wallGeometry(C((x, z) => sd(x, z) + 0.05), y - (lip > 0 ? lipDepth - 0.05 : 0), y - depth, taper, jag, rng, layered, W.drng), side, null, cliffKind);
+      if (depth > 0) B.add(layerWall(C((x, z) => sd(x, z) + 0.05), y - (lip > 0 ? lipDepth - 0.05 : 0), y - depth,
+        { taper, jag, rng, strata: layered, drng: W.drng, seaY: W.hasSea && T.water != null ? W.seaY : null, under: turf, low, seed: gseed + 1 }), side, null, cliffKind);
       // rim walls only: the hole loops of (land minus hole) run the other way round
       if (hole && holeDepth > 0) B.add(wallGeometry(C((x, z) => Math.max(-hole(x, z), sd(x, z))).filter(l => THREE.ShapeUtils.area(l) > 0), y + 0.001, y - holeDepth), holeColor, null, 'ground');
     },

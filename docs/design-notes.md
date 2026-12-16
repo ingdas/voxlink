@@ -781,6 +781,16 @@ islands against the build before each change.
   to warmer and light at the tip. Daisies have eight cupped petals round a domed middle, the cup flowers five petals;
   the Moon's pebbles round their edges off by their light. Phones keep the old one-bend blades and petal counts, at
   the same cost as before.
+- **The ground's edge.** The turf no longer ends in a plain band with a hard corner. It rolls over the edge, swelling
+  out a little and tucking back under to the cliff, lit on top and shaded underneath. On grass and snow it hangs down in
+  rounded tongues along the shore, like icing over the edge of a cake (sand hangs over its edge less, and shallow lips
+  on drifts, terraces and crater rims round over in one bend). Under it, the cliff stands in layers of rock where it
+  had flat bands of shade. Each layer is a slab whose top rounds out from the seam above and whose face leans back as
+  it goes down, so every seam is a crisp shadowed line. The layers are thin near the top and thicker lower down. The
+  whole wall wanders in and out along the shore, a little darker under the turf and wet at the waterline, and below the
+  sea it is one plain face. The flat top, floorAt and every collider are as they were. The edge draws on a seeded source
+  of its own; the layout's and the decoration's sources are drawn exactly as before. Phones get the roll in one bend
+  and the layers as plain faces, cheaper than before.
 
 ### Worlds and landmarks
 
