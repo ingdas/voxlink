@@ -49,6 +49,9 @@ export function fullSave(LEVELS, CHAPTERS, { undone = [] } = {}) {
   for (const id of LEVELS) if (!undone.includes(id)) stars[id] = { done: true, fast: true, clean: true };
   const seen = { prologue: true, tutorial: true, nexus: true };
   for (const c of CHAPTERS) seen[c] = true;
+  // Kubo's one-time lines (tips, each island's first-visit line and goal) already said: no speech bubbles in a shot
+  for (const k of ['chain', 'drop', 'firstLink', 'hint', 'lift', 'sparks']) seen[`tip.${k}`] = true;
+  for (const id of LEVELS) seen[`fig.${id}`] = seen[`goal.${id}`] = true;
   return { campaign: 2, unlocked: LEVELS.length, seen, stars, settings: { sfx: 0, music: 0, full: false } };
 }
 

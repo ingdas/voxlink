@@ -2,7 +2,7 @@
 // Everything here works on the live game: the real figure, the real island, the real Kubo.
 (() => {
   const V = window.__voxlink, ctx = V.ctx, game = V.game, THREE = ctx.THREE;
-  let cam = null, kuboPose = null, camT0 = 0, camDur = 1;
+  let cam = null, kuboPose = null, camT0 = 0, camDur = 1, noBeacon = false;
 
   // Kubo the companion is a group in the scene (marked userData.kubo; in older builds, the group whose first child is
   // a 0.56 m yellow BoxGeometry): his body first, then his soft shadow ring
@@ -20,6 +20,7 @@
       if (p.fov && game.camera.fov !== p.fov) { game.camera.fov = p.fov; game.camera.updateProjectionMatrix(); }
       game.camera.updateMatrixWorld();
     }
+    if (noBeacon) game.arch?.setBeacon(null); // the way-on beacon (a column of light with a "?") is play's, not a view's
     const k = kuboGroup();
     if (k && kuboPose) {
       const pose = typeof kuboPose === 'function' ? kuboPose(game.t) : kuboPose;
@@ -50,6 +51,8 @@
     camera(c, dur = 1) { cam = c ? (typeof c === 'string' ? (0, eval)(c) : c) : null; camT0 = performance.now() / 1000; camDur = dur; },
     // Kubo: { pos, face?, ground?, tilt? } (or a function source); null lets him follow the player again
     kubo(k) { kuboPose = k ? (typeof k === 'string' ? (0, eval)(k) : k) : null; },
+    // hide the way-on beacon over the next island or the portal (true), or let the game show it again (false)
+    beacon(on) { noBeacon = !on; if (on) game.updateBeacon?.(); },
     hud(on) {
       document.getElementById('hud').classList.toggle('off', !on);
       document.body.classList.toggle('art-clean', !on);

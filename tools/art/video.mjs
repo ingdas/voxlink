@@ -207,6 +207,7 @@ export async function stageBeat(g, beat, shape, LEVELS) {
     window.__voxlink.ctx.companion?.reset();
     window.__voxlink.ctx.input.jumpHeld = false;
     window.__art.hud(on); window.__voxlink.ctx.hideDoneCard?.();
+    window.__art.beacon(on); // the views without the HUD don't show the way on either
   }, !!beat.hud);
   const H = await p.evaluate(() => window.__art.info().height || 4);
   const f = fov => Math.min(80, shape === 'portrait' ? fov * PORTRAIT_FOV : fov);
