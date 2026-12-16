@@ -385,12 +385,15 @@ export class Sfx {
     osc(this, { f: this.midi(deg(5)), dur: 0.25, vol: 0.06 * g, attack: 0.004, out });
     fm(this, { f: this.midi(deg(9)), t: 0.08, ratio: 3.5, index: 0.6, idur: 0.15, dur: 0.65, vol: 0.065 * g, attack: 0.004, out });
   }
-  // a fish breaking the water d metres away: a small plop, fainter with distance
+  // A fish breaking the water d metres away, or diving back in: a little "plip", the ring of the bubble it leaves
+  // rising in pitch as it closes, and a small splash; fainter with distance, the splash duller and more of it in the
+  // room the further off it is.
   plop(d = 10) {
-    const v = 0.07 * Math.max(0, 1 - d / 30);
-    if (v < 0.005) return;
-    this.tone({ f: 520, f2: 180, type: 'sine', dur: 0.09, vol: v });
-    this.noise({ dur: 0.12, vol: v * 0.6, freq: 1800, f2: 700, q: 0.8 });
+    const far = Math.min(1, Math.max(0, d / 30)), v = 1 - far;
+    if (v < 0.06) return;
+    const g = v * lvl(1.5), p = jit(0.08);
+    osc(this, { f: 480 * p, f2: 1100 * p, glide: 0.035, dur: 0.09, vol: 0.052 * g, attack: 0.003 });
+    hiss(this, { dur: 0.13, vol: 0.05 * g, freq: 2400 * (1 - 0.5 * far) * p, f2: 800, q: 0.9, attack: 0.004, verb: 0.05 + 0.2 * far });
   }
   // Kubo's lift: he darts under your feet, squashes and springs you on: a soft little "bmf", a cute springy "pwip" and a
   // tiny bell in the music's key
@@ -438,10 +441,37 @@ export class Sfx {
     fm(this, { f, ratio: 2, index: 1.1, idur: 0.12, dur: 0.9, vol: 0.098, attack: 0.006, out });
     osc(this, { f: f * 2, t: 0.03, dur: k >= 2 ? 0.9 : 0.6, vol: k >= 2 ? 0.029 : 0.021, attack: 0.015, out });
   }
+  // Thunder after a flash, the sooner the nearer (0.3 to 1.1 s): a soft crack, louder and brighter the nearer it
+  // struck, then the roll, a low crackle of grains swelling and fading in two or three rumbles over three seconds or
+  // more, with a body of low noise under it, from one side of the sky, in the room. Below 70 Hz is taken out: phone
+  // speakers can't play it, and cosy thunder needs no sub-bass.
   thunder() {
-    const delay = 0.3 + Math.random() * 0.8;
-    this.noise({ t: delay, dur: 2.2, vol: 0.35, freq: 140, q: 0.4, type: 'lowpass' });
-    this.noise({ t: delay + 0.05, dur: 0.5, vol: 0.2, freq: 900, q: 0.3, type: 'lowpass' });
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const delay = 0.3 + Math.random() * 0.8, near = 1 - (delay - 0.3) / 0.8, pan = (Math.random() * 2 - 1) * 0.35;
+    const g = lvl(1.5) * this.panLift(pan), t0 = c.currentTime + delay, dur = 3.2 + Math.random() * 1.2;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70; hp.Q.value = 0.7;
+    this.send(hp, { pan, verb: 0.22, lifted: true });
+    hiss(this, { t: delay, dur: 0.25 + 0.25 * near, vol: (0.0035 + 0.0055 * near) * g, freq: 1200 + 1600 * near, f2: 400, q: 0.6, type: 'lowpass', attack: 0.006, out: hp });
+    // the roll's level: a quick rise, a slow fall, and two or three swells at random within it
+    const N = 128, env = new Float32Array(N), bumps = Array.from({ length: 2 + (Math.random() < 0.5) }, () => [0.08 + Math.random() * 0.45, 0.4 + Math.random() * 0.6]);
+    for (let i = 0; i < N; i++) {
+      const x = i / (N - 1), base = Math.min(1, x / 0.04) * Math.exp(-x * 2.2) * (1 - x);
+      env[i] = base * (0.45 + bumps.reduce((s, [at, h]) => s + h * Math.exp(-(((x - at) / 0.07) ** 2)), 0));
+    }
+    const top = Math.max(...env);
+    for (let i = 0; i < N; i++) env[i] /= top; // (its loudest swell as loud whatever the swells drawn)
+    const layer = (src, type, f0, f1, q, vol) => {
+      const fl = c.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+      fl.frequency.setValueAtTime(f0, t0); fl.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+      const k = c.createGain(); k.gain.value = 0; k.gain.setValueCurveAtTime(env.map(e => e * vol * g), t0, dur);
+      src.connect(fl).connect(k).connect(hp);
+      src.start(t0, Math.random() * 1); src.stop(t0 + dur + 0.02);
+    };
+    // the roll: the footsteps' crackle slowed to a third, so its grains rumble
+    const r = c.createBufferSource(); r.buffer = crackle(this); r.loop = true; r.playbackRate.value = 0.3 + 0.08 * near;
+    layer(r, 'lowpass', 650 + 200 * near, 260, 0.8, 0.07);
+    const b = c.createBufferSource(); b.buffer = this.noiseBuf; b.loop = true;
+    layer(b, 'bandpass', 130, 100, 0.8, 0.063);
   }
   // The figure finished, the biggest moment: a quick joyful run up the music's scale that lands on a warm chord, a
   // soft puff of air as the confetti bursts, and two little glints above it. The chord is the one the music is

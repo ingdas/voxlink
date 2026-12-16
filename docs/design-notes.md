@@ -1434,6 +1434,15 @@ sake, and cheap enough for phones.
   height as it was but no longer rings on, and the run is played by one voice whose notes are struck one after
   another, so the whole of it takes half the nodes.
 
+- **Fish and thunder.** A fish breaking the water, or diving back in, is a little "plip" (the bubble it leaves rings
+  rising in pitch as it closes, as a real drop's does) and a small splash; further off it is fainter, the splash
+  duller and more of it in the room. It was a sine falling in pitch, the same at any distance but for its level.
+  Thunder rolls: after the flash (the sooner, the nearer), a soft crack, brighter the nearer it struck, then a low
+  crackle of grains (the footsteps' crunch slowed to a third) swelling and fading in two or three rumbles over
+  three seconds or more, with a body of low noise under it, from one side of the sky. It was one burst of low
+  noise, most of it below what a phone can play; now nothing is below 70 Hz and the rumble sits where it can be
+  heard, as loud as before.
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a
