@@ -63,8 +63,8 @@ await suite('first-island', async t => {
   await p.waitForTimeout(5000);
   t.check('…and a little later the hint beam points at it', await p.evaluate(() => { const g = window.__voxlink.game, v = g.voxels.find(v => v.state === 'loose' && g.sockets.has(v.i)); return g.fx.beamTarget === v.mesh; }));
   await p.evaluate(() => { const g = window.__voxlink.game; g.grab(g.voxels.find(v => v.state === 'loose' && g.sockets.has(v.i)).i); });
-  await p.waitForTimeout(600);
-  t.check('grabbing it calls him back', await p.evaluate(() => window.__voxlink.ctx.companion.leading() === null));
+  // (he lets go on his next update: wait for it rather than a fixed time, which a busy machine can outrun)
+  t.check('grabbing it calls him back', await p.waitForFunction(() => window.__voxlink.ctx.companion.leading() === null, null, { timeout: 4000 }).then(() => true, () => false));
 
   // the Sprout's blocks: near the pedestal, on the grass, nothing between them and it (any layout)
   const lay = await p.evaluate(() => {
