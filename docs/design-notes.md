@@ -1385,6 +1385,18 @@ sake, and cheap enough for phones.
   in the world's scale, so it never clashes with the music, each sagging a little in pitch as it fades. All three
   are as loud to the ear as before and stay dry and centred: they speak to you, not from the world.
 
+- **Footsteps, jumps and landings.** Every surface has its own step, each a texture with a heel and then a toe (two
+  rises in one short envelope) and a tone under it. Grass is a soft crunchy rustle over a dull thump; snow a longer
+  crunch that squeaks a little, its grains bunching and thinning; sand a soft muffled "shff"; ice a small hard "tk"
+  with a crisp edge; water a slosh rising as the foot lifts, with a droplet after it; wood a hollow plank "tonk" with
+  a scuff; stone a dry gritty tap on a hard knock; crystal a glassy tap with a faint ring in the music's key. The
+  crunch and grit come from a buffer of sparse grains of all sizes made once (not the plain noise). Every step varies
+  in pitch, length, level and the toe's timing, and each foot sits a hair to its side. The old snow and ice steps
+  were mostly hiss above 6 kHz and the grass step was barely there; now every surface is about as loud to the ear,
+  grass the softest. A jump is the push-off from the surface you last stepped on, a soft breath rising and a faint
+  "hup" under it, where it was a plain rising tone; a landing is both feet on that surface in one hit, louder,
+  longer and with a bigger thump the harder you land, where it was the same dull thud on any ground. All stay dry.
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a

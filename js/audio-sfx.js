@@ -98,6 +98,82 @@ function linkScale(world) {
   return (SCALES[world] = i => deg(start + i));
 }
 
+// Footsteps. Each surface is a texture (white noise, or crackle: sparse grains of all sizes, for crunch and grit) through
+// a filter whose cutoff falls a little, with a heel and then a toe (two rises in one envelope), and a tone under it:
+// the soft thump of a heel on soft ground, a knock on hard ground, a droplet in water, a glassy ring on crystal.
+// Levels are set so every surface is about as loud to the ear.
+const CRACKLE = new WeakMap();
+function crackle(a) {
+  let b = CRACKLE.get(a.ctx); if (b) return b;
+  const sr = a.ctx.sampleRate, n = Math.round(1.5 * sr);
+  b = a.ctx.createBuffer(1, n, sr);
+  const d = b.getChannelData(0);
+  // a fixed sequence of its own (the game's Math.random is not drawn on): grains bunch up and thin out like real crunch
+  let s = 0x2545f491, y = 0, dens = 0.05, e = 0;
+  const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
+  for (let i = 0; i < n; i++) {
+    if (i % 480 === 0) dens = Math.min(0.1, Math.max(0.015, dens * (0.75 + rnd() * 0.5)));
+    const x = rnd() < dens ? (rnd() < 0.5 ? -1 : 1) * Math.pow(rnd(), 3) : 0;
+    y = x + 0.5 * y; d[i] = y; e += y * y;
+  }
+  const k = 0.45 / Math.sqrt(e / n);
+  for (let i = 0; i < n; i++) d[i] *= k;
+  CRACKLE.set(a.ctx, b);
+  return b;
+}
+const FOOT = {
+  grass: { tex: { crk: 1, f: 1700, fall: 0.7, q: 0.6, attack: 0.008, dur: 0.085, toe: 0.55, gap: 0.035, vol: 0.029 },
+    body: { f: 140, f2: 100, glide: 0.04, dur: 0.06, vol: 0.022 } },
+  snow: { tex: { crk: 1, f: 2200, fall: 0.7, q: 0.9, attack: 0.012, dur: 0.13, toe: 0.8, gap: 0.05, vol: 0.041 },
+    body: { f: 130, f2: 95, glide: 0.05, dur: 0.07, vol: 0.02 } },
+  sand: { tex: { type: 'lowpass', f: 1600, fall: 0.45, q: 0.5, attack: 0.018, dur: 0.11, toe: 0.5, gap: 0.045, vol: 0.05 },
+    body: { f: 130, f2: 95, glide: 0.05, dur: 0.06, vol: 0.025 } },
+  ice: { hard: 1, tex: { crk: 1, f: 3000, fall: 0.8, q: 1.4, attack: 0.003, dur: 0.03, vol: 0.033 },
+    body: { f: 1050, f2: 880, glide: 0.015, dur: 0.04, vol: 0.019 } },
+  water: { tex: { f: 700, fall: 2, q: 0.8, attack: 0.02, dur: 0.18, toe: 0.7, gap: 0.06, vol: 0.064 },
+    body: { f: 1300, f2: 2100, glide: 0.04, t: 0.07, dur: 0.05, vol: 0.011 } },
+  wood: { hard: 1, tex: { f: 1200, fall: 0.8, q: 1.2, attack: 0.004, dur: 0.05, toe: 0.4, gap: 0.03, vol: 0.035 },
+    body: { type: 'triangle', f: 230, f2: 190, glide: 0.03, dur: 0.08, vol: 0.053 } },
+  stone: { hard: 1, tex: { crk: 1, f: 2400, fall: 0.8, q: 1, attack: 0.004, dur: 0.05, toe: 0.45, gap: 0.03, vol: 0.025 },
+    body: { f: 320, f2: 260, glide: 0.02, dur: 0.04, vol: 0.02 } },
+  crystal: { hard: 1, tex: { crk: 1, f: 3000, fall: 0.85, q: 1.5, attack: 0.003, dur: 0.035, vol: 0.04 },
+    body: { ring: 1, dur: 0.3, vol: 0.012 } },
+};
+// one footfall on a surface: land makes it a landing, both feet in one hit, heavier the harder you land (h 0…1: louder,
+// longer, darker, a bigger thump); push makes it the push-off of a jump (a light toe only); pan by a hair
+function foot(a, kind, { land = false, h = 0, push = false, pan = 0 } = {}) {
+  const c = a.ctx; if (!c || c.state !== 'running') return;
+  const F = FOOT[kind] || FOOT.grass, T = F.tex, B = F.body;
+  const j = jit(0.08), g = lvl(1.5) * (push ? 0.8 : land ? 1.2 + h : 1), t0 = c.currentTime;
+  const dur = T.dur * jit(0.12) * (1 + 0.5 * h), f = T.f * j * (1 - 0.2 * h);
+  const s = c.createBufferSource(); s.buffer = T.crk ? crackle(a) : a.noiseBuf;
+  const fl = c.createBiquadFilter(); fl.type = T.type || 'bandpass'; fl.Q.value = T.q;
+  fl.frequency.setValueAtTime(f, t0);
+  fl.frequency.exponentialRampToValueAtTime(f * T.fall, t0 + dur);
+  const gn = c.createGain(), v = T.vol * g * a.panLift(pan), toe = !land && T.toe;
+  gn.gain.setValueAtTime(0, t0);
+  if (push) gn.gain.linearRampToValueAtTime(v, t0 + 0.012);
+  else {
+    gn.gain.linearRampToValueAtTime(v, t0 + T.attack * (1 + h));
+    if (toe) {
+      const gap = Math.min(T.gap * jit(0.25), dur - 0.03); // the toe always lands well before the step dies away
+      gn.gain.exponentialRampToValueAtTime(v * 0.25, t0 + gap);
+      gn.gain.linearRampToValueAtTime(v * toe * jit(0.25), t0 + gap + 0.012);
+    }
+  }
+  gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  s.connect(fl).connect(gn);
+  a.send(gn, { pan, lifted: true });
+  s.start(t0, Math.random() * 1.2); s.stop(t0 + dur + 0.02);
+  if (push) return;
+  if (B.ring) {
+    const deg = linkScale(a.world);
+    osc(a, { f: a.midi(deg(9 + Math.floor(Math.random() * 4))), dur: B.dur, vol: B.vol * g, attack: 0.004 });
+  } else {
+    osc(a, { type: B.type || 'sine', f: B.f * j, f2: B.f2 * j * (1 - 0.1 * h), glide: B.glide, t: B.t || 0, dur: B.dur * (1 + 0.6 * h), vol: B.vol * g * (land ? 1 + (F.hard ? 0.3 : 1.5) * h : 1), attack: 0.004 });
+  }
+}
+
 export class Sfx {
   // a button: a soft rounded "tok", like pressing a wooden button, a little higher and lighter than a block's knock
   click() {
@@ -175,32 +251,25 @@ export class Sfx {
     fm(this, { f, f2: f * 0.98, ratio: 1, index: 0.7, idur: 0.07, dur: 0.2, vol: 0.058 * g, attack: 0.006 });
     fm(this, { f: f2, f2: f2 * 0.97, t: 0.13, ratio: 1, index: 0.6, idur: 0.07, dur: 0.26, vol: 0.052 * g, attack: 0.006 });
   }
-  jump() { this.tone({ f: 260, f2: 420, type: 'sine', dur: 0.1, vol: 0.06 }); }
-  land(v) { this.noise({ dur: 0.07, vol: Math.min(0.25, v * 0.02), freq: 400, q: 0.7 }); }
+  // jumping: the push-off from whatever you last stepped on, a soft breath of air rising and under it a faint "hup"
+  jump() {
+    const g = lvl(1);
+    foot(this, this.lastFoot(), { push: true });
+    hiss(this, { t: 0.02, dur: 0.16, vol: 0.045 * g, freq: 550, f2: 1500, q: 0.9, attack: 0.04 });
+    osc(this, { f: 330 * jit(0.03), f2: 520, glide: 0.09, t: 0.01, dur: 0.12, vol: 0.028 * g, attack: 0.012 });
+  }
+  // landing from a fall at v m/s (6 and up): both feet on whatever you last stepped on, heavier the harder you land
+  land(v) {
+    foot(this, this.lastFoot(), { land: true, h: Math.min(1, Math.max(0, (v - 6) / 12)) });
+  }
+  // the surface of the last step in this world (else the world's own)
+  lastFoot() { return this.sfxFootWorld === this.world ? this.sfxFoot : this.surface; }
+  // a step on a surface (grass, snow, sand, ice, water, wood, stone, crystal; the world's own by default), each foot a
+  // hair to its side
   step(kind = this.surface) {
-    const r = Math.random();
-    switch (kind) {
-      case 'snow': this.noise({ dur: 0.07, vol: 0.06, freq: 2600 + r * 800, q: 0.6, type: 'highpass' }); break;
-      case 'sand': this.noise({ dur: 0.06, vol: 0.045, freq: 1800 + r * 500, q: 0.5 }); break;
-      case 'ice':
-        this.noise({ dur: 0.05, vol: 0.035, freq: 5200 + r * 1500, q: 0.8, type: 'highpass' });
-        this.tone({ f: 2300 + r * 600, type: 'sine', dur: 0.04, vol: 0.012 });
-        break;
-      case 'water':
-        this.noise({ dur: 0.2, vol: 0.08, freq: 900 + r * 300, q: 0.7, type: 'lowpass', f2: 300 });
-        this.noise({ t: 0.02, dur: 0.12, vol: 0.05, freq: 2600 + r * 900, q: 1.2 });
-        break;
-      case 'wood':
-        this.tone({ f: 190 + r * 30, f2: 140, type: 'triangle', dur: 0.06, vol: 0.06 });
-        this.noise({ dur: 0.04, vol: 0.04, freq: 900, q: 1.5 });
-        break;
-      case 'stone': this.noise({ dur: 0.04, vol: 0.06, freq: 1300 + r * 500, q: 1.6 }); break;
-      case 'crystal':
-        this.noise({ dur: 0.04, vol: 0.04, freq: 1500, q: 1 });
-        this.tone({ f: this.midi(84 + PENTA[Math.floor(r * 5)]), type: 'sine', dur: 0.25, vol: 0.018, wet: 0.5 });
-        break;
-      default: this.noise({ dur: 0.045, vol: 0.05, freq: 700 + r * 400, q: 0.8 });
-    }
+    this.sfxFoot = kind; this.sfxFootWorld = this.world;
+    this.sfxSide = this.sfxSide > 0 ? -1 : 1;
+    foot(this, kind, { pan: 0.05 * this.sfxSide });
   }
   // jump pad
   boing() {
