@@ -1334,3 +1334,21 @@ islands against the build before each change.
   smaller than the last and twisted its own way. Where a kite was a diamond with a smaller one laid on it, two sticks
   and five loose diamonds hanging under it (nine meshes), it is one mesh in colours of its own (`kiteGeo` in
   `js/world-layouts.js`); its flying line is a touch warmer and stronger. They fly exactly as before.
+
+## 2026-12-16 · An audio pass: every sound redone
+
+Every sound is still synthesised in the browser (no audio files), now in four parts: `js/audio-sfx.js` (the
+effects), `js/audio-moments.js` (sounds for moments that had none), `js/audio-ambience.js` (each world's bed and its
+little events) and `js/audio-music.js` (each world's music), with the mix in `js/audio.js`. Each change is its own
+commit with a before/after recording of it (`tools/sounds.mjs` plays the game's audio into an offline context with
+a seeded random source, so two checkouts' recordings line up sample for sample). The aim: warmer, rounder, more
+characterful sounds that sit together in one space, still soft and unhurried, never louder or busier for its own
+sake, and cheap enough for phones.
+
+### Sound effects
+
+### New sounds
+
+### Ambience
+
+### Music and mix
