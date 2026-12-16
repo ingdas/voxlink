@@ -895,6 +895,18 @@ islands against the build before each change.
   dips with the beats. Still one draw call per island, and they're no longer drawn while their island is out of
   view (a bounding sphere round the island), so the frame costs what it did. Same flight paths, from the layout
   source exactly as before. Phones get plain wings and no antennae.
+- **The farm's fields:** a scarecrow keeps watch over each island's first field (not where the pumpkin patch has its
+  own), facing the pedestal: a post and cross-bar dressed in a
+  shirt with a patch (red, blue or green), straw at its neck and cuffs, a sack head with button eyes and a stitched
+  mouth under a wide straw hat with a red band, and now and then a crow on its arm. The rows are soft mounds of
+  lighter soil, darker at their feet, with the furrows dark between them, where they were tall dark ridges. Wheat
+  grows in full clumps of stalks, each topped by a plump, rounded ear of grains, golden and paler at its tip
+  (`earGeo`), nodding a little, a leaf at the foot, so the field reads as a golden mass, where it was cones with
+  diamond tips; a cabbage is a tight pale head sitting in five broad leaves
+  spread round it, cupped and paler down their midribs (`cabbageGeo`); carrot tops are feathery, stems splaying out
+  with sprigs of leaflets. The decoration source is drawn exactly as before (no crop grows where the scarecrow
+  stands, but its draws are still made), the new detail from a source of its own, and nothing has a collider: same
+  layout on all 50 islands. Phones get the scarecrow and the rows, the old wheat and cabbages, sparser carrot tops.
 
 ### Places, Kubo, the sky and the sea
 

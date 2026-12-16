@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -1162,29 +1162,100 @@ function farm(W) {
     && !fields.some(f => Math.hypot(f.x - x, f.z - z) < 10) && !W.crowded(x, z, 4), (x, z) => {
     const hx = 2.4 + rng() * 0.8, hz = 1.8 + rng() * 0.5, alongX = hx > hz, crop = Math.floor(rng() * 3);
     fields.push({ x, z, hx, hz });
-    // tilled soil with a darker edge, ridges along the rows, and the crop: sheaves of wheat with ears, cabbages
-    // in their outer leaves, or carrot tops with the carrot's shoulder showing
-    const d = W.drng;
+    // tilled soil with a darker edge, mounded rows with furrows between them, and the crop: clumps of wheat, each
+    // stalk nodding under a ripe ear of grains with whiskers, a leaf or two at its foot; cabbages, a pale head
+    // wrapped in its outer leaves; or carrots, feathery tops with the carrot's shoulder showing. A scarecrow keeps
+    // watch over the field (decoration only: the decoration source is drawn exactly as before, the new detail from
+    // a source of its own)
+    const d = W.drng, low = W.quality === 'low', e = seeded(((seed | 0) * 7919) ^ (Math.round(x * 97) * 131) ^ Math.round(z * 89) ^ 0xf1e1d);
     put(W, GEO.box(), 0x8a5a3c, x, 0.015, z, { sx: hx * 2 + 0.2, sy: 0.04, sz: hz * 2 + 0.2, kind: 'fx' });
-    put(W, GEO.box(), 0x9a6a46, x, 0.022, z, { sx: hx * 2 - 0.1, sy: 0.05, sz: hz * 2 - 0.1, kind: 'fx' });
+    put(W, GEO.box(), 0x7d5236, x, 0.022, z, { sx: hx * 2 - 0.1, sy: 0.05, sz: hz * 2 - 0.1, kind: 'fx' });
     const across = alongX ? hz : hx, along = alongX ? hx : hz;
+    // (one scarecrow an island, in its first field; none where the pumpkin patch has its own)
+    const scx = x + (e() - 0.5) * 0.6, scz = z + (e() - 0.5) * 0.6, scare = fields.length === 1 && W.mood?.landmark !== 'pumpkins';
     for (let r = -across + 0.45; r < across - 0.2; r += 0.9) {
-      putL(W, GEO.cyl(6), 0x7d5236, alongX ? x : x + r, 0.035, alongX ? z + r : z, { sx: 0.17, sy: (alongX ? hx : hz) * 2 - 0.3, sz: 0.07, ry: alongX ? 0 : Math.PI / 2, rz: Math.PI / 2, kind: 'fx' });
+      putL(W, GEO.cyl(low ? 6 : 10), 0xa87450, alongX ? x : x + r, 0.0, alongX ? z + r : z, { sx: 0.1, sy: (alongX ? hx : hz) * 2 - 0.3, sz: 0.26, ry: alongX ? 0 : Math.PI / 2, rz: Math.PI / 2, kind: 'fx', tint: footTint(0.72, 1.06) });
       for (let t = -along + 0.4; t < along - 0.3; t += 0.55) {
         const px = (alongX ? x + t : x + r) + (d() - 0.5) * 0.06, pz = (alongX ? z + r : z + t) + (d() - 0.5) * 0.06;
+        // (none where the scarecrow stands; the draws are made all the same)
+        const show = !scare || Math.hypot(px - scx, pz - scz) > 0.4;
         if (crop === 0) {
           for (let k = 0; k < 3; k++) {
-            const a = k * 2.1 + d(), h = 0.5 + d() * 0.16, ox = Math.cos(a) * 0.05, oz = Math.sin(a) * 0.05;
-            putL(W, GEO.cone(4), k ? 0xf0c75a : 0xe4b548, px + ox, 0.06 + h / 2, pz + oz, { sx: 0.035, sy: h, sz: 0.035, ry: -a, rz: -0.14, kind: 'fx' });
-            putL(W, GEO.octa(), 0xf7d978, px + ox * 2.4, 0.06 + h, pz + oz * 2.4, { sx: 0.045, sy: 0.12, sz: 0.045, ry: -a, rz: -0.3, kind: 'fx' });
+            const a = k * 2.1 + d(), h = 0.5 + d() * 0.16;
+            if (show) wheat(px, pz, a, h, k);
           }
+          if (show && !low) wheat(px, pz, 1 + e() * 6, 0.42 + e() * 0.14, 3);
+          if (show && !low) putL(W, bladeGeo(), 0x9cab48, px, 0.04, pz, { sx: 0.9, sy: 0.3, sz: 0.25, ry: e() * 6.283, kind: 'fx' });
         } else if (crop === 1) {
-          put(W, GEO.lump(Math.floor(d() * 4)), 0x8fd96a, px, 0.15, pz, { sx: 0.17, sy: 0.14, sz: 0.17, ry: d() * 6, kind: 'fx' });
-          for (let k = 0; k < 4; k++) { const a = k * 1.57 + d(); putL(W, GEO.mound(), k % 2 ? 0x6cc357 : 0x5cb04c, px + Math.cos(a) * 0.13, 0.07, pz + Math.sin(a) * 0.13, { sx: 0.14, sy: 0.1, sz: 0.1, ry: -a, rz: 0.9, kind: 'fx' }); }
+          const lk = Math.floor(d() * 4), ry = d() * 6;
+          const as = [0, 1, 2, 3].map(k => k * 1.57 + d());
+          if (!show) continue;
+          if (low) {
+            put(W, GEO.lump(lk), 0x8fd96a, px, 0.15, pz, { sx: 0.17, sy: 0.14, sz: 0.17, ry, kind: 'fx' });
+            for (let k = 0; k < 4; k++) { const a = as[k]; putL(W, GEO.mound(), k % 2 ? 0x6cc357 : 0x5cb04c, px + Math.cos(a) * 0.13, 0.07, pz + Math.sin(a) * 0.13, { sx: 0.14, sy: 0.1, sz: 0.1, ry: -a, rz: 0.9, kind: 'fx' }); }
+            continue;
+          }
+          // the head, tight and paler, the outer leaves spread round its foot
+          put(W, GEO.ball(1), 0x9fd872, px, 0.16, pz, { sx: 0.14, sy: 0.12, sz: 0.14, ry, kind: 'fx', tint: footTint(0.8, 1.08) });
+          put(W, cabbageGeo(), shade(0x5cb04c, 0.92 + e() * 0.14), px, 0.06, pz, { sx: 0.3, sy: 0.26, sz: 0.3, ry: ry + as[0], kind: 'fx' });
         } else {
-          for (let k = 0; k < 3; k++) { const a = k * 2.1 + d(); putL(W, GEO.cone(4), k ? 0x5fae4a : 0x4f9a40, px, 0.2, pz, { sx: 0.045, sy: 0.34, sz: 0.045, ry: -a, rz: -0.35, kind: 'fx' }); }
+          const as = [d(), d(), d()];
+          if (!show) continue;
+          // feathery tops: stems splaying out, each with sprigs of leaflets
+          for (let k = 0; k < (low ? 3 : 5); k++) {
+            const a = k < 3 ? k * 2.1 + as[k] : e() * 6.283, lean = 0.3 + (k < 3 ? 0.1 : e() * 0.25), hh = 0.3 + (k % 2) * 0.06;
+            putL(W, GEO.cyl(4), 0x5fae4a, px + Math.cos(a) * Math.sin(lean) * hh / 2, 0.07 + Math.cos(lean) * hh / 2, pz + Math.sin(a) * Math.sin(lean) * hh / 2, { sx: 0.012, sy: hh, sz: 0.012, ry: Math.PI / 2 - a, rz: -lean, kind: 'fx' });
+            const tx = px + Math.cos(a) * Math.sin(lean) * hh, tz = pz + Math.sin(a) * Math.sin(lean) * hh, ty = 0.07 + Math.cos(lean) * hh;
+            for (let j = 0; j < (low ? 1 : 3); j++) putL(W, ivyLeaf(), j % 2 ? 0x4f9a40 : 0x62b44e, tx - Math.cos(a) * j * 0.06, ty - j * 0.07, tz - Math.sin(a) * j * 0.06, { sx: 0.09, sy: 0.09, sz: 0.09, ry: -a + Math.PI / 2 + (j - 1) * 0.9, rx: -0.7, kind: 'fx' });
+          }
           put(W, GEO.cone(6), 0xff8a3d, px, 0.07, pz, { sx: 0.075, sy: 0.1, sz: 0.075, rx: Math.PI, kind: 'fx' });
+          if (!low) put(W, GEO.ball(1), 0xff9a4d, px, 0.115, pz, { sx: 0.075, sy: 0.03, sz: 0.075, kind: 'fx' });
         }
+      }
+    }
+    // a stalk of wheat at (px, pz), leaning out towards a: a stem, a plump ear of grains nodding a little at its top,
+    // golden, paler towards its tip
+    function wheat(px, pz, a, h, k) {
+      const lean = 0.16, ox = Math.cos(a) * 0.06, oz = Math.sin(a) * 0.06, cols = [0xe4b548, 0xf0c75a, 0xeabd52, 0xf3cf62, 0xe0ae44];
+      if (low) {
+        putL(W, GEO.cone(4), k ? 0xf0c75a : 0xe4b548, px + ox, 0.06 + h / 2, pz + oz, { sx: 0.035, sy: h, sz: 0.035, ry: -a, rz: -0.14, kind: 'fx' });
+        putL(W, GEO.octa(), 0xf7d978, px + ox * 2.4, 0.06 + h, pz + oz * 2.4, { sx: 0.045, sy: 0.12, sz: 0.045, ry: -a, rz: -0.3, kind: 'fx' });
+        return;
+      }
+      const sx = Math.cos(a) * Math.sin(lean), sz = Math.sin(a) * Math.sin(lean), cy = Math.cos(lean);
+      putL(W, GEO.cyl(3), shade(cols[k % 5], 0.86), px + ox + sx * h / 2, 0.06 + cy * h / 2, pz + oz + sz * h / 2, { sx: 0.02, sy: h, sz: 0.02, ry: -a, rz: -lean, kind: 'fx', tint: footTint(0.75, 1.05) });
+      const tx = px + ox + sx * h, ty = 0.06 + cy * h, tz = pz + oz + sz * h;
+      putL(W, earGeo(), cols[(k + 1) % 5], tx, ty - 0.03, tz, { sx: 0.1, sy: 0.21, sz: 0.1, ry: -a, rz: -0.3, kind: 'fx', tint: footTint(0.82, 1.16) });
+    }
+    // the scarecrow: a post and a cross-bar dressed in a patched shirt, straw at its neck and cuffs, a sack head
+    // with a stitched face under a straw hat; facing the pedestal, now and then a crow on its arm
+    if (scare) {
+      const fy = Math.atan2(-scx, -scz), c = Math.cos(fy), sn = Math.sin(fy);
+      const P = (lx, ly, lz) => [scx + lx * c + lz * sn, ly, scz - lx * sn + lz * c];
+      const shirt = [0xc0503a, 0x4f7fb8, 0x6f9a4a][Math.floor(e() * 3)], straw = 0xf0cf6a;
+      put(W, GEO.cyl(6), 0x8a6a4a, ...P(0, 0.75, 0), { sx: 0.045, sy: 1.5, sz: 0.045, tint: footTint(0.7, 1.04) });
+      putL(W, GEO.cyl(6), 0x8a6a4a, ...P(0, 1.13, 0), { sx: 0.035, sy: 1.05, sz: 0.035, ry: fy, rz: Math.PI / 2 });
+      // the shirt: a body a little wider at the hem, sleeves along the bar, a patch
+      put(W, GEO.taper(6, 0.82), shirt, ...P(0, 0.93, 0), { sx: 0.2, sy: 0.44, sz: 0.13, ry: fy + Math.PI / 6, tint: footTint(0.82, 1.04) });
+      for (const sg of [-1, 1]) {
+        putL(W, GEO.taper(6, 0.8), shirt, ...P(sg * 0.27, 1.12, 0), { sx: 0.075, sy: 0.36, sz: 0.075, ry: fy, rz: sg * Math.PI / 2 });
+        for (let k = 0; k < 3; k++) putL(W, GEO.cone(4), shade(straw, 0.9 + k * 0.06), ...P(sg * (0.48 + 0.04), 1.12 + (k - 1) * 0.035, (k - 1) * 0.03), { sx: 0.025, sy: 0.12, sz: 0.025, ry: fy, rz: -sg * (Math.PI / 2 + (k - 1) * 0.35) });
+      }
+      put(W, GEO.box(), shade(shirt, 1.25), ...P(0.06, 0.86, 0.066), { sx: 0.08, sy: 0.08, sz: 0.01, ry: fy + 0.2 });
+      for (let k = 0; k < 4; k++) putL(W, GEO.cone(4), shade(straw, 0.92 + k * 0.04), ...P((k - 1.5) * 0.04, 1.2, 0), { sx: 0.03, sy: 0.1, sz: 0.03, ry: fy, rz: (k - 1.5) * 0.4 });
+      // the head: a sack, two button eyes and a stitched smile; the hat: a wide brim, a crown, a band
+      put(W, GEO.ball(1), 0xe3cf9e, ...P(0, 1.37, 0), { sx: 0.13, sy: 0.14, sz: 0.12, tint: footTint(0.88, 1.04) });
+      for (const sg of [-1, 1]) put(W, GEO.bead(), 0x3a2a22, ...P(sg * 0.045, 1.4, 0.11), { sx: 0.018, sy: 0.018, sz: 0.012 });
+      putL(W, GEO.box(), 0x3a2a22, ...P(0, 1.32, 0.115), { sx: 0.08, sy: 0.01, sz: 0.01, ry: fy });
+      put(W, GEO.cyl(12), straw, ...P(0, 1.47, 0), { sx: 0.25, sy: 0.02, sz: 0.25, rx: -0.12, tint: footTint(0.85, 1.05) });
+      put(W, GEO.taper(10, 0.8), shade(straw, 0.95), ...P(0, 1.54, 0), { sx: 0.12, sy: 0.13, sz: 0.12 });
+      put(W, GEO.cyl(10), 0xb8443a, ...P(0, 1.5, 0), { sx: 0.123, sy: 0.03, sz: 0.123 });
+      if (e() < 0.5) {
+        const sg = e() < 0.5 ? -1 : 1;
+        put(W, GEO.bead(), 0x2b2b33, ...P(sg * 0.38, 1.21, 0), { sx: 0.05, sy: 0.045, sz: 0.07, ry: fy + 0.4 });
+        put(W, GEO.bead(), 0x2b2b33, ...P(sg * 0.38, 1.27, 0.05), { sx: 0.032, sy: 0.032, sz: 0.032 });
+        putL(W, GEO.cone(4), 0xf0b030, ...P(sg * 0.38, 1.27, 0.09), { sx: 0.012, sy: 0.04, sz: 0.012, ry: fy, rx: Math.PI / 2 });
+        putL(W, GEO.box(), 0x2b2b33, ...P(sg * 0.38, 1.2, -0.07), { sx: 0.04, sy: 0.01, sz: 0.07, ry: fy, rx: 0.4 });
       }
     }
     // fence round it, open on the side that faces the pedestal

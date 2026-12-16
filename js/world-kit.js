@@ -1001,6 +1001,46 @@ export function stoneGeo() {
   return wallStone;
 }
 
+// An ear of wheat: a plump spindle a unit high on y = 0, five-sided, its grains stepping a little out and in up its
+// length, flat-shaded. Cached.
+let ear = null;
+export function earGeo() {
+  if (ear) return ear;
+  const pts = [];
+  for (let i = 0; i <= 6; i++) { const t = i / 6, r = 0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.04)), 0.45) * (i % 2 ? 1 : 0.86) + 0.001; pts.push(new THREE.Vector2(r, t)); }
+  ear = new THREE.LatheGeometry(pts, 5).toNonIndexed();
+  ear.deleteAttribute('uv');
+  ear.computeVertexNormals();
+  ear.userData.shared = true;
+  return ear;
+}
+
+// A cabbage's outer leaves: five broad leaves round a middle left open for its head, a unit out, cupped up towards
+// their wavy edges, each paler down its midrib; seen from both sides. Its shades multiply its colour. Cached.
+let cabbage = null;
+export function cabbageGeo() {
+  if (cabbage) return cabbage;
+  const pos = [], col = [];
+  for (let k = 0; k < 5; k++) {
+    const a0 = (k / 5) * Math.PI * 2 + (k % 2) * 0.2, n = 6, span = 0.62;
+    const P = (r, f) => { const a = a0 + f * span; return [Math.cos(a) * r, 0.55 * r * r - 0.1 * r, Math.sin(a) * r]; };
+    const base = P(0.22, 0);
+    const edge = i => { const f = i / n * 2 - 1; return P((1 - 0.28 * f * f) * (1 + 0.06 * Math.sin(i * 2.7 + k)), f); };
+    const shadeAt = i => { const f = Math.abs(i / n * 2 - 1); return 1.15 - 0.3 * f - (i % 2) * 0.06; };
+    for (let i = 0; i < n; i++) {
+      const A = edge(i), B = edge(i + 1), kp = 0.7, kq = shadeAt(i), kr = shadeAt(i + 1);
+      pos.push(...base, ...A, ...B, ...base, ...B, ...A);
+      col.push(kp, kp, kp, kq, kq, kq, kr, kr, kr, kp, kp, kp, kr, kr, kr, kq, kq, kq);
+    }
+  }
+  cabbage = new THREE.BufferGeometry();
+  cabbage.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  cabbage.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  cabbage.computeVertexNormals();
+  cabbage.userData.shared = true;
+  return cabbage;
+}
+
 // A cattail's head: a velvety sausage, 1 across and 2 long round its middle, rounded at both ends. Cached.
 let cattail = null;
 export function cattailGeo() {
