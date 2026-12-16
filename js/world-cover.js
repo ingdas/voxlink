@@ -3,31 +3,44 @@
 // the foot of trees and rocks; flowers come in drifts of one colour. Far islands draw only part of theirs.
 import * as THREE from 'three';
 import { toon, LAYER_FX } from './render.js';
-import { seeded } from './world-kit.js';
+import { seeded, softFacets } from './world-kit.js';
 
 // ---------- shapes ----------
-// a clump of blades fanning out from one spot: each blade a tapering strip that bends outwards, dark at the foot and
-// light at the tip (the colours multiply the clump's own)
-function clumpGeo(rnd, { blades = 7, h = 0.34, w = 0.05, spread = 0.09, lean = 0.55 } = {}) {
+// a clump of blades fanning out from one spot: each blade a strip that arcs outwards in two bends (one on phones) and
+// narrows to a point, its two halves facing a little apart so one catches the light and the other doesn't, as if
+// folded down its middle; cool and dark at the foot, warmer and light at the tip (the colours multiply the clump's own)
+function clumpGeo(rnd, { blades = 7, h = 0.34, w = 0.05, spread = 0.09, lean = 0.55, bends = 2 } = {}) {
   const pos = [], col = [], nor = [];
-  const v = (x, y, z, s, nx, nz) => { pos.push(x, y, z); col.push(s * 0.92, s, s * 0.86); nor.push(nx * 0.3, 1, nz * 0.3); };
+  const shadeAt = t => t < 0.2 ? [0.42, 0.5, 0.56] : t < 0.6 ? [0.8, 0.85, 0.78] : t < 0.95 ? [1.02, 1.04, 0.86] : [1.22, 1.16, 0.84];
+  const v = (p, t, n) => { pos.push(...p); col.push(...shadeAt(t)); nor.push(...n); };
+  const unit = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
+  // where the blade bends, and how wide it is there (a share of its width)
+  const at = bends > 1 ? [[0, 0.85], [0.42, 0.92], [0.76, 0.58]] : [[0, 1], [0.55, 0.7]];
   for (let i = 0; i < blades; i++) {
     const a = (i / blades) * Math.PI * 2 + rnd() * 0.9, r0 = spread * (0.3 + rnd() * 0.7);
     const ox = Math.cos(a), oz = Math.sin(a), tx = -oz, tz = ox;
-    const bh = h * (0.6 + rnd() * 0.55), bw = w * (0.8 + rnd() * 0.5), bl = lean * (0.5 + rnd() * 0.9) * (i === 0 ? 0.15 : 1);
-    const P = (t, side) => {
-      const out = r0 + bl * bh * t * t, half = bw * (1 - t * 0.55) * side;
-      return [ox * out + tx * half, bh * t, oz * out + tz * half];
+    const bh = h * (0.6 + rnd() * 0.55), bw = w * (0.8 + rnd() * 0.5) * (bends > 1 ? 1.12 : 1), bl = lean * (0.5 + rnd() * 0.9) * (i === 0 ? 0.15 : 1);
+    // it arcs out further the higher it goes, and a long one droops a little at the tip
+    const P = (t, k, side) => {
+      const out = r0 + bl * bh * t * t, half = bw * k * side;
+      return [ox * out + tx * half, bh * t * (1 - 0.12 * bl * t * t), oz * out + tz * half];
     };
-    const L0 = P(0, -1), R0 = P(0, 1), L1 = P(0.55, -1), R1 = P(0.55, 1), T = [ox * (r0 + bl * bh), bh, oz * (r0 + bl * bh)];
-    for (const [p, s] of [[L0, 0.5], [R0, 0.5], [R1, 0.86], [L0, 0.5], [R1, 0.86], [L1, 0.86], [L1, 0.86], [R1, 0.86], [T, 1.14]]) v(p[0], p[1], p[2], s, ox, oz);
+    // the halves' normals lean apart across the blade (and a little out along its arc)
+    const nL = unit(ox * 0.3 - tx * 0.7, 1, oz * 0.3 - tz * 0.7), nR = unit(ox * 0.3 + tx * 0.7, 1, oz * 0.3 + tz * 0.7), nT = unit(ox * 0.45, 1, oz * 0.45);
+    for (let j = 0; j < at.length - 1; j++) {
+      const [t0, k0] = at[j], [t1, k1] = at[j + 1], L0 = P(t0, k0, -1), R0 = P(t0, k0, 1), L1 = P(t1, k1, -1), R1 = P(t1, k1, 1);
+      v(L0, t0, nL); v(R0, t0, nR); v(R1, t1, nR);
+      v(L0, t0, nL); v(R1, t1, nR); v(L1, t1, nL);
+    }
+    const [tl, kl] = at[at.length - 1];
+    v(P(tl, kl, -1), tl, nL); v(P(tl, kl, 1), tl, nR); v(P(1, 0, 0), 1, nT);
   }
   return geoOf(pos, nor, col);
 }
 
 // a flower: a stem with a leaf, and a head of petals round a yellow middle. Only the petals take the flower's own
 // colour (the `tint` attribute); stem and middle keep theirs.
-function flowerGeo(kind) {
+function flowerGeo(kind, low = false) {
   const pos = [], col = [], nor = [], tint = [];
   const tri = (a, b, c, color, t = 0, n = [0, 1, 0]) => { for (const p of [a, b, c]) { pos.push(...p); col.push(...color); nor.push(...n); tint.push(t); } };
   const stemC = [0.2, 0.48, 0.2], stemL = [0.3, 0.62, 0.26], H = 0.24;
@@ -40,21 +53,25 @@ function flowerGeo(kind) {
   // two leaves low on the stem
   for (const s of [-1, 1]) tri([0, 0.03, 0], [s * 0.09, 0.1, 0.03], [s * 0.05, 0.05, -0.04], stemL);
   if (kind === 'daisy') {
-    // six flat petals, tipped up a little, light at the tip
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), L = 0.085, w = 0.034;
-      const base = [c * 0.012, H, s * 0.012], l = [c * L * 0.55 - s * w, H + 0.014, s * L * 0.55 + c * w], r = [c * L * 0.55 + s * w, H + 0.014, s * L * 0.55 - c * w], tip = [c * L, H + 0.03, s * L];
-      tri(base, r, l, [0.86, 0.86, 0.86], 1); tri(l, r, tip, [1.08, 1.08, 1.08], 1);
+    // eight petals (six on phones) cupped up a little, light at the tip
+    const np = low ? 6 : 8;
+    for (let k = 0; k < np; k++) {
+      const a = (k / np) * Math.PI * 2 + (k % 2) * 0.08, c = Math.cos(a), s = Math.sin(a), L = 0.08 + (k % 2) * 0.008, w = low ? 0.034 : 0.028;
+      const base = [c * 0.014, H + 0.004, s * 0.014], l = [c * L * 0.55 - s * w, H + 0.016, s * L * 0.55 + c * w], r = [c * L * 0.55 + s * w, H + 0.016, s * L * 0.55 - c * w], tip = [c * L, H + 0.034, s * L];
+      const up = [-c * 0.35, 1, -s * 0.35];
+      tri(base, r, l, [0.84, 0.84, 0.84], 1, up); tri(l, r, tip, [1.1, 1.1, 1.1], 1, up);
     }
-    // the middle: a low four-sided button
-    for (let k = 0; k < 4; k++) {
-      const a0 = (k / 4) * Math.PI * 2, a1 = ((k + 1) / 4) * Math.PI * 2, r = 0.026;
-      tri([Math.cos(a0) * r, H + 0.012, Math.sin(a0) * r], [0, H + 0.04, 0], [Math.cos(a1) * r, H + 0.012, Math.sin(a1) * r], [1.0, 0.8, 0.22]);
+    // the middle: a domed button (six-sided, four on phones), every other side lighter
+    const nm = low ? 4 : 6;
+    for (let k = 0; k < nm; k++) {
+      const a0 = (k / nm) * Math.PI * 2, a1 = ((k + 1) / nm) * Math.PI * 2, r = 0.027;
+      tri([Math.cos(a0) * r, H + 0.014, Math.sin(a0) * r], [0, H + 0.042, 0], [Math.cos(a1) * r, H + 0.014, Math.sin(a1) * r], k % 2 ? [1.0, 0.78, 0.2] : [1.06, 0.86, 0.26]);
     }
   } else {
-    // a cup of four upright petals (a tulip, a bell)
-    for (let k = 0; k < 4; k++) {
-      const a = (k / 4) * Math.PI * 2 + 0.4, c = Math.cos(a), s = Math.sin(a), w = 0.036, R = 0.03;
+    // a cup of five upright petals (four on phones: a tulip, a bell)
+    const nc = low ? 4 : 5;
+    for (let k = 0; k < nc; k++) {
+      const a = (k / nc) * Math.PI * 2 + 0.4, c = Math.cos(a), s = Math.sin(a), w = low ? 0.036 : 0.03, R = 0.03;
       const b0 = [c * 0.008, H - 0.005, s * 0.008], l = [c * R - s * w, H + 0.05, s * R + c * w], r = [c * R + s * w, H + 0.05, s * R - c * w], tip = [c * R * 1.25, H + 0.11, s * R * 1.25];
       tri(b0, r, l, [0.8, 0.8, 0.8], 1, [c * 0.5, 1, s * 0.5]); tri(l, r, tip, [1.1, 1.1, 1.1], 1, [c * 0.5, 1, s * 0.5]);
     }
@@ -98,8 +115,9 @@ const STYLE = {
 function pebbleGeo() {
   const g = new THREE.DodecahedronGeometry(0.075, 0).toNonIndexed();
   g.scale(1.25, 0.6, 1);
-  g.translate(0, 0.03, 0);
   g.computeVertexNormals();
+  softFacets(g); // (edges rounded off by the light, like the islands' other loose stones)
+  g.translate(0, 0.03, 0);
   const n = g.attributes.position.count, col = new Float32Array(n * 3).fill(1);
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
@@ -156,7 +174,7 @@ export function addGroundCover(W, { group, updaters, walkSd, floorAt, quality, s
   const area = Math.PI * W.bound * W.bound;
   // (a big island gets no more than a small one's worth and a half: its grass is thinner, not costlier)
   const want = Math.min(low ? 1800 : 5600, Math.round(area * St.density * (low ? 0.32 : 1) * scale));
-  const geo = pebbles ? pebbleGeo() : clumpGeo(seeded(seed + 5), { blades: low ? 4 : St.blades ?? 5, h: 0.3, w: 0.034 * (St.w ?? 1), spread: 0.08, lean: St.lean ?? 0.6 });
+  const geo = pebbles ? pebbleGeo() : clumpGeo(seeded(seed + 5), { blades: low ? 4 : Math.min(4, St.blades ?? 4), bends: low ? 1 : 2, h: 0.3, w: 0.034 * (St.w ?? 1), spread: 0.08, lean: St.lean ?? 0.6 });
   const grass = new THREE.InstancedMesh(geo, pebbles ? toon(0xffffff, { vertexColors: true }) : swayMat(), Math.max(1, want));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const col = new THREE.Color();
@@ -203,7 +221,7 @@ export function addGroundCover(W, { group, updaters, walkSd, floorAt, quality, s
   const extra = W.extraFlowers || [];
   const wantF = Math.round(area * St.flowers * (low ? 0.5 : 1) * Math.min(1, scale * 1.5));
   const kinds = ['daisy', 'cup'].map(k => {
-    const im = new THREE.InstancedMesh(flowerGeo(k), swayMat(true), Math.max(1, wantF + extra.length));
+    const im = new THREE.InstancedMesh(flowerGeo(k, low), swayMat(true), Math.max(1, wantF + extra.length));
     im.userData.n = 0;
     return im;
   });

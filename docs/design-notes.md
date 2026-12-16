@@ -775,6 +775,12 @@ islands against the build before each change.
   step's course is a border of coping round four big flagstones where the figure stands; the accent gems sit in little
   plaques of trim. The corner posts are turned: a smooth shaft between rings on a plinth, a capping slab and a collar
   under a smooth ball. The colliders are the same boxes. Phones get plainer posts.
+- **Grass and flowers.** Each clump has four blades where it had five, but every blade arcs outwards in two bends and
+  narrows to a point, a little wider partway up, a long one drooping at its tip; its two halves face a little apart so
+  one catches the light and the other doesn't, as if folded down its middle, and it runs from cool and dark at the foot
+  to warmer and light at the tip. Daisies have eight cupped petals round a domed middle, the cup flowers five petals;
+  the Moon's pebbles round their edges off by their light. Phones keep the old one-bend blades and petal counts, at
+  the same cost as before.
 
 ### Worlds and landmarks
 
