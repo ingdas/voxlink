@@ -1564,6 +1564,15 @@ sake, and cheap enough for phones.
   above 6 kHz, the cliffs sit a little above their music and the storm above its quiet music, 7 and 11 dB softer to
   the ear than before. Both cost what they did.
 
+- **The Keeper's Isle.** A high breeze crosses the plaza, coming and going, and as it gusts the wind chimes by the
+  Lantern ring: three to seven tubes tumbling against each other, each ringing on while the next is struck and the
+  last ringing out, with a tube's own overtones (about 2.76 and 5.4 times its note, which is what makes a chime
+  shimmer rather than beep), on the notes of the music's key; a touch of air between gusts rings only one or two. A
+  white dove coos, or takes off with a clap of wings, and now and then the Lantern's crystal sings softly to itself,
+  one glassy note swelling and fading. It was one band of noise swelling on a slow sine and a few high sine notes
+  with a loud echo. It is as loud as before and costs what it did: the chimes are one oscillator per voice, and the
+  breeze is a single layer.
+
 ### Music and mix
 
 - **One shared space, and sounds can sit to one side.** Every sound can now be placed: `tone()`, `noise()` and a

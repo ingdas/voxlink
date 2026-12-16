@@ -4,9 +4,7 @@
 // singing, the void's hum); the events are the world's creatures and things heard now and then (birds of several
 // kinds, a moo, a sheep, a hen, the windmill, the ice singing, an owl, snow falling off a branch, gulls, a wreck's
 // timbers, a bell buoy, stars twinkling, a shooting star, the moon base's beeps and radio, a skylark, a kite, crows,
-// the lightning rod), each a single little voice placed a little left or right. A world not yet redone keeps the
-// first bed (looped filtered noise with slow swells) and events (chimes).
-import { PENTA } from './audio-music.js';
+// the lightning rod, wind chimes), each a single little voice placed a little left or right.
 
 const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
 const side = () => (Math.random() < 0.5 ? -1 : 1);
@@ -96,7 +94,8 @@ function layer(a, B, type, freq, q, vol, pan, pink = false) {
 // the air wanders about a little. set: [param, at 0, at 1, curve, slow] with curve 'log' for a frequency, else the
 // power x is raised to (2: that knob only really stirs in the gusts), and slow scaling that knob's time constants
 // (a wave's wash lingers after its brightness has gone). p: the chance that the next change is a gust (1: every
-// lull is followed by one, as waves are); after: seconds before the first change.
+// lull is followed by one, as waves are); after: seconds before the first change; onGust: called as a gust comes up
+// (the Keeper's Isle's chimes), three times in four.
 function weather(B, set, o) {
   const m = { set, gust: false, p: 0.4, lo: [0.05, 0.35], hi: [0.6, 1], up: 0.9, down: 2.2, hold: [1.2, 3], gap: [2, 5], ...o };
   m.at = B.out.context.currentTime + (o.after || 0);
@@ -111,6 +110,7 @@ function blow(a, B) {
     if (m.fn) { m.at = now + m.fn(now); continue; } // a move of its own (a glow): returns the seconds to its next turn
     const gust = !m.gust && Math.random() < m.p;
     m.gust = gust;
+    if (gust && m.onGust && Math.random() < 0.75) m.onGust();
     const x = gust ? rnd(...m.hi) : rnd(...m.lo), tau = (gust ? m.up : m.down) * rnd(0.7, 1.3);
     for (const [p, lo, hi, k, slow = 1] of m.set) p.setTargetAtTime(knob(lo, hi, k, x), now, tau * slow);
     m.at = now + (gust ? rnd(...m.hold) : rnd(...m.gap));
@@ -200,6 +200,19 @@ function pings(list) {
   for (const [s, d, f0, f1, v] of list) {
     env.push([s, 0], [s + 0.004, v], [s + d * 0.2, v * 0.45], [s + d * 0.5, v * 0.15], [s + d, 0]);
     f.push([s, f0], [s + d, f1]);
+  }
+  return { f, env };
+}
+
+// Struck notes that ring on, each [start, end, Hz, level]: hit in 3 ms, dying away with one time constant (tau, s)
+// until the next is struck, with a quick 15 ms damp before it.
+function rings(list, tau) {
+  const f = [], env = [[0, 0]];
+  for (const [s, e, hz, v] of list) {
+    env.push([s, 0], [s + 0.003, v]);
+    for (const x of [0.1, 0.3, 0.7, 1.4, 2.5]) if (s + x < e - 0.015) env.push([s + x, v * Math.exp(-x / tau)]);
+    env.push([e - 0.015, v * Math.exp(-(e - 0.015 - s) / tau)], [e, 0]);
+    f.push([s, hz], [e, hz]);
   }
   return { f, env };
 }
@@ -550,9 +563,43 @@ function crackle(a, pan, near = 1) {
   voice(a, { wave: 'sawtooth', f: 110, env: [[0, 0], [0.05, 0.004 * near], [d, 0.003 * near], [d + 0.1, 0]], cut: 600, pan, verb: 0.1 });
 }
 
+// --- the Keeper's Isle (C major, as its music) ---
+
+const TUBES = [72, 74, 76, 79, 81, 84]; // C5 D5 E5 G5 A5 C6
+// a chime tube's ring: its note and the tube's next two modes, about 2.76 and 5.40 times it, held as the 4th, 11th
+// and 22nd harmonics of a quarter of its note (1 : 2.75 : 5.5), so one oscillator rings like a tube
+function tubeWave(a) {
+  if (a.tubeWave) return a.tubeWave;
+  const im = new Float32Array(23); im[4] = 1; im[11] = 0.35; im[22] = 0.1;
+  return (a.tubeWave = a.ctx.createPeriodicWave(new Float32Array(23), im));
+}
+// the wind chimes by the Lantern: a gust sets three to seven tubes tumbling against each other, a touch of air one or
+// two; two voices take turns, so each tube rings on while the next is struck, and the last rings out
+function chimes(a, pan, near = 1, many = false) {
+  const n = many ? 3 + Math.floor(Math.random() * 5) : 1 + Math.floor(Math.random() * 2), at = [], L = [[], []];
+  for (let i = 0, t = 0; i < n; i++, t += rnd(0.1, 0.45)) at.push(t);
+  for (let i = 0, k = Math.floor(Math.random() * TUBES.length); i < n; i++) {
+    k = (k + 1 + Math.floor(Math.random() * (TUBES.length - 1))) % TUBES.length; // another tube each time
+    L[i % 2].push([at[i], i + 2 < n ? at[i + 2] : at[i] + rnd(2.2, 3), a.midi(TUBES[k]) / 4, 0.036 * near * rnd(0.5, 1)]);
+  }
+  for (const [j, l] of L.entries()) if (l.length) voice(a, { wave: tubeWave(a), ...rings(l, 0.9), pan: pan * (j ? 0.6 : 1), verb: 0.45 });
+}
+// a white dove taking off: its wings clapping a few times, then gliding away
+function wings(a, pan, near = 1) {
+  const v = 0.07 * near, env = [[0, 0]]; let t = 0.01;
+  for (let i = 0, n = 3 + Math.floor(Math.random() * 4); i < n; i++) { env.push([t, v * (1 - i * 0.08)], [t + 0.025, v * 0.1]); t += rnd(0.07, 0.1); }
+  env.push([t + 0.05, 0]);
+  voice(a, { wave: 'noise', env, cut: rnd(400, 650), ftype: 'bandpass', q: 0.8, pan: [pan, pan * 0.3], verb: 0.2 });
+}
+// the Lantern's crystal singing softly to itself: one glassy note of the key swelling, ringing a while and fading
+function lantern(a, pan, near = 1) {
+  const f = a.midi(TUBES[Math.floor(Math.random() * 5)] + 12), v = 0.012 * near, d = rnd(3.5, 5);
+  voice(a, { wave: glassWave(a), f, env: [[0, 0], [0.9, v], [d * 0.55, v * 0.7], [d, 0]], pan: pan * 0.3, verb: 0.55 });
+}
+
 // ---------- the worlds ----------
 
-// Each redone world: its bed (layers and their weather) and its events: [weight, what, nearest, farthest, answer]
+// Each world: its bed (layers and their weather) and its events: [weight, what, nearest, farthest, answer]
 // picked at random every `gap` seconds (not the same twice running). answer: [chance, [after s], who] for one that
 // sometimes answers from the other side: a neighbour a little higher or lower, a lamb its sheep, a second owl.
 const reply = [0.3, [1, 2.2], (a, ev, pan, near, far) => ev(a, -pan * 0.8, rnd(far, near), rnd(0.92, 1.08))];
@@ -690,11 +737,20 @@ const WORLDS = {
     gap: [3, 7],
     events: [[1.5, crow, 1, 0.5, reply], [1, crackle, 1, 0.6], [1.2, drip, 1.8, 1.1], [0.6, boom, 1.2, 0.8]],
   },
+  // a high breeze over the plaza, coming and going, and in its gusts the wind chimes by the Lantern ringing; a white
+  // dove cooing, or taking off with a clap of wings; the Lantern's crystal singing softly to itself
+  nexus: {
+    bed(a, B) {
+      const air = layer(a, B, 'bandpass', 800, 0.6, 0.01, 0, true);
+      weather(B, [[air.f, 550, 1300, 'log'], [air.g, 0.0068, 0.034, 1.4]], { p: 0.45, up: 1, down: 2.5, onGust: () => chimes(a, side() * rnd(0.2, 0.6), rnd(0.7, 1), true) });
+    },
+    gap: [4, 9],
+    events: [[1.5, chimes, 0.8, 0.5], [1, dove, 0.8, 0.5], [0.7, wings, 1, 0.6], [0.6, lantern, 1, 0.8]],
+  },
 };
 
 export class Ambience {
-  // --- the ambient bed: each world's layers and weather (or, for the first worlds' kind, filtered noise with slow
-  // swells); the old bed fades out and its nodes are stopped ---
+  // --- the ambient bed: each world's layers and weather; the old bed fades out and its nodes are stopped ---
   startAmbience() {
     const c = this.ctx;
     if (!c) return;
@@ -710,24 +766,7 @@ export class Ambience {
     const stop = [];
     const B = { out, stop, moves: [], later: [], last: null };
     this.ambNodes = B;
-    const w = this.world;
-    if (WORLDS[w]) { WORLDS[w].bed(this, B); return; }
-    // one noise layer: filter type/freq, level, and an optional slow swell (lfo Hz, depth) on level or cutoff
-    const layer = (type, freq, q, vol, lfo = 0, depth = 0, onFreq = false) => {
-      const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
-      const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-      const g = c.createGain(); g.gain.value = vol;
-      s.connect(f).connect(g).connect(out);
-      s.start(c.currentTime, Math.random() * 2);
-      stop.push(s);
-      if (lfo) {
-        const o = c.createOscillator(); o.frequency.value = lfo;
-        const d = c.createGain(); d.gain.value = depth;
-        o.connect(d).connect(onFreq ? f.frequency : g.gain);
-        o.start(); stop.push(o);
-      }
-    };
-    if (w === 'nexus') layer('bandpass', 760, 0.5, 0.014, 0.05, 0.008);
+    WORLDS[this.world]?.bed(this, B);
   }
 
   // called every frame (from updateMusic, while the context runs): the bed's weather, answers that are due, and now
@@ -742,30 +781,20 @@ export class Ambience {
     this.ambEventT -= dt;
     if (this.ambEventT > 0) return;
     const r = Math.random;
-    const w = this.world;
-    const W = WORLDS[w];
-    if (W && B) {
-      // pick an event by weight, not the same creature twice running, somewhere between its nearest and farthest
-      let e;
-      for (let tries = 0; tries < 2 && (!e || e[1] === B.last); tries++) {
-        let x = r() * W.events.reduce((s, e) => s + e[0], 0);
-        e = W.events.find(e => (x -= e[0]) < 0) || W.events[0];
-      }
-      const [, ev, near, far] = e;
-      B.last = ev;
-      const pan = side() * rnd(0.2, 0.75);
-      ev(this, pan, rnd(far, near));
-      const ans = e[4];
-      if (ans && r() < ans[0]) B.later.push([this.ctx.currentTime + rnd(...ans[1]), () => ans[2](this, ev, pan, near, far)]);
-      this.ambEventT = rnd(...W.gap);
-      return;
+    const W = WORLDS[this.world];
+    if (!W || !B) { this.ambEventT = 5; return; }
+    // pick an event by weight, not the same creature twice running, somewhere between its nearest and farthest
+    let e;
+    for (let tries = 0; tries < 2 && (!e || e[1] === B.last); tries++) {
+      let x = r() * W.events.reduce((s, e) => s + e[0], 0);
+      e = W.events.find(e => (x -= e[0]) < 0) || W.events[0];
     }
-    const o = this.amb;
-    if (w === 'nexus') {
-      // wind chimes: a few high notes tumbling together
-      const n = 2 + Math.floor(r() * 3);
-      for (let i = 0; i < n; i++) this.tone({ f: this.midi(84 + PENTA[Math.floor(r() * 5)] + (r() < 0.3 ? 12 : 0)), type: 'sine', t: i * (0.12 + r() * 0.1), dur: 1.4, vol: 0.012, attack: 0.01, wet: 0.7, out: o });
-      this.ambEventT = 4 + r() * 6;
-    } else this.ambEventT = 5;
+    const [, ev, near, far] = e;
+    B.last = ev;
+    const pan = side() * rnd(0.2, 0.75);
+    ev(this, pan, rnd(far, near));
+    const ans = e[4];
+    if (ans && r() < ans[0]) B.later.push([this.ctx.currentTime + rnd(...ans[1]), () => ans[2](this, ev, pan, near, far)]);
+    this.ambEventT = rnd(...W.gap);
   }
 }
