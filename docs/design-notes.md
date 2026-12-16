@@ -1180,3 +1180,11 @@ islands against the build before each change.
   `js/world-layouts.js`). The steps, their tops and colliders are as they were; the
   ledges draw from a source of their own. Phones get plainer, longer blocks, no split beds, and sea pinks without
   stalks.
+- **Moon Isle's craters.** Each crater's rim is raised and rounded now, where it was a flat ring stood on a dark
+  wall. At the edge of the ring you walk on it rolls over and comes down to the ground within a quarter of a metre, a
+  rounded lip to step down from, then flares into the ground only a few centimetres high, blending into it. Inside it
+  falls more steeply, darkening as it goes. The bowl is darker towards its middle. Rays of pale dust run out from
+  under the rim, narrowing as they go, and a few boulders, knee high at most, lie thrown out round it. The ring you
+  walk on round the rim is where it was and at the same height, and the lip is cut finer round bigger craters, so its
+  shading curves with it (`craterRim`, `streak` in `js/world-layouts.js`). Phones get a coarser rim and fewer
+  boulders.

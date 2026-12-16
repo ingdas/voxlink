@@ -1924,21 +1924,27 @@ function moon(W) {
   W.ground(main, { top: T.grass, side: T.cliff, depth: 3.2, taper: 1.0, jag: 0.6 });
   put(W, GEO.cone(9), T.dirt, 0, -3.15 - Rm * 0.55, 0, { sx: Rm - 1.1, sy: Rm * 1.1, sz: Rm - 1.1, rx: Math.PI });
   for (const c of craters) {
-    const b = c.rc + 1.2;
-    W.ground(c.sd, { y: RIM, top: T.cap, side: T.dirt, depth: RIM + 0.02, lip: 0.08, lipDepth: 0.1, rect: [c.x - b, c.z - b, c.x + b, c.z + b], cliffKind: 'solid', step: 0.25 });
-    // the floor: darker towards the middle, a little peak there; rays of pale dust thrown out past the rim; rubble on it
-    const d = W.drng;
-    put(W, GEO.cyl(16), 0xa9a5ba, c.x, 0.012, c.z, { sx: c.rc - 0.5, sy: 0.02, sz: c.rc - 0.5, kind: 'fx' });
-    put(W, GEO.cyl(14), 0x9a96ad, c.x + 0.1, 0.018, c.z - 0.08, { sx: (c.rc - 0.5) * 0.66, sy: 0.02, sz: (c.rc - 0.5) * 0.62, kind: 'fx' });
-    put(W, GEO.cyl(12), 0x8a869e, c.x + 0.16, 0.024, c.z - 0.12, { sx: (c.rc - 0.5) * 0.34, sy: 0.02, sz: (c.rc - 0.5) * 0.3, kind: 'fx' });
+    // the rim raised and rounded, flaring into the ground, the bowl darker towards its middle (craterRim)
+    const d = W.drng, rays = [];
+    d(); d(); // (the rim's walls drew these)
     if (c.rc > 2.4) put(W, GEO.rock(), T.cliff, c.x + 0.1, 0.1, c.z - 0.1, { sx: 0.3, sy: 0.22, sz: 0.26, ry: d() * 6 });
     for (let k = 0; k < 9; k++) {
       const a = (k / 9) * 6.283 + d() * 0.5, l = 0.7 + d() * 1.3, rr = c.rc + 0.75 + l / 2;
       const rx = c.x + Math.cos(a) * rr, rz = c.z + Math.sin(a) * rr;
       if (main(rx + Math.cos(a) * l / 2, rz + Math.sin(a) * l / 2) > -0.5 || craters.some(o => o !== c && Math.hypot(o.x - rx, o.z - rz) < o.rc + 1.2) || W.spawnPath(rx, rz, 0.3) || W.nearCentre(rx, rz, 0)) continue;
-      put(W, GEO.box(), T.cap, rx, 0.012, rz, { sx: l, sy: 0.02, sz: 0.11 + d() * 0.12, ry: -a, kind: 'fx' });
+      // (a streak of pale dust, out from under the rim's flare and narrowing as it goes)
+      const w = 0.11 + d() * 0.12, ca = Math.cos(a), sa = Math.sin(a);
+      rays.push([rx - ca * l / 2, rz - sa * l / 2, rx + ca * l / 2, rz + sa * l / 2, w * 1.6, w * 0.25]);
     }
+    craterRim(W, c.x, c.z, c.rc, RIM, rays);
     for (let k = 0; k < 5; k++) { const a = d() * 6.283; put(W, GEO.rock(), shade(T.rock, 0.9 + d() * 0.15), c.x + Math.cos(a) * c.rc, RIM + 0.06, c.z + Math.sin(a) * c.rc, { sx: 0.14 + d() * 0.1, sy: 0.1, sz: 0.13, ry: a }); }
+    // boulders thrown out round it, knee high at most
+    const e = seeded(Math.round(c.x * 13 - c.z * 29) + 3);
+    for (let k = 0; k < (W.quality === 'low' ? 2 : 4); k++) {
+      const a = e() * 6.283, u = c.rc + 1.4 + e() * 1.6, bx = c.x + Math.cos(a) * u, bz = c.z + Math.sin(a) * u, s = 0.16 + e() * 0.2;
+      if (main(bx, bz) > -0.8 || craters.some(o => o !== c && Math.hypot(o.x - bx, o.z - bz) < o.rc + 1.6) || W.spawnPath(bx, bz, 0.5) || W.nearCentre(bx, bz, 0)) continue;
+      put(W, GEO.softLump(k, 1), shade(T.rock, 0.86 + e() * 0.14), bx, s * 0.25, bz, { sx: s * 1.25, sy: s * 0.85, sz: s, ry: e() * 6, tint: footTint(0.78, 1.08) });
+    }
   }
 
   // the moon base: two domes joined by a tunnel, a landing pad, solar panels and a dish
@@ -2864,6 +2870,74 @@ function crystalSpire(W, x, z, h, c, turn) {
   for (let k = 0; k < (lo ? 2 : 5); k++) {
     const a = d() * 6.283, rr = 0.6 + d() * 0.3, l = 0.18 + d() * 0.26, s = 0.06 + d() * 0.05;
     glow(x + Math.cos(a) * rr, 0, z + Math.sin(a) * rr, s, l, -a, -(0.35 + d() * 0.3), [c, pale, 0xffffff][k % 3], 0.75, 1.2);
+  }
+}
+
+// A crater's rim and bowl on the moon, round (cx, cz) with its rim's middle line rc out, where floorAt has the
+// walkable ring |d - rc| < 0.55 at RIM: the rim raised and rounded over the top of that ring, flaring out into the
+// ground round it and falling more steeply into the bowl, pale on top and blending into the ground at its foot;
+// the bowl darker towards its middle, and rays of pale dust out from under the flare ([x0, z0, x1, z1, w0, w1]).
+// One smooth ground shape, and the bowl and the rays in one piece (so they stay in the crater's tile); from a
+// source of its own.
+function craterRim(W, cx, cz, rc, RIM, rays) {
+  const { T } = W, lo = W.quality === 'low', n = Math.ceil((6.283 * (rc + 0.6)) / (lo ? 0.55 : 0.3)), d = seeded(Math.round(cx * 31 + cz * 77) + 5);
+  const ph = d() * 6.283, wob = a => 0.025 * Math.sin(3 * a + ph) + 0.015 * Math.sin(5 * a + ph * 2);
+  const cap = new THREE.Color(T.cap), out = new THREE.Color(T.grass), wall = new THREE.Color(0x8c87a2), bowl = new THREE.Color(0x8a85a0), deep = new THREE.Color(0x6c6884);
+  // (two strips, so the crest between the top and the inside draws a line: the inside, falling steeply to the bowl
+  // and darkening; the top and the outside, rolling over at the ring's edge and down to the ground within a
+  // quarter of a metre, then flaring into it a few centimetres high and blending into it. [out from the rim's middle
+  // line, height, colour])
+  const tw = (a, b, k) => a.clone().lerp(b, k);
+  const inner = lo ? [[-1.2, 0.005, bowl], [-0.9, 0.04, tw(wall, bowl, 0.5)], [-0.7, 0.19, wall], [-0.5, RIM, cap.clone().multiplyScalar(0.9)]]
+    : [[-1.2, 0.005, bowl], [-0.92, 0.035, tw(wall, bowl, 0.55)], [-0.77, 0.12, wall], [-0.64, 0.27, tw(wall, cap, 0.35)], [-0.55, 0.36, tw(wall, cap, 0.7)], [-0.5, RIM, cap.clone().multiplyScalar(0.9)]];
+  const outer = lo ? [[-0.5, RIM, cap], [0.45, RIM, cap], [0.6, 0.31, tw(cap, out, 0.15)], [0.72, 0.1, tw(cap, out, 0.5)], [0.85, 0.03, tw(cap, out, 0.8)], [1.1, 0.005, out]]
+    : [[-0.5, RIM, cap], [0, RIM + 0.015, cap], [0.42, RIM + 0.006, cap], [0.51, RIM - 0.01, cap], [0.59, 0.33, tw(cap, out, 0.12)],
+      [0.66, 0.22, tw(cap, out, 0.32)], [0.73, 0.11, tw(cap, out, 0.55)], [0.8, 0.05, tw(cap, out, 0.75)], [0.95, 0.018, tw(cap, out, 0.92)], [1.1, 0.005, out]];
+  for (const prof of [inner, outer]) {
+    const P = [], C = [], I = [];
+    for (const [u, y, col] of prof) for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283, r = rc + u + wob(a);
+      P.push(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r);
+      C.push(col.r, col.g, col.b);
+    }
+    for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < n; i++) {
+      const a = j * n + i, b = j * n + ((i + 1) % n);
+      I.push(a, b, a + n, b, b + n, a + n);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    W.B.own(g, 0xffffff, null, 'ground');
+  }
+  // the bowl: dust darkening towards its middle
+  const pos = [], col = [], nor = [], rb = a => rc - 1.2 + wob(a);
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * 6.283, a1 = ((i + 1) / n) * 6.283;
+    for (const [r0, r1, c0, c1] of [[0, 0.55, deep, deep.clone().lerp(bowl, 0.55)], [0.55, 1.0, deep.clone().lerp(bowl, 0.55), bowl]]) {
+      const p = (r, a) => [cx + Math.cos(a) * rb(a) * r, 0.01, cz + Math.sin(a) * rb(a) * r];
+      const q = [[p(r0, a0), c0], [p(r1, a0), c1], [p(r1, a1), c1], [p(r0, a1), c0]];
+      for (const t of r0 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]) for (const v of t) { pos.push(...q[v][0]); col.push(q[v][1].r, q[v][1].g, q[v][1].b); nor.push(0, 1, 0); }
+    }
+  }
+  const dust = new THREE.Color(T.cap);
+  for (const r of rays) streak(pos, col, nor, ...r, 0.012, dust);
+  const b = new THREE.BufferGeometry();
+  b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  b.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  b.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  W.B.own(b, 0xffffff, null, 'fx');
+}
+// a flat streak on the ground from (x0, z0) to (x1, z1), w0 wide at its start narrowing to w1, in colour col (a
+// THREE.Color), added to the arrays pos, col and nor
+function streak(pos, col, nor, x0, z0, x1, z1, w0, w1, y, c) {
+  const l = Math.hypot(x1 - x0, z1 - z0), px = -(z1 - z0) / l, pz = (x1 - x0) / l;
+  const q = [[x0 + px * w0 / 2, z0 + pz * w0 / 2], [x0 - px * w0 / 2, z0 - pz * w0 / 2], [x1 - px * w1 / 2, z1 - pz * w1 / 2], [x1 + px * w1 / 2, z1 + pz * w1 / 2]];
+  for (const t of [[0, 1, 2], [0, 2, 3]]) {
+    let [a, b2, e] = t.map(i => q[i]);
+    if ((b2[0] - a[0]) * (e[1] - a[1]) - (b2[1] - a[1]) * (e[0] - a[0]) > 0) [b2, e] = [e, b2];
+    for (const v of [a, b2, e]) { pos.push(v[0], y, v[1]); col.push(c.r, c.g, c.b); nor.push(0, 1, 0); }
   }
 }
 
