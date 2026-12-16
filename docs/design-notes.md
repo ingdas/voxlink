@@ -1358,6 +1358,18 @@ sake, and cheap enough for phones.
   phones can't play; it now sits in the mids, where any speaker plays it, a little softer to the ear than the grab.
   Each sound starts with a linear rise over a few milliseconds instead of a sharp corner.
 
+- **The links.** A link is a soft tap and a small thump as the block seats, then a struck note that rings bright
+  for an instant and mellows into a pure tone (one sine bending the pitch of another, the bend dying away fast:
+  a little like a kalimba or a celesta), with a softer second note a third to a fifth above it, picked fresh each
+  time, and a light echo. The note still climbs as the figure fills, ten steps of the pentatonic from about G4,
+  and a chain climbs further; links that come quick on each other, a chain flying in, now always step up from the
+  one before (they often used to repeat one note, since a chain's blocks all land with the same chain count). The
+  scale is the major pentatonic that sits best over the world's chords, worked out from the music's own chords:
+  C on most islands, G on the farm, D on the Frost Isles and the cliffs, F on the reef and in the cove, so a link is
+  always in the music's key. High notes are played a little softer and less bright, so the end of a figure and a
+  long chain sparkle without piercing (the old top notes reached nearly 5 kHz); the figure now builds only gently in
+  loudness as it fills. On the first figure a soft bell an octave up rings out as the numbers merge.
+
 ### New sounds
 
 ### Ambience

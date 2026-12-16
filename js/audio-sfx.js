@@ -1,6 +1,6 @@
 // The sound effects: short synthesised one-shots, called by the game as audio.<name>(…). The methods are copied
 // onto Audio (js/audio.js), so `this` is the game's Audio: this.tone, this.noise, this.midi, this.sfx, this.surface.
-import { PENTA } from './audio-music.js';
+import { PENTA, MUSIC } from './audio-music.js';
 
 // small per-play variation, so sounds heard often never repeat exactly: a factor within ±p, a level within ±dB
 const jit = p => 1 + (Math.random() * 2 - 1) * p;
@@ -9,7 +9,7 @@ const lvl = dB => Math.pow(10, (Math.random() * 2 - 1) * dB / 20);
 // The effects' own two building blocks, like the core's tone() and noise() but rising linearly from silence over the
 // attack (an exponential rise from near silence ends in a sharp corner, which splatters a faint click across the
 // spectrum) and with a pitch or filter glide that can be shorter than the sound. Silent while there is no running context.
-function osc(a, { f, f2 = 0, glide = 0, type = 'sine', t = 0, dur = 0.2, vol = 0.1, attack = 0.004, wet = 0 }) {
+function osc(a, { f, f2 = 0, glide = 0, type = 'sine', t = 0, dur = 0.2, vol = 0.1, attack = 0.004, wet = 0, send = null }) {
   const c = a.ctx; if (!c || c.state !== 'running') return;
   const t0 = c.currentTime + t;
   const o = c.createOscillator(), g = c.createGain();
@@ -20,7 +20,8 @@ function osc(a, { f, f2 = 0, glide = 0, type = 'sine', t = 0, dur = 0.2, vol = 0
   g.gain.linearRampToValueAtTime(vol, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g).connect(a.sfx);
-  if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(a.delay); }
+  if (send) g.connect(send);
+  else if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(a.delay); }
   o.start(t0); o.stop(t0 + dur + 0.02);
 }
 function hiss(a, { t = 0, dur = 0.08, vol = 0.05, freq = 1200, f2 = 0, glide = 0, q = 1, type = 'bandpass', attack = 0.004 }) {
@@ -36,6 +37,52 @@ function hiss(a, { t = 0, dur = 0.08, vol = 0.05, freq = 1200, f2 = 0, glide = 0
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   s.connect(fl).connect(g).connect(a.sfx);
   s.start(t0, Math.random() * 0.3); s.stop(t0 + dur + 0.02);
+}
+// A struck tone: a sine whose pitch is wobbled by another sine `ratio` times as fast, the wobble (its depth, `index`)
+// dying away within `idur`, so the note starts bright with overtones and mellows to a pure tone: a pluck or a bell.
+function fm(a, { f, ratio = 3, index = 1, idur = 0.15, t = 0, dur = 0.5, vol = 0.1, attack = 0.004, send = null }) {
+  const c = a.ctx; if (!c || c.state !== 'running') return;
+  const t0 = c.currentTime + t, dev = index * f * ratio;
+  const o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), g = c.createGain();
+  o.frequency.value = f; m.frequency.value = f * ratio;
+  mg.gain.setValueAtTime(dev, t0);
+  mg.gain.exponentialRampToValueAtTime(dev * 0.001, t0 + idur);
+  m.connect(mg).connect(o.frequency);
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(a.sfx);
+  if (send) g.connect(send);
+  m.start(t0); o.start(t0); m.stop(t0 + idur + 0.02); o.stop(t0 + dur + 0.02);
+}
+// one send into the echo shared by a sound's voices (one node, not one per voice)
+function echo(a, level) {
+  const c = a.ctx; if (!c || c.state !== 'running') return null;
+  const w = c.createGain(); w.gain.value = level; w.connect(a.delay);
+  return w;
+}
+
+// The links play the major pentatonic that sits best over the world's chords (the one with the fewest of its notes a
+// semitone from a chord note), from the note of it nearest G4 among its root, third and fifth. degree(i) is the MIDI
+// note i steps up from there.
+const SCALES = {};
+function linkScale(world) {
+  if (SCALES[world]) return SCALES[world];
+  const chords = (MUSIC[world] || MUSIC.meadow).chords;
+  let best = null;
+  for (let r = 0; r < 12; r++) {
+    const set = PENTA.map(p => (r + p) % 12);
+    let score = r === chords[0][0] % 12 ? -0.5 : 0;
+    for (const ch of chords) for (const n of ch) {
+      if (set.includes(n % 12)) score--;
+      for (const p of set) { const d = (p - n % 12 + 12) % 12; if (d === 1 || d === 11) score += 10; }
+    }
+    if (!best || score < best.score) best = { r, score };
+  }
+  const deg = i => 60 + best.r + 12 * Math.floor(i / 5) + PENTA[((i % 5) + 5) % 5];
+  let start = 0;
+  for (let i = -5; i < 10; i++) if ([0, 2, 3].includes(((i % 5) + 5) % 5) && Math.abs(deg(i) - 67) < Math.abs(deg(start) - 67)) start = i;
+  return (SCALES[world] = i => deg(start + i));
 }
 
 export class Sfx {
@@ -72,19 +119,28 @@ export class Sfx {
       osc(this, { f: f * 1.06 * 1.1, f2: f * 1.06, glide: 0.02, t: b, dur: 0.05, vol: 0.04 * g, attack: 0.003 });
     }
   }
+  // A link: the block seats with a soft tap and a small thump, and a struck note rings, bright at first and mellowing
+  // (an FM pluck), with a softer second note a third to a fifth above it in the same scale; both echo a little. The
+  // note climbs the world's pentatonic as the figure fills (ten steps over the figure, from about G4), a chain climbs
+  // further, and links coming quick on each other (a chain flying in) always step up from the one before. High notes
+  // are played softer and less bright, so the top of a long chain sparkles without piercing. On the first figure a
+  // bell an octave up rings out as the numbers merge.
   link(progress, chain = 0, big = false) {
-    // rising pentatonic as the figure fills up; chains climb further
-    const step = Math.floor(progress * 14) + chain * 2;
-    const base = 60 + 12 * Math.floor(step / 5) + PENTA[step % 5];
-    this.noise({ dur: 0.05, vol: 0.14, freq: 2500, q: 2 });
-    this.tone({ f: 180, f2: 90, type: 'sine', dur: 0.1, vol: 0.3 });
-    this.tone({ f: this.midi(base), type: 'triangle', t: 0.02, dur: 0.35, vol: 0.22, wet: 0.4 });
-    this.tone({ f: this.midi(base + 7), type: 'sine', t: 0.07, dur: 0.4, vol: 0.14, wet: 0.5 });
-    // the first figure's links: a bell an octave up rings out as the numbers merge
-    if (big) {
-      this.tone({ f: this.midi(base + 12), type: 'sine', t: 0.16, dur: 0.9, vol: 0.09, wet: 0.7 });
-      this.tone({ f: this.midi(base + 19), type: 'sine', t: 0.22, dur: 0.7, vol: 0.04, wet: 0.7 });
-    }
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const deg = linkScale(this.world), now = c.currentTime;
+    let i = Math.floor(Math.min(1, Math.max(0, progress)) * 9.99) + chain;
+    if (now - (this.sfxLinkT ?? -9) < 0.6) i = Math.max(i, this.sfxLinkI + 1);
+    i = Math.min(i, 12);
+    this.sfxLinkT = now; this.sfxLinkI = i;
+    const f = this.midi(deg(i)), g = lvl(1);
+    const soft = x => Math.min(1, Math.pow(520 / x, 0.25)), bright = Math.min(1, Math.pow(600 / f, 0.8));
+    hiss(this, { dur: 0.025, vol: 0.04 * g, freq: 1700 * jit(0.06), q: 1.5, attack: 0.002 });
+    osc(this, { f: 170 * jit(0.03), f2: 110, glide: 0.05, dur: 0.09, vol: 0.12 * g, attack: 0.003 });
+    const send = echo(this, 0.32);
+    fm(this, { f, ratio: 3, index: 1.1 * bright * jit(0.1), idur: 0.16, t: 0.008, dur: 0.6, vol: 0.16 * g * soft(f), send });
+    const f2 = this.midi(deg(i + (Math.random() < 0.5 ? 2 : 3)));
+    osc(this, { f: f2, t: 0.06, dur: 0.45, vol: 0.065 * g * soft(f2), attack: 0.006, send });
+    if (big) fm(this, { f: f * 2, ratio: 3.5, index: 0.8 * bright, idur: 0.35, t: 0.16, dur: 1.5, vol: 0.075 * soft(f * 2), attack: 0.006, send });
   }
   wrong() {
     this.tone({ f: 220, f2: 150, type: 'square', dur: 0.12, vol: 0.07 });
