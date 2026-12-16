@@ -765,6 +765,10 @@ islands against the build before each change.
   drift of snow. Coral's stems are smooth and every stem and branch ends in a round knob that sits on its tip. The
   small loose stones every model scatters (`GEO.rock`) keep their shape but round their edges off the same way, with
   no ink line between their faces. Phones get flat-faced boulders with the same caps.
+- **Bushes.** A bush is a leafy mound with clusters of leaves bulging out all over its shoulders and crown, the way a
+  round tree's crown is built: smooth and round, all one shape, each cluster a shade of its own (every other one
+  lighter), lighter where they face the sky and darker underneath and in the folds between them, with its lumps
+  round the foot and two small ones tucked in low so it sits down in the grass. Phones get fewer clusters.
 
 ### Worlds and landmarks
 

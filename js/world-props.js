@@ -753,15 +753,34 @@ export function bale(W, x, y, z, r, L, alongX = true, { straw = 0xf2cf6b, dark =
   W.box(x - (alongX ? L / 2 : r), y, z - (alongX ? r : L / 2), x + (alongX ? L / 2 : r), y + r * 2, z + (alongX ? r : L / 2), { top: true, sound: 'grass' });
 }
 
-// a bush: a few leafy lumps in shades of its colour (flowers or berries are the caller's)
+// a bush: a leafy mound with clusters of leaves bulging all over its top, smooth and round and all one shape (see
+// Lumps), each cluster its own shade, lighter where they face the sky, darker underneath and in the folds between
+// them, a few lumps round its foot and two small ones tucked in low so it sits down in the grass (flowers or berries
+// are the caller's)
 export function bush(W, x, y, z, s, color, ry = 0) {
-  const d = W.drng, tone = k => C1.set(color).offsetHSL(0, 0, k).getHex();
-  put(W, GEO.lump(0), color, x, y + s * 0.55, z, { sx: s * 1.2, sy: s, sz: s, ry, tint: leafTint() });
+  const d = W.drng, low = W.quality === 'low', tone = k => C1.set(color).offsetHSL(0, 0, k).getHex();
+  const t = seeded(((W.seed | 0) * 7919) ^ (Math.round(x * 97) * 131) ^ Math.round(z * 89) ^ 0x5bd1);
+  const L = new Lumps(1), C = new THREE.Vector3(x, y + s * 0.55, z);
+  const lump = (k, c, sx, sy, sz, turn, col, detail) => { M.compose(c, Q.setFromEuler(E.set(0, turn, 0)), V.set(sx, sy, sz)); L.add(k, M, col, detail); };
+  lump(0, C, s * 1.2, s * 0.88, s, ry, color, low ? 1 : 2);
   const n = 2 + (d() < 0.5 ? 1 : 0), a0 = d() * 6.283;
   for (let k = 0; k < n; k++) {
     const a = a0 + (k / n) * 6.283 + (d() - 0.5), ss = s * (0.5 + d() * 0.2);
-    put(W, GEO.lump(k + 1), tone((k % 2 ? 1 : -1) * 0.035), x + Math.cos(a) * s * 0.75, y + ss * 0.6, z + Math.sin(a) * s * 0.75, { sx: ss * 1.15, sy: ss, sz: ss, ry: d() * 6, tint: leafTint() });
+    lump(k + 1, new THREE.Vector3(x + Math.cos(a) * s * 0.75, y + ss * 0.6, z + Math.sin(a) * s * 0.75), ss * 1.15, ss, ss, d() * 6, tone((k % 2 ? 1 : -1) * 0.035), 1);
   }
+  // clusters of leaves bulging out of its shoulders and crown, every other one a shade lighter
+  const m = low ? 2 : 5, b0 = t() * 6.283;
+  for (let k = 0; k < m; k++) {
+    const a = b0 + (k / m) * 6.283 + (t() - 0.5) * 0.6, r = s * (0.5 + t() * 0.08);
+    lump(k + 3, new THREE.Vector3(x + Math.cos(a) * s * 0.58, C.y + s * (0.4 + t() * 0.14), z + Math.sin(a) * s * 0.5), r * 1.1, r * 0.85, r, t() * 6, tone(k % 2 ? 0.045 : 0.01), 1);
+  }
+  lump(2, new THREE.Vector3(x + (t() - 0.5) * s * 0.25, C.y + s * 0.72, z + (t() - 0.5) * s * 0.25), s * 0.56, s * 0.44, s * 0.52, t() * 6, tone(0.06), 1);
+  // two small ones low down between the others, a shade darker
+  for (let k = 0; k < 2; k++) {
+    const a = a0 + ((k + 0.5) / n) * 6.283 + (t() - 0.5) * 0.4, ss = s * (0.32 + t() * 0.08);
+    lump(k + 2, new THREE.Vector3(x + Math.cos(a) * s * 0.95, y + ss * 0.35, z + Math.sin(a) * s * 0.95), ss * 1.2, ss * 0.8, ss, t() * 6, tone(-0.05), 1);
+  }
+  W.B.own(L.geometry(0.24), 0xffffff, null, 'solid', crownTint(C, s * 1.2));
   W.skirts.push({ x, z, y, r: s * 1.25 });
 }
 
