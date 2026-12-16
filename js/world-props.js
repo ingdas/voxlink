@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1404,24 +1404,79 @@ export function sandcastle(W, x, y, z, s = 1, sand = 0xf0d08a) {
 }
 
 // ---------- the Moon ----------
-// a little rover: a body on six wheels, a mast with a camera, a dish, a solar deck (no collider: park it where
-// nothing else goes)
+// a little moon buggy: a rounded white tub with panel seams (roverPodGeo) on six chunky wheels with staggered treads
+// and spoked hubs (roverWheelGeo), hung on rocker arms; a glass bubble of a cab at the front, a yellow bumper and two
+// headlights; a solar deck behind, a little dish and a stubby aerial with a red light, and a mast with a camera head
+// that looks about with two round lenses. Gathered into one part of the batch, and its lights into one of the glow
+// (no collider: park it where nothing else goes)
 export function rover(W, x, z, ry, y = 0, s = 1) {
-  const fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry);
-  const at = (a, up, f) => [x + sx * a * s + fx * f * s, y + up * s, z + sz * a * s + fz * f * s];
-  putL(W, GEO.bevel(0.12), 0xf2f4fa, ...at(0, 0.36, 0), { sx: 0.62 * s, sy: 0.22 * s, sz: 0.95 * s, ry, tint: footTint(0.86, 1.03) });
-  putL(W, GEO.box(), 0x2d3f9e, ...at(0, 0.485, -0.08), { sx: 0.56 * s, sy: 0.03 * s, sz: 0.7 * s, ry });
-  putL(W, GEO.box(), 0xffd23f, ...at(0, 0.36, 0.48), { sx: 0.64 * s, sy: 0.06 * s, sz: 0.03 * s, ry });
-  for (const e of [-1, 1]) for (const f of [-0.36, 0, 0.36]) {
-    putL(W, GEO.cyl(8), 0x3a3850, ...at(e * 0.38, 0.14, f), { sx: 0.14 * s, sy: 0.1 * s, sz: 0.14 * s, ry, rz: Math.PI / 2 });
-    putL(W, GEO.cyl(6), 0xa9a5ba, ...at(e * 0.435, 0.14, f), { sx: 0.06 * s, sy: 0.02 * s, sz: 0.06 * s, ry, rz: Math.PI / 2 });
-    putL(W, GEO.box(), 0x8f8aa3, ...at(e * 0.33, 0.24, f), { sx: 0.04 * s, sy: 0.16 * s, sz: 0.04 * s, ry });
+  const low = W.quality === 'low', white = 0xf2f4fa, steel = 0xa9a5ba, iron = 0x8f8aa3, dark = 0x2a2438;
+  const G = new Gather(), L = new Gather();
+  // (a place on the rover: a to its right, up, f forwards; and a part put there, turned with it, sized by s)
+  const frame = (r0) => { const fx = Math.sin(r0), fz = Math.cos(r0), sx = Math.cos(r0), sz = -Math.sin(r0); return (a, up, f) => new THREE.Vector3(x + sx * a * s + fx * f * s, y + up * s, z + sz * a * s + fz * f * s); };
+  const at = frame(ry);
+  const add = (g, geo, color, p, { sx = 1, sy = 1, sz = 1, rx = 0, turn = 0, rz = 0, tint = null } = {}) =>
+    g.put(geo, color, p.x, p.y, p.z, { sx: sx * s, sy: sy * s, sz: sz * s, rx, ry: ry + turn, rz, tint }, 'YXZ');
+  const rod = (g, p, q, r, color, n = low ? 5 : 6) => {
+    const d = q.clone().sub(p), l = d.length();
+    g.add(GEO.cyl(n), color, new THREE.Matrix4().compose(p.clone().add(q).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.divideScalar(l)), new THREE.Vector3(r * s, l, r * s)));
+  };
+  // the tub, a bumper across its nose and a darker one behind; two headlights in its nose
+  add(G, roverPodGeo(0.6, 1.0, 0.27, 0.13, low), white, at(0, 0.22, 0));
+  add(G, GEO.cyl(8), 0xffd23f, at(0, 0.3, 0.53), { sx: 0.034, sy: 0.5, sz: 0.034, rz: Math.PI / 2 });
+  if (!low) add(G, GEO.cyl(8), iron, at(0, 0.29, -0.52), { sx: 0.03, sy: 0.42, sz: 0.03, rz: Math.PI / 2 });
+  for (const e of [-1, 1]) {
+    add(G, GEO.bead(), 0xffd23f, at(e * 0.25, 0.3, 0.53), { sx: 0.042, sy: 0.042, sz: 0.042 });
+    add(G, GEO.cyl(8), 0x5a5670, at(e * 0.17, 0.39, 0.5), { sx: 0.056, sy: 0.03, sz: 0.056, rx: Math.PI / 2 });
+    add(L, GEO.bead(), 0xfff1b8, at(e * 0.17, 0.39, 0.515), { sx: 0.042, sy: 0.042, sz: 0.016 });
   }
-  put(W, GEO.cyl(5), 0xa9a5ba, ...at(0.15, 0.72, 0.3), { sx: 0.022 * s, sy: 0.5 * s, sz: 0.022 * s });
-  putL(W, GEO.bevel(0.15), 0xf2f4fa, ...at(0.15, 1.0, 0.3), { sx: 0.2 * s, sy: 0.11 * s, sz: 0.13 * s, ry });
-  for (const e of [-1, 1]) put(W, GEO.ico(), 0x2a2438, ...at(0.15 + e * 0.05, 1.0, 0.37), { sx: 0.03 * s, sy: 0.03 * s, sz: 0.02 * s });
-  putL(W, GEO.mound(), 0xcfcbe0, ...at(-0.16, 0.66, -0.3), { sx: 0.17 * s, sy: 0.07 * s, sz: 0.17 * s, ry, rx: Math.PI - 0.5 });
-  put(W, GEO.cyl(5), 0xa9a5ba, ...at(-0.16, 0.56, -0.3), { sx: 0.018 * s, sy: 0.18 * s, sz: 0.018 * s });
+  // the wheels on rocker arms: on each side a rocker from a pivot on the tub to the front wheel and to a bogie that
+  // carries the middle and back wheels
+  for (const e of [-1, 1]) {
+    for (const f of [-0.38, 0, 0.38]) {
+      add(G, roverWheelGeo(low), 0xffffff, at(e * 0.42, 0.165, f), { turn: e > 0 ? 0 : Math.PI });
+    }
+    const piv = at(e * 0.335, 0.34, 0.1), bog = at(e * 0.335, 0.27, -0.19);
+    rod(G, piv, at(e * 0.335, 0.165, 0.38), 0.022, iron);
+    rod(G, piv, bog, 0.022, iron);
+    rod(G, bog, at(e * 0.335, 0.165, 0), 0.02, iron);
+    rod(G, bog, at(e * 0.335, 0.165, -0.38), 0.02, iron);
+    if (!low) for (const p of [piv, bog]) add(G, GEO.cyl(8), 0x6f6a85, p, { sx: 0.042, sy: 0.05, sz: 0.042, rz: Math.PI / 2 });
+  }
+  // the cab: a glass bubble in a ring, with a glint
+  const bub = new THREE.SphereGeometry(1, low ? 9 : 12, low ? 3 : 5, 0, Math.PI * 2, 0, Math.PI / 2);
+  add(G, bub, 0x8fd3ec, at(0, 0.485, 0.17), { sx: 0.2, sy: 0.18, sz: 0.23 });
+  bub.dispose();
+  const ring = new THREE.TorusGeometry(1, 0.09, 3, low ? 12 : 14).rotateX(Math.PI / 2);
+  add(G, ring, 0xd9dce6, at(0, 0.49, 0.17), { sx: 0.205, sy: 0.205, sz: 0.235 });
+  ring.dispose();
+  if (!low) add(L, GEO.bead(), 0xffffff, at(-0.08, 0.63, 0.25), { sx: 0.035, sy: 0.016, sz: 0.026, rx: -0.5 });
+  // the solar deck behind it, in cells
+  add(G, GEO.box(), iron, at(0, 0.5, -0.25), { sx: 0.3, sy: 0.03, sz: 0.2 });
+  add(G, GEO.bevel(0.08), 0x2d3f9e, at(0, 0.52, -0.25), { sx: 0.54, sy: 0.035, sz: 0.4 });
+  for (const f of [-0.18, -0.32]) add(G, GEO.box(), 0x6f86e0, at(0, 0.538, f), { sx: 0.5, sy: 0.006, sz: 0.012 });
+  add(G, GEO.box(), 0x6f86e0, at(0, 0.538, -0.25), { sx: 0.012, sy: 0.006, sz: 0.36 });
+  // a little dish on a post at the back, and a stubby aerial with a red light
+  rod(G, at(-0.2, 0.53, -0.39), at(-0.2, 0.7, -0.39), 0.02, steel, 6);
+  add(G, dishGeo(low ? 6 : 8), 0xe8ebf3, at(-0.2, 0.71, -0.39), { sx: 0.15, sy: 0.15, sz: 0.15, rx: -0.75 });
+  rod(G, at(-0.2, 0.72, -0.39), at(-0.2, 0.79, -0.45), 0.008, steel, 5);
+  add(G, GEO.bead(), steel, at(-0.2, 0.795, -0.455), { sx: 0.02, sy: 0.02, sz: 0.02 });
+  rod(G, at(0.22, 0.5, -0.42), at(0.22, 0.84, -0.42), 0.012, steel, 6);
+  add(L, GEO.bead(), 0xff6b6b, at(0.22, 0.86, -0.42), { sx: 0.03, sy: 0.03, sz: 0.03 });
+  // the mast and its camera head, turned a little to look about: two round dark lenses, each with a glint
+  add(G, GEO.cyl(8), iron, at(0.22, 0.515, -0.02), { sx: 0.05, sy: 0.05, sz: 0.05 });
+  rod(G, at(0.22, 0.5, -0.02), at(0.22, 0.95, -0.02), 0.024, steel);
+  const head = at(0.22, 1.0, -0.02), hd = frame(ry + 0.3), O = new THREE.Vector3(x, y, z), ha = (a, up, f) => hd(a, up, f).sub(O).add(head);
+  const box = bevelBox(0.22, 0.12, 0.14, 0.035);
+  add(G, box, white, head, { turn: 0.3 });
+  add(G, GEO.box(), iron, ha(0, -0.065, 0), { sx: 0.08, sy: 0.02, sz: 0.06, turn: 0.3 });
+  for (const e of [-1, 1]) {
+    add(G, GEO.cyl(8), dark, ha(e * 0.052, 0.005, 0.07), { sx: 0.036, sy: 0.03, sz: 0.036, rx: Math.PI / 2, turn: 0.3 });
+    if (!low) add(L, GEO.bead(), 0xffffff, ha(e * 0.052 - 0.012, 0.018, 0.087), { sx: 0.009, sy: 0.009, sz: 0.005, turn: 0.3 });
+  }
+  box.dispose();
+  W.B.own(G.geometry(), 0xffffff, null, 'solid');
+  W.B.own(L.geometry(), 0xffffff, null, 'glow');
 }
 
 // ---------- high cliffs ----------

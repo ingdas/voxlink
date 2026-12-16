@@ -2197,3 +2197,89 @@ export const flowerGeo = (n = 5, m = 6) => geo(`flower${n}:${m}`, () => {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
 });
+
+// The moon rover's chassis: a rounded tub w wide (x), d long (z) and h tall from y 0, its corners rounded (rc) and
+// its foot and top edge rolled in; a seam round it a little below its middle and two down each side (its own
+// shades, darker in the seams and towards its foot: they multiply its colour; phones: the seam round it only). No
+// bottom. Cached.
+export const roverPodGeo = (w = 0.6, d = 1.0, h = 0.27, rc = 0.13, low = false) => geo(`roverPod${w}:${d}:${h}:${rc}:${low}`, () => {
+  const cs = low ? 2 : 3, pts = [], hx = w / 2 - rc, hz = d / 2 - rc;
+  // the footprint, round from the right side (+x) forwards: [x, z, outward x, outward z, seam shade]
+  const zs = [[-hz, 1]];
+  if (!low) for (const z0 of [-0.17, 0.17]) zs.push([z0 - 0.009, 1], [z0, 0.68], [z0 + 0.009, 1]);
+  zs.push([hz, 1]);
+  const arc = (cx, cz, a0) => { for (let i = 1; i < cs; i++) { const a = a0 + (i / cs) * Math.PI / 2; pts.push([cx + Math.cos(a) * rc, cz + Math.sin(a) * rc, Math.cos(a), Math.sin(a), 1]); } };
+  for (const [z, k] of zs) pts.push([w / 2, z, 1, 0, k]);
+  arc(hx, hz, 0);
+  pts.push([hx, d / 2, 0, 1, 1], [-hx, d / 2, 0, 1, 1]);
+  arc(-hx, hz, Math.PI / 2);
+  for (const [z, k] of [...zs].reverse()) pts.push([-w / 2, z, -1, 0, k]);
+  arc(-hx, -hz, Math.PI);
+  pts.push([-hx, -d / 2, 0, -1, 1], [hx, -d / 2, 0, -1, 1]);
+  arc(hx, -hz, Math.PI * 1.5);
+  // the profile up its side: [inset, y, shade, seams show]
+  const prof = low
+    ? [[0.05, 0, 0.76], [0.005, 0.05, 0.9], [0, 0.126, 1, 1], [0, 0.134, 0.68, 1], [0, 0.142, 1, 1], [0, 0.22, 1, 1], [0.05, h, 1]]
+    : [[0.055, 0, 0.74], [0.012, 0.04, 0.86], [0, 0.1, 0.97, 1], [0, 0.126, 1, 1], [0, 0.134, 0.68, 1], [0, 0.142, 1, 1],
+      [0, 0.215, 1, 1], [0.01, 0.248, 1], [0.05, h, 1]];
+  const P = [], C = [], I = [], n = pts.length;
+  for (const [ins, y, sh, seams] of prof) for (const [px, pz, nx, nz, ss] of pts) {
+    P.push(px - nx * ins, y, pz - nz * ins);
+    const k = sh * (seams ? ss : 1);
+    C.push(k, k, k);
+  }
+  for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < n; i++) {
+    const a = j * n + i, b = j * n + ((i + 1) % n);
+    I.push(a, a + n, b, b, a + n, b + n);
+  }
+  const top = (prof.length - 1) * n;
+  P.push(0, h, 0); C.push(1, 1, 1);
+  for (let i = 0; i < n; i++) I.push(top + i, P.length / 3 - 1, top + ((i + 1) % n));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(I);
+  g.computeVertexNormals();
+  return g;
+});
+// A rover's wheel, its axle along x and its hub on the +x face, radius about 0.16: a chunky tyre (its own dark
+// colours) with rounded shoulders and blocky treads in two rows, staggered; on its face a rim round a dark well, five
+// spokes and a yellow cap (phones: one row of treads, four spokes). Cached.
+export const roverWheelGeo = (low = false) => geo(`roverWheel${low}`, () => {
+  const n = low ? 5 : 7, lo = 0.15, hi = 0.166, cols = [];
+  for (let k = 0; k < n; k++) {
+    const t = (k / n) * Math.PI * 2, p = Math.PI / n;
+    cols.push([t, lo, hi], [t, hi, lo], [t + p, hi, lo], [t + p, lo, hi]);
+  }
+  // rows across the tread: [x, radius: a number, or 'L' / 'R' for the left or right row of treads]
+  const rows = low ? [[-0.055, 0.09], [-0.03, 'L'], [0.046, 'L'], [0.056, 0.128], [0.056, 0.09]]
+    : [[-0.055, 0.09], [-0.03, 'L'], [0, 'L'], [0, 'R'], [0.046, 'R'], [0.056, 0.128], [0.056, 0.09]];
+  const pos = [], m = cols.length;
+  const vert = (r, c) => { const [t, L, R] = cols[c % m], rr = r[1] === 'L' ? L : r[1] === 'R' ? R : r[1], a = c === m ? t + Math.PI * 2 : t; return [r[0], Math.cos(a) * rr, Math.sin(a) * rr]; };
+  // (the grid wound so every face looks out; quads with no area, where a row of fixed radius meets a tread's step,
+  // left out)
+  for (let j = 0; j < rows.length - 1; j++) for (let c = 0; c < m; c++) {
+    const a = vert(rows[j], c), b = vert(rows[j], c + 1), e = vert(rows[j + 1], c + 1), f = vert(rows[j + 1], c);
+    const same = (u, v) => Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]) + Math.abs(u[2] - v[2]) < 1e-6;
+    if (!same(a, b) && !same(a, e) && !same(b, e)) pos.push(...a, ...b, ...e);
+    if (!same(a, e) && !same(a, f) && !same(e, f)) pos.push(...a, ...e, ...f);
+  }
+  const tyre = new THREE.BufferGeometry();
+  tyre.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  tyre.computeVertexNormals();
+  const ax = new THREE.Matrix4().makeRotationZ(-Math.PI / 2), T = (x, m0 = ax) => new THREE.Matrix4().makeTranslation(x, 0, 0).multiply(m0);
+  const parts = [[tyre, 0x3a3850, new THREE.Matrix4()]];
+  const m0 = () => new THREE.Matrix4(), k = low ? 7 : 12;
+  parts.push([new THREE.CircleGeometry(0.092, k).rotateY(Math.PI / 2), 0x2a2438, T(0.05, m0())]);
+  parts.push([new THREE.CircleGeometry(0.092, k).rotateY(-Math.PI / 2), 0x2a2438, T(-0.05, m0())]);
+  parts.push([new THREE.RingGeometry(0.078, 0.104, k).rotateY(Math.PI / 2), 0xd9dce6, T(0.064, m0())]);
+  for (let q = 0, ns = low ? 4 : 5; q < ns; q++) {
+    const a = (q / ns) * Math.PI * 2, b = new THREE.BoxGeometry(0.014, 0.07, 0.022).translate(0, 0.045, 0).rotateX(a);
+    parts.push([b, 0xd9dce6, T(0.058, m0())]);
+  }
+  parts.push([new THREE.SphereGeometry(0.032, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2), 0xffd23f, T(0.058)]);
+  return mergeColored(parts);
+});
+// a small dish (unit radius), facing +y: a shallow bowl with a rolled rim, lighter inside. Cached.
+export const dishGeo = (seg = 14) => geo(`dish${seg}`, () =>
+  new THREE.LatheGeometry([[0.001, -0.09], [0.5, -0.06], [0.85, 0.06], [1, 0.2], [0.96, 0.25], [0.8, 0.15], [0.45, 0.02], [0.001, -0.02]].map(([r, y]) => new THREE.Vector2(r, y)), seg));

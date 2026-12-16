@@ -908,6 +908,17 @@ islands against the build before each change.
   where it was dots. They move as before; with reduced motion the twinkle and turn hold still. Still one draw call
   for each world's motes; the green worlds get a few more pollen on bigger screens (60 → 110, from a source of
   their own), phones the same 60 as before.
+- **The moon rover** (parked at the moon base on the moon islands) is a chunky cartoon buggy now, where it was a
+  bevelled box on six cylinders with a blue deck. Its body is a rounded white tub, its foot and top edge rolled in,
+  with a seam round it and two down each side. It rides on six chunky wheels with blocky treads in two staggered rows
+  and rounded shoulders, each hub a pale rim round a dark well with five spokes and a yellow cap. The wheels hang on
+  rocker arms, a rocker on each side from a pivot on the body to the front wheel and to a bogie that carries the
+  other two. A glass bubble of a cab sits at the front in a ring, with a glint, and below it are a yellow bumper and
+  two headlights that glow softly. Behind the cab is the solar deck in its cells, with a little dish on a post and a
+  stubby aerial with a red light, and a mast whose camera head is turned a little to look about with two round lenses
+  (`rover` in `js/world-props.js`; `roverPodGeo`, `roverWheelGeo`, `dishGeo` in `js/world-kit.js`). It is gathered
+  into one part of the batch and its lights into one of the glow, so no draw call is added. No collider, as before.
+  Phones get one row of treads, four spokes, plainer sides, no glints and fewer small parts.
 
 ### Worlds and landmarks
 
