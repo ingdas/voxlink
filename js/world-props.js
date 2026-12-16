@@ -134,7 +134,6 @@ export function pedestal(W, [c1, c2, c3]) {
 }
 
 // ---------- trees ----------
-let _frond = null;
 const _tiers = {};
 // One tier of a pine, unit size: B boughs round a cone, each a ridge rounded across its back with a crisp valley
 // between it and the next, sloping out from the tip, then drooping to a pointed hem; closed underneath. Snow lies on
@@ -211,30 +210,87 @@ function pineTier(B, top, lip = true) {
   };
   return (_tiers[key] = { leaf: mk(out.leaf), snow: mk(out.snow) });
 }
-// a palm frond: a broad leaf along +x that rises from the crown and droops at its tip, folded along its spine, its
-// edge cut into leaflets; it has an upper and an under side
-const frondGeo = () => _frond || (_frond = (() => {
-  const pos = [], N = 7, L = 2.7;
-  const spine = [], edge = [[], []];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, x = t * L, y = Math.sin(t * Math.PI * 0.62) * 0.42 - t * t * 0.95;
-    const w = 0.66 * Math.pow(Math.sin(Math.PI * (0.05 + 0.95 * t)), 0.5) * (i % 2 ? 1 : 0.78);
-    spine.push([x, y, 0]);
-    for (const s of [0, 1]) edge[s].push([x + 0.16, y - 0.3 * w - 0.03, (s ? 1 : -1) * w]);
-  }
-  const tri = (a, b, c) => pos.push(...a, ...b, ...c);
-  const under = p => [p[0], p[1] - 0.07, p[2]];
-  for (let i = 0; i < N; i++) for (const s of [0, 1]) {
-    const a = spine[i], b = spine[i + 1], c = edge[s][i + 1], d = edge[s][i];
-    if (s) { tri(a, d, c); tri(a, c, b); tri(under(a), under(c), d); tri(under(a), under(b), under(c)); }
-    else { tri(a, c, d); tri(a, b, c); tri(under(a), d, under(c)); tri(under(a), under(c), under(b)); }
+// A palm frond along +x that rises from the crown and droops at its tip: n slender leaflets a side, each springing
+// from the stem and sweeping out towards the tip, hanging below the stem (the frond is folded along it), a comb of
+// them with gaps between their tips. Each leaflet is a single blade with an upper and an under side, its normals
+// turning from the stem to its tip so it shades as if curved; its own shades darker at the stem and at the frond's
+// foot, lighter out at the tips.
+const _fronds = {};
+function frondGeo(n = 10) {
+  if (_fronds[n]) return _fronds[n];
+  const L = 2.7, at = t => [t * L, Math.sin(t * Math.PI * 0.62) * 0.42 - t * t * 0.95];
+  const pos = [], nor = [], col = [];
+  const vtx = (p, nm, k) => { pos.push(...p); nor.push(...nm); col.push(k, k, k); };
+  const unit = v => { const l = Math.hypot(...v) || 1; return v.map(c => c / l); };
+  for (let i = 0; i < n; i++) {
+    const t0 = (i + 0.12) / n, t1 = (i + 1.0) / n, tm = (i + 0.6) / n;
+    const [x0, y0] = at(t0), [x1, y1] = at(t1), [xm, ym] = at(tm);
+    // a leaflet's length: short at the frond's foot and tip, longest in the middle
+    const len = 0.9 * Math.pow(Math.sin(Math.PI * (0.08 + 0.9 * tm)), 0.6), sweep = 0.5 * len;
+    for (const sd of [-1, 1]) {
+      const tip = [xm + sweep, ym - (0.5 + 0.2 * tm) * len - 0.04, sd * len * 0.92];
+      const kB = 0.84 + 0.1 * tm, kT = 1.1 + 0.06 * tm;
+      const nB = unit([0, 1, -sd * 0.35]), nT = unit([0.1, 0.75, sd * 0.65]);
+      const a = [x0, y0, 0], b = [x1, y1, 0];
+      // upper side (facing up and out), then the under side a hair below, facing down
+      if (sd > 0) { vtx(a, nB, kB); vtx(tip, nT, kT); vtx(b, nB, kB); }
+      else { vtx(a, nB, kB); vtx(b, nB, kB); vtx(tip, nT, kT); }
+      const dn = p => [p[0], p[1] - 0.035, p[2]], neg = v => v.map(c => -c);
+      if (sd > 0) { vtx(dn(a), neg(nB), kB * 0.76); vtx(dn(b), neg(nB), kB * 0.76); vtx(dn(tip), neg(nT), kT * 0.76); }
+      else { vtx(dn(a), neg(nB), kB * 0.76); vtx(dn(tip), neg(nT), kT * 0.76); vtx(dn(b), neg(nB), kB * 0.76); }
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.userData.shared = true;
+  return (_fronds[n] = g);
+}
+// A palm's trunk along a curve, as a one-off shape: K stacked lengths, each flaring out to a lip where an old frond
+// fell away and stepping in again under the next, a little thinner towards the top and swelling at the foot; every
+// length a shade apart, the ledges under the lips dark.
+function palmTrunk(curve, r0, K, sides) {
+  const pos = [], col = [], T = new THREE.Vector3(), U = new THREE.Vector3(), Vv = new THREE.Vector3(), P = new THREE.Vector3();
+  const ring = (t, r) => {
+    curve.getPoint(t, P); curve.getTangent(t, T);
+    U.set(1, 0, 0).cross(T).normalize(); Vv.crossVectors(T, U);
+    const out = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      out.push([P.x + (U.x * Math.cos(a) + Vv.x * Math.sin(a)) * r, P.y + (U.y * Math.cos(a) + Vv.y * Math.sin(a)) * r, P.z + (U.z * Math.cos(a) + Vv.z * Math.sin(a)) * r]);
+    }
+    return out;
+  };
+  const R = t => r0 * (1 - 0.38 * t) * (1 + 0.55 * Math.max(0, 1 - t * 7) ** 2);
+  const band = (A, Br, k) => {
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      pos.push(...A[i], ...A[j], ...Br[j], ...A[i], ...Br[j], ...Br[i]);
+      for (let v = 0; v < 6; v++) col.push(k, k, k);
+    }
+  };
+  const parts = [];
+  for (let k = 0; k < K; k++) {
+    const t0 = k / K, t1 = (k + 1) / K, start = pos.length;
+    const lo = ring(t0, R(t0) * 0.9), hi = ring(t1 - 0.012, R(t1) * 1.1), next = ring(t1, R(t1) * 0.9);
+    band(lo, hi, k % 2 ? 0.94 : 1.04);
+    if (k < K - 1) band(hi, next, 0.62);
+    parts.push([start, pos.length]);
+  }
+  // each length smooth round, crisp at its lip
+  const nor = new Float32Array(pos.length);
+  for (const [a, b] of parts) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos.slice(a, b), 3));
+    nor.set(smoothNormals(g, 55).attributes.normal.array, a);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
-})());
+}
 
 export function tree(W, kind, x, z, s, y = W.floorAt(x, z) ?? 0) {
   const { T, rng } = W, d = W.drng;
@@ -371,24 +427,24 @@ export function tree(W, kind, x, z, s, y = W.floorAt(x, z) ?? 0) {
     const dir = rng() * Math.PI * 2, lean = (0.9 + rng() * 0.6) * s, h = 3.6 * s;
     const top = new THREE.Vector3(x + Math.cos(dir) * lean, y + h, z + Math.sin(dir) * lean);
     const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(x, y, z), new THREE.Vector3(x, y + h * 0.6, z), top);
-    W.B.own(new THREE.TubeGeometry(curve, 8, 0.17 * s, 7), T.trunk, null, 'solid', footTint(0.8, 1.05));
-    // the foot swells, and the trunk is ringed where old fronds fell away
-    put(W, GEO.taper(8, 0.55), shade(T.trunk, 0.86), x, y + 0.22 * s, z, { sx: 0.3 * s, sy: 0.5 * s, sz: 0.3 * s });
-    for (let k = 1; k <= 6; k++) {
-      const t = k / 7, p = curve.getPoint(t), tg = curve.getTangent(t);
-      putQ(W, GEO.cyl(8), shade(T.trunk, 0.8), p, Q.setFromUnitVectors(UP, tg), new THREE.Vector3(0.195 * s, 0.07 * s, 0.195 * s));
-    }
-    const lc = leaf();
+    const low = W.quality === 'low';
+    // the trunk: stacked lengths, each flaring to a lip where an old frond fell away, swelling at the foot
+    W.B.own(palmTrunk(curve, 0.19 * s, low ? 6 : 9, low ? 6 : 8), T.trunk, null, 'solid', footTint(0.78, 1.06));
+    const lc = leaf(), n = low ? 8 : 13;
+    // where the fronds spring from: a knob of old frond bases
+    const tg = curve.getTangent(0.999);
+    putQ(W, GEO.softTaper(low ? 6 : 8, 1.5), shade(T.trunk, 0.82), top.clone().addScaledVector(tg, -0.12 * s), Q.setFromUnitVectors(UP, tg), new THREE.Vector3(0.11 * s, 0.3 * s, 0.11 * s), 'solid', footTint(0.8, 1.1));
     for (let i = 0; i < 6; i++) {
       E.set(0, (i / 6) * Math.PI * 2 + rng() * 0.3, 0.05 - rng() * 0.25, 'YZX');
-      putQ(W, frondGeo(), i % 2 ? lc : C1.set(lc).offsetHSL(0, 0, -0.04).getHex(), top, Q.setFromEuler(E), V.set(s, s, s), 'solid', footTint(0.8, 1.08));
+      putQ(W, frondGeo(n), i % 2 ? lc : C1.set(lc).offsetHSL(0, 0, -0.04).getHex(), top, Q.setFromEuler(E), V.set(s, s, s), 'solid', footTint(0.86, 1.06));
     }
     // younger fronds standing up between them
     for (let i = 0; i < 4; i++) {
       E.set(0, (i / 4) * Math.PI * 2 + 0.5 + d() * 0.4, 0.55 + d() * 0.3, 'YZX');
-      putQ(W, frondGeo(), C1.set(lc).offsetHSL(-0.01, 0, 0.05).getHex(), top, Q.setFromEuler(E), V.set(s * 0.7, s * 0.7, s * 0.7), 'solid', footTint(0.84, 1.08));
+      putQ(W, frondGeo(n), C1.set(lc).offsetHSL(-0.01, 0.02, 0.06).getHex(), top, Q.setFromEuler(E), V.set(s * 0.7, s * 0.7, s * 0.7), 'solid', footTint(0.9, 1.08));
     }
-    for (let i = 0; i < 3; i++) put(W, GEO.ico(), 0x6b4a36, top.x + Math.cos(i * 2.1) * 0.2, top.y - 0.15, top.z + Math.sin(i * 2.1) * 0.2, { sx: 0.15, sy: 0.15, sz: 0.15 });
+    // a bunch of coconuts under the fronds
+    for (let i = 0; i < 3; i++) put(W, low ? GEO.bead() : GEO.ball(1), 0x6b4a36, top.x + Math.cos(i * 2.1) * 0.17 * s, top.y - 0.2 * s, top.z + Math.sin(i * 2.1) * 0.17 * s, { sx: 0.15 * s, sy: 0.14 * s, sz: 0.15 * s, tint: leafTint(1.2) });
   } else {
     // crystal cluster: pointed shards leaning out of a nest of stones
     const n = 3 + Math.floor(rng() * 3);

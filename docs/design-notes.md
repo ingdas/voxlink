@@ -750,6 +750,12 @@ islands against the build before each change.
   valleys, a little thick (its edge stands proud with a cool blue lip and an ink line under it), white where it faces
   the sky; the top tier's tip wears a cap of it. The loose dollops of snow are gone. The trunk is smooth with a
   flared foot and faint bark ridges. Phones get six boughs a tier and flat snow.
+- **Palms.** Each frond is a comb of slender leaflets either side of its stem (thirteen a side), longest in the
+  middle of the frond, sweeping out towards its tip and hanging below the stem, with gaps between their tips; each
+  leaflet is shaded as if curved, darker at the stem and lighter out at its tip, darker underneath. The trunk is
+  stacked lengths, each flaring to a lip where an old frond fell away with a dark ledge under it, a shade apart from
+  the next, swelling at the foot and thinner towards the top; the fronds spring from a knob of old frond bases, and
+  the coconuts are round. Phones get eight leaflets a side and a six-sided trunk.
 
 ### Worlds and landmarks
 
