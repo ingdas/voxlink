@@ -933,6 +933,14 @@ islands against the build before each change.
   cones round a bump. The pole's collider is unchanged, and the decoration source is drawn as before. Phones get a
   coarser canopy without stretchers, plainer towers and a plainer keep.
 
+- **Chimney smoke** (the meadow cottage, the Frostwood cabin and the Gale Cliffs cottages) rises in soft puffs now,
+  where it was a stack of hard white pebbles. Each puff is a little cloud, a round body with a few soft lobes,
+  warm grey-white and lighter on top, smooth-shaded with no ink line, and its rim thins to nothing so its edge is
+  soft. A puff comes out of the chimney small and nearly solid, then grows, flattens a little and spreads to one
+  side as it climbs and drifts with the wind, fading out by the top. The puffs overlap into one soft column. They
+  follow the path and pace they always had. Each chimney's smoke is still one instanced mesh (nine puffs, where it
+  was five); phones keep five, as coarse as before.
+
 ### Worlds and landmarks
 
 - **Kubo** (`kuboModel` in `js/features/companion.js`, which builds the Garden's big Kubo too) is a soft cube now:

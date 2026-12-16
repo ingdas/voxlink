@@ -1110,23 +1110,76 @@ export function penguin(W, x, y, z, ry, s = 1) {
   put(W, penguinGeo(W.quality === 'low'), 0xffffff, x, y, z, { sx: s, sy: s, sz: s, ry });
 }
 
-// smoke from a chimney: a few puffs that swell as they rise and drift, then thin away (one instanced mesh)
+// smoke from a chimney: soft puffs that swell as they rise and drift with the wind, thinning out and fading away (one
+// instanced mesh, as before). Each puff is a little cloud (puffGeo): a round body with a few soft lobes, warm
+// grey-white, lighter on top, smooth-shaded and no ink; its rim fades to nothing (the more the surface turns away
+// from the eye, the thinner it is), so it reads as a soft puff and not a pebble. A puff comes out small and nearly
+// whole, grows and flattens a little as it climbs, spreading a little to one side, and fades out by the top; each is
+// turned its own way. The path and pace are the ones it always had (phones: as many puffs as before, coarser)
 export function chimneySmoke(W, x, y, z, color = 0xf4f1ec) {
   W.extras.push(() => {
-    const N = 5, im = new THREE.InstancedMesh(GEO.blob(), toon(color, { fog: true }), N);
+    const low = W.quality === 'low', N = low ? 5 : 9;
+    const geo = puffGeo(low).clone();
+    const fade = new THREE.InstancedBufferAttribute(new Float32Array(N), 1);
+    geo.setAttribute('aFade', fade);
+    const im = new THREE.InstancedMesh(geo, smokeMaterial(color), N);
     im.layers.set(LAYER_FX);
     im.frustumCulled = false;
     W.group.add(im);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
     W.updaters.push((dt, t) => {
       const wx = W.wind ? W.wind.x : 0, wz = W.wind ? W.wind.z : 0;
       for (let i = 0; i < N; i++) {
-        const k = (t * 0.16 + i / N) % 1, s = 0.12 + Math.sin(k * Math.PI) * 0.26;
-        im.setMatrixAt(i, m.compose(p.set(x + k * k * (0.9 + wx * 3) + Math.sin(k * 5 + i) * 0.08, y + k * 2.6, z + k * k * (0.4 + wz * 3)), q, sc.set(s, s * 0.85, s)));
+        const k = (t * 0.16 + i / N) % 1, s = 0.16 + 0.34 * (1 - (1 - k) * (1 - k));
+        q.setFromEuler(e.set(0.3 * Math.sin(i * 2.1), i * 2.4 + k * 0.9, 0.25 * Math.cos(i * 1.3)));
+        im.setMatrixAt(i, m.compose(p.set(x + k * k * (0.9 + wx * 3) + Math.sin(k * 5 + i) * 0.08 + Math.sin(i * 2.7) * 0.14 * k, y + k * 2.6, z + k * k * (0.4 + wz * 3) + Math.cos(i * 1.9) * 0.14 * k), q,
+          sc.set(s * (1 + 0.15 * k), s * (0.85 - 0.15 * k), s * (1 + 0.1 * k))));
+        fade.array[i] = 0.9 * Math.min(1, k / 0.06) * (1 - smooth01((k - 0.35) / 0.65));
       }
       im.instanceMatrix.needsUpdate = true;
+      fade.needsUpdate = true;
     });
   });
+}
+const smooth01 = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+
+// a smoke puff: a sphere pushed out into a few broad, soft lobes (a little flatter underneath), smooth-shaded,
+// lighter on top and a warm grey underneath (as vertex colours, times the smoke's own colour); cached
+const puffs = {};
+function puffGeo(low) {
+  if (puffs[low]) return puffs[low];
+  const g = new THREE.IcosahedronGeometry(1, low ? 1 : 2), a = g.attributes.position, n = new THREE.Vector3();
+  const lobes = [[0.2, 1, 0.1], [0.9, 0.35, 0.3], [-0.8, 0.4, 0.5], [0.2, 0.3, -0.95], [-0.3, -0.2, 0.9], [0.6, -0.3, -0.6]]
+    .map(v => new THREE.Vector3(...v).normalize());
+  const col = new Float32Array(a.count * 3), lo = new THREE.Color(0.93, 0.91, 0.87), hi = new THREE.Color(1, 1, 1), c = new THREE.Color();
+  for (let i = 0; i < a.count; i++) {
+    n.fromBufferAttribute(a, i).normalize();
+    let r = 0.9;
+    for (const L of lobes) r += 0.16 * Math.pow(Math.max(0, n.dot(L)), 4);
+    a.setXYZ(i, n.x * r, n.y * r * (n.y < 0 ? 0.82 : 1), n.z * r);
+    c.copy(lo).lerp(hi, Math.min(1, Math.max(0, 0.5 + 0.6 * n.y)));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return (puffs[low] = smoothNormals(g, 90));
+}
+
+// the smoke's material: smooth (Lambert) shading in its own colours, lifted so its shadowed side stays light; each
+// puff's own fade (aFade) and a rim that thins to nothing make it see-through. It writes no depth (so draws no ink)
+function smokeMaterial(color) {
+  const mat = new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(0.45), vertexColors: true,
+    transparent: true, depthWrite: false, fog: true });
+  mat.customProgramCacheKey = () => 'vx-smoke';
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aFade;\nvarying float vFade;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFade = aFade;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFade;')
+      .replace('#include <opaque_fragment>', `diffuseColor.a *= vFade * smoothstep(0.0, 0.5, abs(dot(normal, normalize(vViewPosition))));
+  #include <opaque_fragment>`);
+  };
+  return mat;
 }
 
 // a snowman (snowmanGeo: three lumpy snowballs on a skirt of snow, a coal face and a grooved carrot, stick arms with
