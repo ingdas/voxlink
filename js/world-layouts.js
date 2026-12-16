@@ -460,20 +460,20 @@ function meadow(W) {
 function butterflies(W) {
   const { rng, group, updaters, T } = W;
   const n = 14;
-  const g = new THREE.BufferGeometry();
-  // two wings hinged on the x = 0 axis
-  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.06, 0.16, 0, -0.1, 0.13, 0, 0.09, 0, 0, -0.06, -0.13, 0, 0.09, -0.16, 0, -0.1], 3));
-  g.setAttribute('side', new THREE.Float32BufferAttribute([0, 1, 1, 0, -1, -1], 1));
-  g.computeVertexNormals();
-  const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const g = butterflyGeo(W.quality === 'low');
+  const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true });
   const u = { uTime: { value: 0 } };
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = u.uTime;
-    sh.vertexShader = 'uniform float uTime; attribute float side;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    // the wings beat from high over the back to a little below level; every so often a butterfly glides a while on
+    // wings held up in a shallow V, and its body rises and dips with the beats
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec4 ip = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-      float flap = sin(uTime * 16.0 + ip.x * 3.0 + ip.z * 2.0) * 0.9;
+      float ph = uTime * 15.0 + ip.x * 3.0 + ip.z * 2.0;
+      float glide = smoothstep(0.55, 0.85, sin(uTime * 0.8 + ip.x * 1.7 + ip.z * 0.9));
+      float flap = mix(0.45 + sin(ph) * 0.85, 0.4, glide);
       float ax = abs(transformed.x);
-      transformed.y += ax * sin(flap) * 1.2;
+      transformed.y += ax * sin(flap) + cos(ph) * 0.012 * (1.0 - glide);
       transformed.x = sign(transformed.x) * ax * cos(flap);`);
   };
   mat.customProgramCacheKey = () => 'vx-butterfly';
@@ -486,7 +486,8 @@ function butterflies(W) {
     im.setColorAt(i, new THREE.Color(cols[i % cols.length]));
   }
   im.layers.set(LAYER_OVERLAY);
-  im.frustumCulled = false;
+  // (they never leave their island: drawn only when it's in view)
+  im.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), (W.R || 12) + 5);
   im.userData.fairWeather = true; // hidden in the storm cutscene
   group.add(im);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1.4, 1.4, 1.4), up = new THREE.Vector3(0, 1, 0);
@@ -502,6 +503,52 @@ function butterflies(W) {
     });
     im.instanceMatrix.needsUpdate = true;
   });
+
+  // A butterfly, facing +z, its wings lying flat (y = 0) out to either side of its body: on each side a forewing
+  // reaching forwards and out to a rounded tip and a smaller, rounder hindwing behind it, each shaded in its own
+  // colours (they multiply the butterfly's colour): darker at the root, full colour across the middle, a dark band
+  // round the edge with a pale spot near the forewing's tip; a dark slender body (thorax, abdomen, head) between them
+  // and two antennae. low: plain wings, no antennae.
+  function butterflyGeo(low) {
+    const pos = [], col = [];
+    const tri = (a, b, c, ka, kb, kc) => { pos.push(...a, ...b, ...c); col.push(...ka, ...kb, ...kc); };
+    const grey = k => [k, k, k];
+    const FORE = [[0.012, 0.03], [0.05, 0.08], [0.11, 0.108], [0.16, 0.092], [0.182, 0.06], [0.17, 0.025], [0.12, 0.002], [0.06, -0.004], [0.014, -0.004]];
+    const HIND = [[0.014, -0.004], [0.07, -0.016], [0.112, -0.05], [0.112, -0.09], [0.08, -0.122], [0.045, -0.118], [0.022, -0.085], [0.01, -0.035]];
+    for (const sg of [-1, 1]) {
+      for (const [outline, cx, cz, spot] of [[FORE, 0.07, 0.04, 3], [HIND, 0.05, -0.05, -1]]) {
+        const m = outline.length, C = [sg * cx, 0, cz];
+        const O = i => [sg * outline[i][0], 0, outline[i][1]];
+        // rings part of the way out from the middle: the colour fills to J, then a crisp dark band runs round the edge
+        // (shades are linear: 0.1 reads as a deep tone of the colour, 2 as a pale one); the root, at the body, is
+        // dusky, and a pale spot sits in the band near the forewing's tip
+        const ring = f => i => [C[0] + (O(i)[0] - C[0]) * f, 0, C[2] + (O(i)[2] - C[2]) * f], J = ring(0.84);
+        const root = i => Math.abs(outline[i][0]) < 0.03, kI = i => grey(root(i) ? 0.3 : 1.0), kB = i => grey(root(i) ? 0.25 : i === spot ? 2.0 : 0.07);
+        const quad = (A, B, ka, kb, i, j) => { tri(A(i), B(i), B(j), ka(i), kb(i), kb(j)); tri(A(i), B(j), A(j), ka(i), kb(j), ka(j)); };
+        for (let i = 0; i < m; i++) {
+          const j = (i + 1) % m;
+          if (low) { tri(C, O(i), O(j), grey(0.92), kB(i).map(v => Math.min(Math.max(v, 0.3), 1)), kB(j).map(v => Math.min(Math.max(v, 0.3), 1))); continue; }
+          tri(C, J(i), J(j), grey(0.9), kI(i), kI(j));
+          quad(J, O, kB, kB, i, j);
+        }
+      }
+    }
+    // the body: a slender four-sided spindle from the tail to the head, thickest at the thorax
+    const dark = grey(0.035), R = [[-0.11, 0.004], [-0.03, 0.011], [0.02, 0.014], [0.055, 0.01], [0.07, 0.0]];
+    for (let j = 0; j < R.length - 1; j++) for (let k = 0; k < 4; k++) {
+      const a0 = (k / 4) * Math.PI * 2, a1 = ((k + 1) / 4) * Math.PI * 2;
+      const P = (r, z, a) => [Math.cos(a) * r, 0.006 + Math.sin(a) * r, z];
+      const [z0, r0] = R[j], [z1, r1] = R[j + 1];
+      tri(P(r0, z0, a0), P(r1, z1, a0), P(r1, z1, a1), dark, dark, dark);
+      tri(P(r0, z0, a0), P(r1, z1, a1), P(r0, z0, a1), dark, dark, dark);
+    }
+    if (!low) for (const sg of [-1, 1]) tri([sg * 0.004, 0.01, 0.058], [sg * 0.05, 0.035, 0.125], [sg * 0.009, 0.01, 0.056], dark, dark, dark);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+  }
 }
 
 // a mark on the ice at (x, z): a crack that zigzags and forks, or a streak of shine with a shorter one beside it

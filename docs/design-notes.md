@@ -887,6 +887,14 @@ islands against the build before each change.
   somewhere. The fence and the flowers are as they were; the new things draw from a source of their own and have
   no colliders (the arbour stands where the fence ends): same layout on all 50 islands. Phones get the arbour with
   fewer leaves and roses, and no kerb or watering can.
+- **The meadow's butterflies** are butterflies now, where each was two flat triangles: on each side a forewing
+  reaching forwards to a rounded tip and a smaller, rounder hindwing, the colour filling each to a crisp dark band
+  round its edge with a pale spot near the forewing's tip and a dusky root, a dark slender body between them and two
+  antennae (the white ones read as whites, the orange ones as monarchs). Their wings beat from high over the back to
+  a little below level, and every so often one glides a while on wings held up in a shallow V; the body rises and
+  dips with the beats. Still one draw call per island, and they're no longer drawn while their island is out of
+  view (a bounding sphere round the island), so the frame costs what it did. Same flight paths, from the layout
+  source exactly as before. Phones get plain wings and no antennae.
 
 ### Places, Kubo, the sky and the sea
 
