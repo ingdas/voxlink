@@ -473,6 +473,12 @@ export function smoothNormals(geo, crease = 50) {
   return g;
 }
 
+// ---------- second pass helpers: shared models, part two ----------
+
+// ---------- second pass helpers: Frostwood, the reef and the blocks ----------
+
+// ---------- second pass helpers: the cliffs, the storm and the sea ----------
+
 // ---------- second pass helpers: shared models ----------
 
 // How far lump k's skin lies from its middle towards the unit direction (x, y, z): the few fixed waves lumpGeo
