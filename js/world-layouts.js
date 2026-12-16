@@ -1991,8 +1991,15 @@ function gate(W) {
     W.box(x - 0.15, 0, z - 0.15, x + 0.15, 2.3, z + 0.15);
     W.obstacles.push({ x, z, r: 0.8 });
   }
-  // a clear path from the bridge to the portal
+  // a clear path from the bridge to the portal, and stepping stones along it from where the bridge lands to the
+  // portal's steps, each its own shape and shade (decoration only, from its own random source)
   const onPath = (x, z) => Math.abs(x * u.z - z * u.x) < 2 && x * u.x + z * u.z < pa;
+  const sd = seeded(Math.round(seed * 131) + 9), stone = mix(T.pedestal[1], 0xd8cfc0, 0.5);
+  for (let a = -R + 1.35, i = 0; a < pa - 1.5; a += 0.6, i++) {
+    const [x, z] = at(a, (sd() - 0.5) * 0.2 + (i % 2 ? 0.17 : -0.17));
+    // (set in the ground like the Keeper's Isle's own stepping stones: no outline, with the cover the islet has)
+    put(W, GEO.cyl(6), shade(stone, 0.9 + sd() * 0.14), x, 0.02, z, { sx: 0.3 + sd() * 0.07, sy: 0.05, sz: 0.25 + sd() * 0.06, ry: sd() * 3, kind: 'fx' });
+  }
   W.out.minis = [];
   if (!garden) {
     for (const deg of [-115, -64, 64, 115]) {

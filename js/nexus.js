@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { buildWorld, THEMES } from './world.js';
 import { STYLES, makeBeacon, lockTexture, bridgeKit, bridgeGate } from './archipelago.js';
-import { Batch, GEO, projectInside, mergeColored } from './world-kit.js';
+import { Batch, GEO, projectInside, mergeColored, bevelBox, prismGeo } from './world-kit.js';
 import { toon, LAYER_FX, LAYER_OVERLAY } from './render.js';
 import { glows } from './looks.js';
 import { mulberry32, mergeFigure, S } from './voxels.js';
@@ -187,9 +187,14 @@ export function buildNexus({ quality, slots, figureMat, sign }) {
 
   // ---- the world's rebuilt figures in miniature, its finale on top of the portal ----
   const figGeos = [];
-  const pedMats = new Map();
-  const pedMat = c => { if (!pedMats.has(c)) pedMats.set(c, keep(toon(c))); return pedMats.get(c); };
-  const pedBase = keep(new THREE.CylinderGeometry(0.5, 0.56, 0.36, 8)), pedTop = keep(new THREE.CylinderGeometry(0.42, 0.42, 0.18, 8));
+  // (the plinths, the minis' and the finale's seat, are one mesh in vertex colours for each world with its sign's wood
+  // (below): see plinthGeos)
+  const [plinthLow, plinthHigh] = plinthGeos().map(keep), stoneOf = new Map();
+  const plinth = (k, x, y, z, c0, c1, sxz = 1, sy = 1) => {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sxz, sy, sxz));
+    if (!stoneOf.has(k)) stoneOf.set(k, []);
+    stoneOf.get(k).push([plinthLow, c0, m], [plinthHigh, c1, m]);
+  };
   const fit = (cells, height, maxH, maxR) => {
     const reach = Math.max(...cells.map(c => Math.hypot(c.x, c.z))) * S + S * 0.72;
     return Math.min(maxH / (height * S), maxR / reach, 0.5);
@@ -212,41 +217,45 @@ export function buildNexus({ quality, slots, figureMat, sign }) {
     k.world.out.minis.forEach((spot, j) => {
       const f = k.slot.minis[j];
       const x = k.p.x + spot.x, z = k.p.z + spot.z;
-      const base = new THREE.Mesh(pedBase, pedMat(f?.gold ? 0xe0a21a : T.pedestal[0]));
-      base.position.set(x, 0.18, z);
-      const top = new THREE.Mesh(pedTop, pedMat(f?.gold ? 0xffc93c : f ? T.pedestal[1] : 0xd8ccb6));
-      top.position.set(x, 0.45, z);
-      for (const m of [base, top]) { m.rotation.y = Math.PI / 8; m.castShadow = m.receiveShadow = true; root.add(m); }
+      plinth(k, x, 0, z, f?.gold ? 0xe0a21a : T.pedestal[0], f?.gold ? 0xffc93c : f ? T.pedestal[1] : 0xd8ccb6);
       if (f) figure(f, x, 0.54, z, spot.ry, fit(f.cells, f.height, 1.3, 0.45));
     });
     const fin = k.slot.finale;
     if (fin) {
       const { pos } = k.portal;
-      const slab = new THREE.Mesh(pedTop, pedMat(T.pedestal[1]));
-      slab.scale.set(1.15, 0.6, 1.15);
-      slab.position.set(pos.x, 3.74, pos.z);
-      root.add(slab);
-      figure(fin, pos.x, 3.8, pos.z, k.ry + Math.PI, fit(fin.cells, fin.height, 1.7, 0.95));
+      // a squat plinth seated on the keystone
+      plinth(k, pos.x, 3.74, pos.z, T.pedestal[0], T.pedestal[1], 1.0, 0.3);
+      figure(fin, pos.x, 3.9, pos.z, k.ry + Math.PI, fit(fin.cells, fin.height, 1.7, 0.95));
     }
   }
 
-  // ---- signs at the bridge heads ----
-  const postGeo = keep(new THREE.BoxGeometry(0.12, 0.6, 0.12)), boardGeo = keep(new THREE.BoxGeometry(1.6, 0.84, 0.1)), faceGeo = keep(new THREE.PlaneGeometry(1.48, 0.72));
-  const postMat = keep(toon(0x9a6b4f));
+  // ---- signs at the bridge heads: a board in the world's colour with a wooden frame round its face, on two chamfered
+  // posts behind it with pointed caps (all the signs' wood one mesh in vertex colours; each face its own, for its picture) ----
+  const faceGeo = keep(new THREE.PlaneGeometry(1.48, 0.72));
+  const P = (x, y, z, sx = 1, sy = 1, sz = 1, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
+  const boardG = keep(bevelBox(1.74, 0.98, 0.1, 0.03));
   plaza.out.signs.forEach((sp, i) => {
-    const k = islets[i];
-    const g = new THREE.Group();
-    g.position.set(sp.x, 0, sp.z);
-    g.rotation.y = sp.ry;
-    for (const sx of [-0.55, 0.55]) { const p = new THREE.Mesh(postGeo, postMat); p.position.set(sx, 0.3, 0); g.add(p); }
-    const board = new THREE.Mesh(boardGeo, pedMat(k.slot.garden ? 0x4f9e52 : k.T.pedestal[0]));
-    board.position.y = 0.98;
+    const k = islets[i], at = P(sp.x, 0, sp.z, 1, 1, 1, sp.ry), c = k.slot.garden ? 0x4f9e52 : k.T.pedestal[0], frame = 0x8a5e44;
+    if (!stoneOf.has(k)) stoneOf.set(k, []);
+    const part = (g, col, m) => stoneOf.get(k).push([g, col, at.clone().multiply(m)]);
+    part(boardG, c, P(0, 0.98, 0));
+    for (const y of [-0.39, 0.39]) part(GEO.box(), frame, P(0, 0.98 + y, 0.05, 1.62, 0.07, 0.05));
+    for (const x of [-0.775, 0.775]) part(GEO.box(), frame, P(x, 0.98, 0.05, 0.07, 0.71, 0.05));
+    for (const x of [-0.55, 0.55]) {
+      part(prismGeo(0.2, 'post'), 0x9a6b4f, P(x, 0.75, -0.115, 0.13, 1.5, 0.13));
+      part(GEO.cone(4), 0x7f563e, P(x, 1.57, -0.115, 0.1, 0.14, 0.1, Math.PI / 4));
+    }
     const face = new THREE.Mesh(faceGeo, keep(new THREE.MeshBasicMaterial({ map: keep(sign(i)), color: 0xf4f0ea })));
-    face.position.set(0, 0.98, 0.055);
-    g.add(board, face);
-    g.traverse(o => { if (o.isMesh && o !== face) o.castShadow = true; });
-    root.add(g);
+    face.position.set(sp.x, 0.98, sp.z).add(new THREE.Vector3(Math.sin(sp.ry), 0, Math.cos(sp.ry)).multiplyScalar(0.055));
+    face.rotation.y = sp.ry;
+    root.add(face);
   });
+  const carved = keep(toon(0xffffff, { vertexColors: true }));
+  for (const parts of stoneOf.values()) {
+    const m = new THREE.Mesh(keep(mergeColored(parts)), carved);
+    m.castShadow = m.receiveShadow = true;
+    root.add(m);
+  }
 
   // ---- the Keeper's Lantern: a cut crystal over the plaza, in a gold collar, and an orb per world strung on a gold
   // circlet round it, that lights up once its world is rebuilt (gold with every star) ----
@@ -395,6 +404,26 @@ export function buildNexus({ quality, slots, figureMat, sign }) {
     },
   };
   return nexus;
+}
+
+// a little plinth a little over a metre across and 0.54 tall (the minis stand on it): eight-sided, a foot chamfered in
+// to its shaft, and a moulded cap that flares out and back in to its top. Two shapes, the foot and shaft (for the
+// first colour) and the cap (the second), flat-shaded, each band a shade of its own: darker at the foot, lighter on top
+function plinthGeos() {
+  const lathe = (pts, shade) => {
+    const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 8).toNonIndexed();
+    g.rotateY(Math.PI / 8);
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    const p = g.attributes.position, col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i += 3) col.fill(shade((p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3), i * 3, i * 3 + 9);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  };
+  return [
+    lathe([[0.585, 0], [0.585, 0.07], [0.47, 0.13], [0.47, 0.34]], y => (y < 0.07 ? 0.8 : y < 0.13 ? 0.9 : 1)),
+    lathe([[0.47, 0.34], [0.52, 0.38], [0.52, 0.47], [0.44, 0.54], [0, 0.54]], y => (y < 0.38 ? 0.9 : y < 0.47 ? 1 : y < 0.535 ? 1.04 : 1.1)),
+  ];
 }
 
 // the Lantern's crystal, a unit across at its girdle and pointed both ways (longer below), cut in eight sides: a crown

@@ -871,3 +871,10 @@ islands against the build before each change.
   `js/world-layouts.js`; `flowerGeo` in `js/world-kit.js`). The isle and its islets float on jagged rock now (the
   hubs' `underside`), where each had a smooth cone, with crystal under Starfall Peak's islet. Phones get coarser
   flowers and orbs, fewer leaves and the rock without crags.
+- **The Keeper's Isle's islets.** The little plinths the worlds' rebuilt figures stand on are moulded now, where they
+  were two plain eight-sided slabs: a darker foot chamfered in to the shaft and a cap that flares out and back in to a
+  lighter top, in the world's two stone colours (gold under a gold figure); a squat one seats each world's finale on
+  its portal's keystone. The signs at the bridge heads have a bevelled board in the world's colour with a wooden frame
+  round the face, on chamfered posts behind it with pointed caps. A line of stepping stones leads from where each
+  bridge lands to the portal's steps. Each world's plinths and its sign's wood are one mesh in vertex colours, where
+  every slab, post and board was its own (`plinthGeos` in `js/nexus.js`): the isle's draw calls fall by a quarter.
