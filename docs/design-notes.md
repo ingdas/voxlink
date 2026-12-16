@@ -1552,6 +1552,18 @@ sake, and cheap enough for phones.
   turning back; the airlock clunks and hisses; once in a while a shooting star. Starfall's ambience is a little
   softer than its old chord, the moon's a little louder to the ear; in the music they sit as before.
 
+- **The Gale Cliffs and the Eye of the Storm.** On the cliff tops a fresh wind gusts, brighter in its gusts, and far
+  below the sea breaks at the foot of the cliffs, each wave rising and washing back; gulls wheel and call, a skylark
+  sings high over the downs, a long tumbling run of quick sweet notes and trills, a kite's sail flaps in the wind,
+  and now and then a big wave booms into the rocks below. On the storm's plateau rain is driven across the stones by
+  a wild wind, pattering harder as the wind gusts: the rain is a loop of drops made once, a dense patter of tiny
+  ticks on stone with now and then a bigger, lower drop, so it patters rather than hisses. Crows caw on the ruins,
+  another sometimes answering, the lightning rod crackles with static over a faint buzz, water drips off the lintels
+  and the sea booms far below (the thunder is the effects'). Both beds were mostly a hiss above 6 kHz (three
+  quarters of their energy) and louder than the music, the storm's by 16 dB to the ear; now hardly any of either lies
+  above 6 kHz, the cliffs sit a little above their music and the storm above its quiet music, 7 and 11 dB softer to
+  the ear than before. Both cost what they did.
+
 ### Music and mix
 
 - **One shared space, and sounds can sit to one side.** Every sound can now be placed: `tone()`, `noise()` and a

@@ -1,11 +1,11 @@
 // The ambience: each world's bed and its little events. Copied onto Audio (js/audio.js), so `this` is the game's Audio.
 // A bed is a few layers of soft stereo noise whose filters and levels move with the world's weather (wind that gusts
-// and dies down, howls that swell and sink, waves that break and wash back), and sometimes soft tones (crystals
+// and dies down, howls that swell and sink, waves that break and wash back, rain), and sometimes soft tones (crystals
 // singing, the void's hum); the events are the world's creatures and things heard now and then (birds of several
 // kinds, a moo, a sheep, a hen, the windmill, the ice singing, an owl, snow falling off a branch, gulls, a wreck's
-// timbers, a bell buoy, stars twinkling, a shooting star, the moon base's beeps and radio), each a single little
-// voice placed a little left or right. Worlds not yet redone keep the first bed (looped filtered noise with slow
-// swells) and events (gulls, chimes).
+// timbers, a bell buoy, stars twinkling, a shooting star, the moon base's beeps and radio, a skylark, a kite, crows,
+// the lightning rod), each a single little voice placed a little left or right. A world not yet redone keeps the
+// first bed (looped filtered noise with slow swells) and events (chimes).
 import { PENTA } from './audio-music.js';
 
 const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -47,6 +47,29 @@ function monoNoise(a) {
   const b = bedNoise(a), m = a.ctx.createBuffer(1, b.length, b.sampleRate);
   m.copyToChannel(b.getChannelData(0), 0);
   return (a.bedMono = m);
+}
+
+// The storm's rain: a 6.4 s stereo loop of drops, each ear its own, written round the loop so it has no seam: a dense
+// patter of tiny ticks on stone (damped sines of 1.2 to 4.2 kHz dying away within a few milliseconds, most of them
+// soft) and now and then a bigger, lower drop. Nothing in it lies much above 5 kHz, so it patters rather than hisses
+// and needs no filter. Made once, the first time the storm is heard.
+function rainNoise(a) {
+  if (a.rainBuf) return a.rainBuf;
+  const c = a.ctx, sr = c.sampleRate, n = Math.round(sr * 6.4), buf = c.createBuffer(2, n, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    const drop = (f, tau, amp) => { // amp·r^m·sin(m·w) by its recurrence, from a random place
+      const w = 2 * Math.PI * f / sr, r = Math.exp(-1 / (tau * sr)), k = 2 * r * Math.cos(w), r2 = r * r;
+      let i = Math.floor(Math.random() * n), p = 0, q = amp * r * Math.sin(w);
+      for (let m = 1, len = Math.ceil(tau * sr * 5); m < len; m++) { if (++i === n) i = 0; d[i] += q; const y = k * q - r2 * p; p = q; q = y; }
+    };
+    for (let j = 0; j < 6.4 * 1800; j++) drop(rnd(1200, 4200), rnd(0.0006, 0.0018), Math.random() ** 2);
+    for (let j = 0; j < 6.4 * 30; j++) drop(rnd(500, 1300), rnd(0.003, 0.008), rnd(0.8, 2));
+    let q = 0; for (let i = 0; i < n; i++) q += d[i] * d[i];
+    const k = 0.25 / Math.sqrt(q / n); // an RMS of 0.25, as the beds' noise
+    for (let i = 0; i < n; i++) d[i] *= k;
+  }
+  return (a.rainBuf = buf);
 }
 
 // one bed layer: the noise (from its own place in the loop) through a filter and a gain into the bed; returns the
@@ -485,6 +508,48 @@ function airlock(a, pan, near = 1) {
   voice(a, { wave: 'noise', env: [[0, 0], [0.18, v], [d * 0.5, v * 0.6], [d, 0]], cut: [[0, 1600], [d, 450]], ftype: 'bandpass', q: 0.9, pan, verb: 0.25, at: 0.1 });
 }
 
+// --- the weather: the Gale Cliffs (D major) and the Eye of the Storm (A minor) ---
+
+// a skylark high over the downs: a long tumbling run of quick sweet notes, trills and slurs, far up
+function skylark(a, pan, near = 1) {
+  const L = [], v = 0.01 * near, dur = rnd(2.5, 4.5); let t = 0, f = rnd(2600, 3400);
+  while (t < dur) {
+    if (Math.random() < 0.25) { // a trill: one note again and again, quickly
+      for (let i = 0, m = 3 + Math.floor(Math.random() * 4); i < m; i++, t += 0.045) L.push([t, 0.03, [[0, f], [1, f * 1.04]], v * rnd(0.6, 1)]);
+    } else { // a note slurred up or down
+      const d = rnd(0.04, 0.09);
+      L.push([t, d, [[0, f], [1, f * rnd(0.8, 1.25)]], v * rnd(0.6, 1)]); t += d + rnd(0.01, 0.04);
+    }
+    f = Math.max(2200, Math.min(4600, f * rnd(0.85, 1.18)));
+  }
+  voice(a, { ...notes(L, 0.004), pan, verb: 0.3 });
+}
+// a kite's sail flapping in the wind: a quick rattle of soft flaps that swells and dies away
+function kite(a, pan, near = 1) {
+  const d = rnd(0.8, 1.5), v = 0.05 * near, env = [[0, 0]];
+  for (let t = 0.02, on = true; t < d; t += rnd(0.022, 0.04), on = !on) env.push([t, on ? v * Math.sin(Math.PI * t / d) ** 0.5 * rnd(0.6, 1) : v * 0.15]);
+  env.push([d + 0.03, 0]);
+  voice(a, { wave: 'noise', env, cut: rnd(600, 900), ftype: 'bandpass', q: 0.9, pan, verb: 0.15 });
+}
+// a big wave booming into the foot of the cliffs far below, then washing back
+function boom(a, pan, near = 1) {
+  const d = rnd(2, 3), v = 0.08 * near;
+  voice(a, { wave: 'noise', env: [[0, 0], [0.2, v], [0.6, v * 0.4], [1.2, v * 0.5], [d, 0]], cut: [[0, 160], [0.25, 380], [0.8, 700], [d, 300]], pan, verb: 0.2 });
+}
+// a crow on the ruins: two or three hoarse "caw"s, each falling away
+function crow(a, pan, near = 1, k = 1) {
+  const L = [], f = k * rnd(480, 560), v = 0.06 * near; let t = 0;
+  for (let i = 0, n = 2 + Math.floor(Math.random() * 2); i < n; i++) { const d = rnd(0.22, 0.3); L.push([t, d, [[0, f * 0.92], [0.25, f], [1, f * 0.8]], v * (i ? rnd(0.75, 0.95) : 1)]); t += d + rnd(0.2, 0.32); }
+  voice(a, { wave: 'sawtooth', ...notes(L, 0.02), vib: [rnd(55, 70), f * 0.06], ftype: 'bandpass', q: 1.6, cut: 1300, pan, verb: 0.25 / near });
+}
+// the lightning rod crackling with static at its tip: a quick, uneven spatter of sparks over a faint buzz on A
+function crackle(a, pan, near = 1) {
+  const d = rnd(0.4, 0.9), v = 0.07 * near, env = [[0, 0]];
+  for (let t = 0.005; t < d;) { const s = rnd(0.004, 0.012); env.push([t, 0], [t + 0.001, v * Math.random() ** 2], [t + s, 0]); t += s + rnd(0.004, 0.05); }
+  voice(a, { wave: 'noise', env, cut: rnd(2500, 3500), ftype: 'bandpass', q: 0.8, pan, verb: 0.2 });
+  voice(a, { wave: 'sawtooth', f: 110, env: [[0, 0], [0.05, 0.004 * near], [d, 0.003 * near], [d + 0.1, 0]], cut: 600, pan, verb: 0.1 });
+}
+
 // ---------- the worlds ----------
 
 // Each redone world: its bed (layers and their weather) and its events: [weight, what, nearest, farthest, answer]
@@ -598,6 +663,33 @@ const WORLDS = {
     gap: [3, 7],
     events: [[2, beeps, 1, 0.6], [0.8, radio, 1, 0.6], [0.8, servo, 1, 0.6], [0.5, airlock, 0.9, 0.6], [0.4, meteor, 0.8, 0.5]],
   },
+  // a fresh wind over the cliff tops, gusting and brighter in the gusts, and far below the sea breaking at the foot
+  // of the cliffs; gulls wheeling, a skylark singing high over the downs, a kite's sail flapping, now and then a big
+  // wave booming into the rocks
+  cliffs: {
+    bed(a, B) {
+      const air = layer(a, B, 'bandpass', 700, 0.6, 0.01);
+      weather(B, [[air.f, 480, 1300, 'log'], [air.g, 0.012, 0.068, 1.4]], { p: 0.5, up: 0.7, down: 2 });
+      const sea = layer(a, B, 'lowpass', 300, 0.7, 0.01, 0, true);
+      weather(B, [[sea.f, 220, 650, 'log'], [sea.g, 0.022, 0.09, 1.2, 1.6]], { p: 1, lo: [0, 0.15], hi: [0.5, 0.9], up: 1.2, down: 2.4, hold: [1, 2], gap: [5, 9] });
+    },
+    gap: [3, 7],
+    events: [[2, gull, 1, 0.5, reply], [1.2, skylark, 1, 0.6], [1, kite, 1, 0.6], [0.6, boom, 1, 0.6]],
+  },
+  // rain driven across the plateau by a wild wind: the rain pattering on the stones, heavier as the wind gusts;
+  // crows on the ruins, the lightning rod crackling with static, drips off the lintels, the sea booming far below
+  // (the thunder is the effects')
+  storm: {
+    bed(a, B) {
+      const c = a.ctx, s = c.createBufferSource(), rain = c.createGain();
+      s.buffer = rainNoise(a); s.loop = true; rain.gain.value = 0.02;
+      s.connect(rain).connect(B.out); s.start(c.currentTime, Math.random() * 6); B.stop.push(s);
+      const wind = layer(a, B, 'bandpass', 450, 0.7, 0.01);
+      weather(B, [[wind.f, 260, 750, 'log'], [wind.g, 0.0125, 0.052, 1.5], [rain.gain, 0.0145, 0.027, 1]], { p: 0.55, up: 0.8, down: 2.2 });
+    },
+    gap: [3, 7],
+    events: [[1.5, crow, 1, 0.5, reply], [1, crackle, 1, 0.6], [1.2, drip, 1.8, 1.1], [0.6, boom, 1.2, 0.8]],
+  },
 };
 
 export class Ambience {
@@ -635,9 +727,7 @@ export class Ambience {
         o.start(); stop.push(o);
       }
     };
-    if (w === 'cliffs') { layer('highpass', 2400, 0.5, 0.02, 0.12, 0.012); layer('bandpass', 420, 1.0, 0.025, 0.05, 0.015); }
-    else if (w === 'storm') { layer('highpass', 2800, 0.5, 0.035, 0.2, 0.008); layer('bandpass', 320, 1.2, 0.04, 0.06, 0.025); }
-    else if (w === 'nexus') layer('bandpass', 760, 0.5, 0.014, 0.05, 0.008);
+    if (w === 'nexus') layer('bandpass', 760, 0.5, 0.014, 0.05, 0.008);
   }
 
   // called every frame (from updateMusic, while the context runs): the bed's weather, answers that are due, and now
@@ -671,11 +761,7 @@ export class Ambience {
       return;
     }
     const o = this.amb;
-    if (w === 'cliffs') {
-      const f = 1400 + r() * 300;
-      for (let i = 0; i < 2 + Math.floor(r() * 2); i++) this.tone({ f, f2: f * 0.7, type: 'triangle', t: i * 0.26, dur: 0.2, vol: 0.02, out: o });
-      this.ambEventT = 6 + r() * 7;
-    } else if (w === 'nexus') {
+    if (w === 'nexus') {
       // wind chimes: a few high notes tumbling together
       const n = 2 + Math.floor(r() * 3);
       for (let i = 0; i < n; i++) this.tone({ f: this.midi(84 + PENTA[Math.floor(r() * 5)] + (r() < 0.3 ? 12 : 0)), type: 'sine', t: i * (0.12 + r() * 0.1), dur: 1.4, vol: 0.012, attack: 0.01, wet: 0.7, out: o });
