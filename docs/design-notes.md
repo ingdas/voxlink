@@ -1478,3 +1478,7 @@ sake, and cheap enough for phones.
   (0.9 s), wide in Frostwood and on the cliffs, in between elsewhere. Its sends, and the old echo's, follow the effects
   and music volumes (the echo used to ring on at full level with the effects turned down). Calls that don't ask for
   any of this sound exactly as before.
+- **A lighter room on phones.** The reverb's cost grows with its length, so phones, tablets and machines with at most
+  four cores get rooms of 1.2 s at most: a big room dies away and darkens just as it does on a computer for its first
+  second, by when it has fallen 30 dB, and then fades out over a few tenths of a second instead of lingering. The
+  closer rooms were already that short and are unchanged, and so is everything on a computer.

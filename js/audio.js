@@ -37,6 +37,13 @@ export class Audio {
     this.ambNodes = null;
     this.ambEventT = 3;
     this.holds = new Set(); // reasons the game must be silent whatever the player's volumes say (an ad, the portal's mute)
+    // phones, tablets and small machines get a lighter reverb (see impulse): the same signals main.js reads for a
+    // touch-first device, or at most four cores
+    const nav = typeof navigator === 'object' ? navigator : {};
+    this.lite = !!(globalThis.matchMedia?.('(pointer: coarse)').matches
+      || /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle/i.test(nav.userAgent || '')
+      || (/Macintosh/.test(nav.userAgent || '') && nav.maxTouchPoints > 1)
+      || (nav.hardwareConcurrency && nav.hardwareConcurrency <= 4));
   }
 
   unlock() {
@@ -112,8 +119,8 @@ export class Audio {
 
   // the shared reverb's room: a fresh convolver with its impulse; the old one rings out its tail and is let go
   setRoom(kind) {
-    const c = this.ctx; if (!c || kind === this.room) return;
-    this.room = kind;
+    const c = this.ctx, key = kind + (this.lite ? ' lite' : ''); if (!c || key === this.room) return;
+    this.room = key;
     const R = ROOMS[kind];
     const cv = c.createConvolver(); cv.normalize = false; cv.buffer = this.impulse(R);
     if (this.conv) {
@@ -128,13 +135,16 @@ export class Audio {
 
   // a soft, damped room: decaying noise after a little pre-delay, fading in over 20 ms, darker as it decays (two
   // one-pole lowpasses whose cutoff glides from hi to lo) and clear of boom (a one-pole low cut). It stops at 0.8 t60
-  // (-55 dB), faded out over its last quarter, since the convolver's cost grows with its length. Scaled so a sustained
-  // mid tone sent at verb 1 comes back at about its own level on each side. Its noise is a fixed sequence of its own,
-  // so the room is the same every time and the game's Math.random is not drawn on.
+  // (-55 dB), faded out over its last quarter, since the convolver's cost grows with its length; on phones (lite) at
+  // 1.2 s at most, faded out over its last third, so a big room dies away and darkens the same at first and stops
+  // sooner (by then it has fallen 30 dB). Scaled so a sustained mid tone sent at verb 1 comes back at about its own
+  // level on each side. Its noise is a fixed sequence of its own, so the room is the same every time and the game's
+  // Math.random is not drawn on.
   impulse({ t60, pre, hi, lo, cut }) {
     const c = this.ctx, sr = c.sampleRate;
-    const n = Math.min(Math.round((pre + 0.8 * t60) * sr), Math.round(2.5 * sr)), p0 = Math.round(pre * sr);
-    const on = 0.02 * sr, tail = 0.2 * t60 * sr, buf = c.createBuffer(1, n, sr), d = buf.getChannelData(0);
+    const len = Math.min(0.8 * t60, (this.lite ? 1.2 : 2.5) - pre), cut1 = len < 0.8 * t60;
+    const n = Math.round((pre + len) * sr), p0 = Math.round(pre * sr);
+    const on = 0.02 * sr, tail = (cut1 ? 0.35 * len : 0.2 * t60) * sr, buf = c.createBuffer(1, n, sr), d = buf.getChannelData(0);
     const ac = 1 - Math.exp(-2 * Math.PI * cut / sr);
     let s = 0x9e3779b9, l1 = 0, l2 = 0, h = 0, e = 0;
     for (let i = p0; i < n; i++) {
@@ -144,7 +154,7 @@ export class Audio {
       let env = Math.exp(-6.91 * t / t60);
       if (k < on) env *= Math.sin(0.5 * Math.PI * k / on) ** 2;
       if (n - i < tail) env *= (n - i) / tail;
-      const v = x * env, a = 1 - Math.exp(-2 * Math.PI * hi * Math.pow(lo / hi, k / (n - p0)) / sr);
+      const v = x * env, a = 1 - Math.exp(-2 * Math.PI * hi * Math.pow(lo / hi, k / (cut1 ? 0.8 * t60 * sr : n - p0)) / sr);
       e += v * v;
       l1 += a * (v - l1); l2 += a * (l1 - l2); h += ac * (l2 - h);
       d[i] = l2 - h;
