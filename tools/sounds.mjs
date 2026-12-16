@@ -8,7 +8,7 @@
 //
 // --root: the checkout whose js/audio.js is played (default: this one; a `git archive` of HEAD gives the "before").
 // --out: where <name>.wav, <name>.mp3 (to listen to), <name>.png (a spectrogram) and <name>.json go (default ./sounds):
-//        peak and loudness, audio nodes made, and how fast it rendered (a rough measure of what it costs to play).
+//        peak and loudness (also A-weighted: as loud as it sounds), audio nodes made, and how fast it rendered (a rough measure of what it costs to play).
 // --compare: also prints, per clip, the change from that folder's <name>.json, and whether the samples are identical.
 //
 // clips.json is a list of clips:
@@ -62,6 +62,43 @@ page.on('pageerror', e => console.error('  page error:', e.message));
 
 
 const SR = 48000;
+// Loudness to the ear: A-weighted power per 2048-sample window (Hann, FFT), averaged over the windows that are
+// sounding (unweighted RMS above -60 dB), and the loudest window. Low hums and hiss count for what the ear hears.
+const AN = 2048;
+const aCurve = f => { const f2 = f * f; return (12194 ** 2 * f2 * f2) / ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2)) * 10 ** (2 / 20); };
+const AW = Float64Array.from({ length: AN / 2 + 1 }, (_, k) => (k ? aCurve(k * SR / AN) ** 2 : 0));
+const HANN = Float64Array.from({ length: AN }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / AN));
+const HN2 = HANN.reduce((a, b) => a + b * b, 0) / AN;
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a), h = len / 2;
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let j = 0; j < h; j++) {
+        const xr = re[i + j + h] * cr - im[i + j + h] * ci, xi = re[i + j + h] * ci + im[i + j + h] * cr;
+        re[i + j + h] = re[i + j] - xr; im[i + j + h] = im[i + j] - xi; re[i + j] += xr; im[i + j] += xi;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+}
+function dbA(wav) {
+  const n = (wav.length - 44) / 4, x = new Float64Array(n);
+  for (let i = 0; i < n; i++) x[i] = (wav.readInt16LE(44 + i * 4) + wav.readInt16LE(46 + i * 4)) / 65536;
+  let sum = 0, cnt = 0, max = 0;
+  for (let s = 0; s + AN <= n; s += AN / 2) {
+    let raw = 0; const re = new Float64Array(AN), im = new Float64Array(AN);
+    for (let i = 0; i < AN; i++) { raw += x[s + i] ** 2; re[i] = x[s + i] * HANN[i]; }
+    if (Math.sqrt(raw / AN) < 0.001) continue;
+    fft(re, im);
+    let p = 0; for (let k = 1; k < AN / 2; k++) p += 2 * (re[k] ** 2 + im[k] ** 2) * AW[k];
+    p /= AN * AN * HN2; sum += p; cnt++; max = Math.max(max, p);
+  }
+  const db = v => (v > 0 ? Math.round(100 * Math.log10(v)) / 10 : -Infinity);
+  return { dbA: db(cnt ? sum / cnt : 0), loudestDbA: db(max) };
+}
 let failed = 0;
 for (const clip of CLIPS) {
   await page.goto(url); // a fresh page each clip: the audio modules may keep state (the chord it is on, caches)
@@ -147,13 +184,15 @@ for (const clip of CLIPS) {
     };
   }, { clip, SR });
   const base = join(OUTD, clip.name);
-  writeFileSync(`${base}.wav`, Buffer.from(res.wav, 'base64'));
+  const wav = Buffer.from(res.wav, 'base64');
+  Object.assign(res.stats, dbA(wav));
+  writeFileSync(`${base}.wav`, wav);
   writeFileSync(`${base}.json`, JSON.stringify({ name: clip.name, ...res.stats }, null, 1));
   const ff = (...a) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a]);
   ff('-i', `${base}.wav`, '-c:a', 'libmp3lame', '-q:a', '2', `${base}.mp3`);
   ff('-i', `${base}.wav`, '-lavfi', 'showspectrumpic=s=960x300:legend=0:fscale=log:scale=log:color=magma:start=40:stop=16000:drange=75', `${base}.png`);
   const s = res.stats;
-  let line = `${clip.name}: peak ${s.peakDb} dB, loudness ${s.activeRmsDb} dB over ${s.soundingS} s, ${s.nodes} nodes, ${s.speed}× real time`;
+  let line = `${clip.name}: peak ${s.peakDb} dB, loudness ${s.activeRmsDb} dB (${s.dbA} dBA, loudest ${s.loudestDbA}) over ${s.soundingS} s, ${s.nodes} nodes, ${s.speed}× real time`;
   if (s.stereo) line += `, stereo ${s.stereo}`;
   if (against) {
     const pj = join(against, `${clip.name}.json`), pw = join(against, `${clip.name}.wav`);
@@ -165,7 +204,7 @@ for (const clip of CLIPS) {
         const x = readFileSync(pw), y = readFileSync(`${base}.wav`);
         if (x.length === y.length) { off = 0; for (let i = 44; i < x.length; i += 2) off = Math.max(off, Math.abs(x.readInt16LE(i) - y.readInt16LE(i))); }
       }
-      line += off <= 2 ? `  [same sound${off ? `, within ${off} of 32768` : ', identical samples'}]` : `  [was peak ${p.peakDb} dB, loudness ${p.activeRmsDb} dB, ${p.nodes} nodes, ${p.speed}×]`;
+      line += off <= 2 ? `  [same sound${off ? `, within ${off} of 32768` : ', identical samples'}]` : `  [was peak ${p.peakDb} dB, loudness ${p.activeRmsDb} dB${p.dbA !== undefined ? ` (${p.dbA} dBA)` : ''}, ${p.nodes} nodes, ${p.speed}×]`;
     } else line += '  [new]';
   }
   console.log(line);
