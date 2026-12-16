@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -310,6 +310,74 @@ function meadow(W) {
     W.box(x0, -0.8, z - 0.8, x1, 0.3, z + 0.8, { sound: 'wood' });
   }
 
+  // a flower bed's garden: a rose arbour over its opening, a kerb of honey stones round its soil, a watering can
+  // left by the way in (decoration only, from a source of its own)
+  function gardenBed(W, x, y, z, hx, hz, open, pal) {
+    const low = W.quality === 'low', e = seeded(((seed | 0) * 7919) ^ (Math.round(x * 97) * 131) ^ Math.round(z * 89) ^ 0xbed);
+    const ns = open === 'n' || open === 's';
+    const [ux, uz] = ns ? [1, 0] : [0, 1], [vx, vz] = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[open];
+    const ox = x + vx * hx, oz = z + vz * hz, ry = Math.atan2(-uz, ux);
+    const at = (a, b) => [ox + ux * a + vx * b, oz + uz * a + vz * b];
+    const white = 0xf8efdc, H = 1.25, A = 0.82;
+    // the arbour: four posts, an arch over each pair, slats across the top
+    for (const a of [-A, A]) for (const b of [-0.22, 0.22]) {
+      const [px, pz] = at(a, b);
+      put(W, prismGeo(0.18, 'post'), white, px, y + H / 2, pz, { sx: 0.1, sy: H, sz: 0.1, tint: footTint(0.86, 1.03) });
+    }
+    for (const b of [-0.22, 0.22]) {
+      const [px, pz] = at(0, b);
+      own(W, new THREE.TorusGeometry(A, 0.045, 5, low ? 10 : 16, Math.PI), white, px, y + H, pz, { ry });
+    }
+    for (let k = 0; k < 7; k++) {
+      const th = ((k + 0.5) / 7) * Math.PI, [px, pz] = at(Math.cos(th) * A, 0);
+      putL(W, GEO.box(), shade(white, 0.95), px, y + H + Math.sin(th) * A, pz, { sx: 0.05, sy: 0.035, sz: 0.62, ry, rz: th - Math.PI / 2 });
+    }
+    // climbing roses: leaves up the posts and over the arch, blooms in the bed's colour
+    const path = s => {
+      // s from 0 to 1: up one side, over the arch, down the other
+      const L1 = H - 0.25, L2 = Math.PI * A, d = s * (2 * L1 + L2);
+      if (d < L1) return [-A, 0.25 + d];
+      if (d < L1 + L2) { const th = Math.PI - ((d - L1) / L2) * Math.PI; return [Math.cos(th) * A, H + Math.sin(th) * A]; }
+      return [A, 0.25 + (2 * L1 + L2 - d)];
+    };
+    const rose = pal[0], leafC = [0x4f9a44, 0x5fae4f, 0x468c3e];
+    for (let k = 0, n = low ? 18 : 64; k < n; k++) {
+      const s = e() < 0.6 ? 0.25 + e() * 0.5 : e(), [a, h] = path(s), b = (e() < 0.5 ? -0.22 : 0.22) + (e() - 0.5) * 0.16, [px, pz] = at(a + (e() - 0.5) * 0.12, b);
+      putL(W, ivyLeaf(), leafC[k % 3], px, y + h + (e() - 0.5) * 0.1, pz, { sx: 0.13, sy: 0.13, sz: 0.13, ry: e() * 6.283, rx: (e() - 0.5) * 2.4, kind: 'fx' });
+    }
+    for (let k = 0, n = low ? 8 : 22; k < n; k++) {
+      const s = 0.15 + e() * 0.7, [a, h] = path(s), b = (e() < 0.5 ? -1 : 1) * (0.22 + e() * 0.06), [px, pz] = at(a, b), [fx, fz] = [vx * Math.sign(b), vz * Math.sign(b)];
+      const r = 0.06 + e() * 0.03;
+      // facing out of the arbour, tipped up a little
+      putL(W, flowerGeo(5, 4), shade(rose, 0.92 + e() * 0.16), px + fx * 0.04, y + h, pz + fz * 0.04, { sx: r, sy: r, sz: r, ry: Math.atan2(fx, fz) + (e() - 0.5) * 0.8, rx: -0.4 - e() * 0.5, kind: 'fx' });
+      if (!low) put(W, GEO.bead(), shade(rose, 0.7), px + fx * 0.05, y + h + 0.01, pz + fz * 0.05, { sx: r * 0.35, sy: r * 0.3, sz: r * 0.35, kind: 'fx' });
+    }
+    if (low) return;
+    // a kerb of honey stones round the soil, open where the arbour is
+    const kerb = mix(T.pedestal[0], 0xe0b878, 0.25), kx = hx - 0.25, kz = hz - 0.25;
+    for (const [sx0, sz0, sx1, sz1] of [[-kx, -kz, kx, -kz], [kx, -kz, kx, kz], [kx, kz, -kx, kz], [-kx, kz, -kx, -kz]]) {
+      const L = Math.hypot(sx1 - sx0, sz1 - sz0), dx = (sx1 - sx0) / L, dz = (sz1 - sz0) / L;
+      for (let t = 0; t < L - 0.1;) {
+        const len = Math.min(0.26 + e() * 0.16, L - t), cx = x + sx0 + dx * (t + len / 2), cz = z + sz0 + dz * (t + len / 2);
+        t += len;
+        // (not across the way in)
+        if (Math.abs((cx - ox) * ux + (cz - oz) * uz) < A && Math.abs((cx - ox) * vx + (cz - oz) * vz) < 0.4) continue;
+        putL(W, stoneGeo(), shade(e() < 0.15 ? mix(T.rock, T.pedestal[1], 0.5) : kerb, 0.86 + e() * 0.22), cx, y + 0.045, cz, {
+          sx: len - 0.03, sy: 0.15, sz: 0.11, ry: Math.atan2(-dz, dx) + (e() - 0.5) * 0.08, rx: -Math.PI / 2, kind: 'fx', tint: footTint(0.85, 1.04),
+        });
+      }
+    }
+    // a watering can by the way in, its spout turned somewhere
+    const side = e() < 0.5 ? -1 : 1, [cx, cz] = at(side * (A + 0.45), 0.45 + e() * 0.2), ph = e() * 6.283, dx = Math.cos(ph), dz = Math.sin(ph);
+    const can = 0x5f9e86, tip = 0.85;
+    put(W, GEO.cyl(10), can, cx, y + 0.11, cz, { sx: 0.11, sy: 0.22, sz: 0.11, tint: footTint(0.8, 1.06) });
+    put(W, GEO.cyl(10), shade(can, 0.85), cx, y + 0.225, cz, { sx: 0.1, sy: 0.012, sz: 0.1 });
+    const bx = cx + dx * 0.09, bz = cz + dz * 0.09, by = y + 0.07, sl = 0.26;
+    putL(W, GEO.cyl(5), can, bx + dx * Math.sin(tip) * sl / 2, by + Math.cos(tip) * sl / 2, bz + dz * Math.sin(tip) * sl / 2, { sx: 0.017, sy: sl, sz: 0.017, ry: Math.atan2(dx, dz), rx: tip });
+    putL(W, GEO.cone(7), shade(can, 1.08), bx + dx * Math.sin(tip) * sl, by + Math.cos(tip) * sl, bz + dz * Math.sin(tip) * sl, { sx: 0.035, sy: 0.05, sz: 0.035, ry: Math.atan2(dx, dz), rx: tip + Math.PI });
+    own(W, new THREE.TorusGeometry(0.075, 0.013, 4, 8, Math.PI), shade(can, 0.9), cx - dx * 0.02, y + 0.225, cz - dz * 0.02, { ry: Math.atan2(-dz, dx) });
+  }
+
   // flower beds behind little fences (an opening faces the pedestal)
   const beds = [];
   scatterProps(W, 2, (x, z) => {
@@ -339,6 +407,7 @@ function meadow(W) {
       const fx = x + (rng() - 0.5) * (hx * 2 - 0.5), fz = z + (rng() - 0.5) * (hz * 2 - 0.5);
       W.extraFlowers.push({ x: fx, y, z: fz, c: pal[i % 3], s: 1.3 + rng() * 0.6 });
     }
+    gardenBed(W, x, y, z, hx, hz, open, pal);
     W.obstacles.push({ x, z, r: 0.1 });
   });
   W.noTuft = (x, z) => beds.some(b => Math.abs(b.x - x) < 2.5 && Math.abs(b.z - z) < 1.9);

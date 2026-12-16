@@ -880,6 +880,13 @@ islands against the build before each change.
   in the batch without an outline): the dark joints part them, and the wall's outline is the step's own, so it
   reads as one wall rather than a band of bricks. They follow the step's outline, draw from a source of their own
   and cover no collider: same layout on all 50 islands. Phones get one course of longer stones.
+- **The meadow's flower beds** each have a rose arbour over the way in, which changes their outline: four white
+  chamfered posts, an arch over each pair and slats across the top, with climbing roses in the bed's own colour
+  (cupped blooms with a darker heart) and leaves up the posts and over the arch. A kerb of honey stones runs round
+  the soil inside the fence, open under the arbour, and a watering can stands by the way in, its spout turned
+  somewhere. The fence and the flowers are as they were; the new things draw from a source of their own and have
+  no colliders (the arbour stands where the fence ends): same layout on all 50 islands. Phones get the arbour with
+  fewer leaves and roses, and no kerb or watering can.
 
 ### Places, Kubo, the sky and the sea
 
