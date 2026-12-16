@@ -328,6 +328,52 @@ function trunkGeo(s, H, roots, nr, nt) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return outward(g, 65);
 }
+// ----- the ruin's parts -----
+// one drum of a fluted column, its foot at y = 0: `flutes` hollow grooves round it between sharp arrises, its radius
+// r0 at its foot and r1 at its top, its ends eased in so a dark joint shows between drums; broken: its top a jagged
+// break, higher on one side (by up to `broken` metres)
+function drumGeo(r0, r1, h, { flutes = 12, broken = 0, ph = 0, low = false } = {}) {
+  const per = low ? 2 : 3, nr = flutes * per, pos = [], e = Math.min(0.025, h * 0.1);
+  const flute = (a) => 1 - 0.075 * Math.abs(Math.sin((flutes * a) / 2)) ** 0.8;
+  const jag = (a) => broken * (0.5 + 0.5 * Math.sin(a + ph)) * (0.75 + 0.25 * Math.sin(a * 5 + ph * 2)) + broken * 0.15 * Math.sin(a * 11 + ph);
+  const rows = [[0, 0.94], [e, 1], [h - (broken ? 0 : e), 1], ...(broken ? [] : [[h, 0.94]])];
+  const ring = (y, k) => {
+    const out = [];
+    for (let j = 0; j <= nr; j++) {
+      const a = (j / nr) * Math.PI * 2, r = (r0 + ((r1 - r0) * y) / h) * k * flute(a);
+      out.push([Math.sin(a) * r, y + (broken && y >= h - 1e-6 ? jag(a) : 0), Math.cos(a) * r]);
+    }
+    return out;
+  };
+  const R = rows.map(([y, k]) => ring(y, k));
+  for (let i = 0; i < R.length - 1; i++) for (let j = 0; j < nr; j++) {
+    const a = R[i][j], b = R[i][j + 1], c = R[i + 1][j + 1], d = R[i + 1][j];
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  // the ends: flat, or a rough break that dips towards the middle
+  const top = R[R.length - 1], bot = R[0];
+  const mid = broken ? top.map(([x, y, z]) => [x * 0.55, h + (y - h) * 0.6 + broken * 0.12, z * 0.55]) : null;
+  for (let j = 0; j < nr; j++) {
+    pos.push(...bot[j], [0, 0, 0], ...bot[j + 1]);
+    if (!mid) pos.push(...top[j], ...top[j + 1], 0, h, 0);
+    else {
+      pos.push(...top[j], ...top[j + 1], ...mid[j + 1], ...top[j], ...mid[j + 1], ...mid[j]);
+      pos.push(...mid[j], ...mid[j + 1], 0, h + broken * 0.25, 0);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos.flat(), 3));
+  return outward(g, 40);
+}
+// a turned stone (a column's base or capital) from its profile [r, y], smooth-shaded except at its sharper turns
+function turnedGeo(prof, seg) {
+  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  g.deleteAttribute('uv'); g.deleteAttribute('normal');
+  return outward(g, 50);
+}
+// an attic base (a torus, a hollow, a smaller torus) and a Doric capital (rings under a swelling echinus)
+const BASE = [[0, 0], [0.385, 0], [0.405, 0.022], [0.385, 0.045], [0.345, 0.055], [0.335, 0.07], [0.35, 0.085], [0.355, 0.1], [0.335, 0.12], [0.315, 0.13], [0, 0.13]];
+const ECHINUS = [[0, 0], [0.27, 0], [0.285, 0.012], [0.272, 0.022], [0.285, 0.032], [0.3, 0.045], [0.34, 0.075], [0.38, 0.105], [0.41, 0.135], [0.415, 0.15], [0, 0.15]];
 const stoneOf = (W, o) => o.stone ?? W.T.rock;
 // a standing stone's weathering: its stone a shade lighter and darker in broad patches, darker at the foot, moss
 // creeping up from the grass (or snow banked against it), lichen in pale and rusty patches on its sides where
@@ -766,46 +812,94 @@ const BUILD = {
     L.box(0, 0, 0.6 * s, 0.6 * s, 0, 4.5 * s, { sound: 'wood' });
   },
 
-  // an old colonnade on a stepped plinth: columns of stacked drums on bases, some with capitals and a beam still on
-  // them, some broken off; one lies fallen in pieces; moss on what faces up
+  // an old colonnade on a stepped plinth: fluted columns of stacked drums (each drum turned a little out of true)
+  // on turned bases, those still whole with Doric capitals carrying an entablature (an architrave with a fascia, a
+  // frieze of triglyphs, a cornice over a row of dentils), the others broken off in a jagged break; one lies fallen
+  // in three drums; grass in the plinth's joints, ivy up a column, moss on what faces up, fragments in the grass
   ruin(W, L, o) {
-    const st = o.stone ?? 0xe8e2d4, dark = new THREE.Color(st).multiplyScalar(0.86).getHex(), d = W.drng;
-    const cap = capOf(W.T), moss = o.stone ? shade(st, 1.06) : cap.color, mt = capTint(moss, 0.7, 0.9);
+    const st = o.stone ?? 0xe8e2d4, dark = new THREE.Color(st).multiplyScalar(0.86).getHex(), d = W.drng, low = W.quality === 'low';
+    const cap = capOf(W.T), moss = o.stone ? shade(st, 1.06) : cap.color, mt = capTint(moss, 0.7, 0.9), green = W.T.step === 'grass' && !o.glow;
+    const e = seeded(((W.seed | 0) * 7919) ^ (Math.round(L.x * 97) * 131) ^ Math.round(L.z * 89) ^ 0x7e11);
+    const fl = low ? 8 : 12, seg = low ? 10 : 16;
     L.block(dark, 0, 0.07, 0, 4.7, 0.16, 3.5, { b: 0.04 });
     L.block(shade(st, 0.93), 0, 0.2, 0, 4.4, 0.2, 3.2, { b: 0.04, tint: footTint(0.9, 1.02) });
-    // joints in the plinth's top
+    // joints in the plinth's top, grass coming up in them
     for (const t of [-1.1, 0, 1.1]) L.p(GEO.box(), dark, t, 0.301, 0, { sx: 0.03, sy: 0.006, sz: 3.1, kind: 'ground' });
     L.p(GEO.box(), dark, 0, 0.301, 0, { sx: 4.3, sy: 0.006, sz: 0.03, kind: 'ground' });
+    if (green && !low) for (let k = 0; k < 9; k++) {
+      const along = e() < 0.5, x = along ? (e() - 0.5) * 4 : [-1.1, 0, 1.1][Math.floor(e() * 3)], z = along ? 0 : (e() - 0.5) * 2.8;
+      for (let b = 0; b < 3; b++) L.p(GEO.leaf(), shade(W.T.tuft ?? 0x6fbf4a, 0.85 + e() * 0.25), x + (e() - 0.5) * 0.06, 0.36, z + (e() - 0.5) * 0.06, { sx: 0.05, sy: 0.14, sz: 0.05, ry: e() * 6, rx: (e() - 0.5) * 0.6 });
+    }
     L.box(0, 0, 2.2, 1.6, 0, 0.3, { top: true, sound: 'stone' });
-    const drums = (lx, lz, y0, h, turn = {}) => {
-      const n = Math.max(1, Math.round(h / 0.62)), dh = h / n;
-      for (let k = 0; k < n; k++) L.p(GEO.cyl(12), k % 2 ? st : shade(st, 0.95), lx + (d() - 0.5) * 0.03, y0 + dh * (k + 0.5), lz + (d() - 0.5) * 0.03, { sx: 0.31, sy: dh - 0.015, sz: 0.31, ry: d() * 3, tint: k === n - 1 ? mt : footTint(0.93, 1.02), ...turn });
-      for (let k = 1; k < n; k++) L.p(GEO.cyl(12), dark, lx, y0 + dh * k, lz, { sx: 0.285, sy: 0.03, sz: 0.285 });
+    // a column's shaft from y0, h tall: drums of a fluted column narrowing a little as it rises (swelling at its
+    // middle), each turned a little out of true; broken: the top drum ends in a jagged break
+    const shaft = (lx, lz, y0, h, H, broken) => {
+      const n = Math.max(1, Math.round(h / 0.62)), dh = h / n, rAt = (y) => 0.31 * (1 - 0.12 * (y / H) + 0.03 * Math.sin((Math.PI * y) / H));
+      for (let k = 0; k < n; k++) {
+        const ya = dh * k, yb = dh * (k + 1), last = k === n - 1;
+        L.own(drumGeo(rAt(ya), rAt(yb), dh - 0.004, { flutes: fl, broken: last && broken ? 0.16 : 0, ph: e() * 6, low }), k % 2 ? st : shade(st, 0.95),
+          lx + (d() - 0.5) * 0.03, y0 + ya, lz + (d() - 0.5) * 0.03, { ry: d() * 3, tint: last ? mt : footTint(0.93, 1.02) });
+      }
+      return rAt(h);
     };
     const cols = [[-1.6, -1.1, 2.7], [1.6, -1.1, 2.7], [-1.6, 1.1, 1.3], [1.6, 1.1, 0.6], [0, -1.1, 2.7]];
     for (const [lx, lz, h] of cols) {
       L.block(dark, lx, 0.38, lz, 0.82, 0.16, 0.82, { b: 0.035 });
-      L.p(GEO.cyl(12), st, lx, 0.5, lz, { sx: 0.38, sy: 0.09, sz: 0.38 });
-      drums(lx, lz, 0.5, h - 0.2 - (h > 2 ? 0.14 : 0));
+      L.own(turnedGeo(BASE, seg), st, lx, 0.46, lz, { tint: mt });
+      shaft(lx, lz, 0.5, h - 0.2 - (h > 2 ? 0.14 : 0), h - 0.34, h < 2);
       if (h > 2) {
-        L.p(GEO.taper(12, 0.72), st, lx, 0.3 + h - 0.09, lz, { sx: 0.42, sy: 0.14, sz: 0.42, rx: Math.PI });
+        L.own(turnedGeo(ECHINUS, seg), st, lx, 0.3 + h - 0.155, lz, { tint: footTint(0.9, 1.04) });
         L.block(dark, lx, 0.3 + h + 0.08, lz, 0.84, 0.16, 0.84, { b: 0.035, tint: mt });
       } else {
-        // broken off: a tilted stub on top
-        L.p(GEO.cyl(10), st, lx + 0.04, 0.3 + h + 0.03, lz, { sx: 0.3, sy: 0.16, sz: 0.3, rx: 0.2, rz: 0.12, tint: mt });
+        // what broke off lies at its foot
+        const a = Math.atan2(-lx, -lz) + (e() - 0.5) * 0.8, fx = lx + Math.sin(a) * 0.62, fz = lz + Math.cos(a) * 0.62;
+        L.own(drumGeo(0.2, 0.19, 0.2, { flutes: fl, broken: 0.08, ph: e() * 6, low }).translate(0, -0.1, 0), shade(st, 0.97), fx, 0.3 + 0.19, fz,
+          { rz: Math.PI / 2, ry: a + Math.PI / 2 + (e() - 0.5), tint: mt });
       }
       L.box(lx, lz, 0.34, 0.34, 0.3, 0.3 + h, { top: h < 2, sound: 'stone' });
     }
-    // the beam: three long stones, moss lying on them
-    for (const [t, w] of [[-1.38, 1.34], [0, 1.4], [1.38, 1.34]]) L.block(t ? st : shade(st, 0.94), t, 3.3, -1.1, w, 0.4, 0.7, { b: 0.045, tint: mt });
-    L.block(dark, 0, 3.54, -1.1, 4.3, 0.1, 0.84, { b: 0.03, tint: mt });
-    if (o.glow) L.p(GEO.box(), o.glow, 0, 3.3, -0.74, { sx: 2.4, sy: 0.08, sz: 0.02, kind: 'glow' });
-    // the fallen column, in three pieces, and rubble
+    // the entablature: an architrave of three long stones with a fascia along it, a frieze of triglyphs, a cornice
+    // over a row of dentils, moss lying on top
+    for (const [t, w] of [[-1.38, 1.34], [0, 1.4], [1.38, 1.34]]) {
+      L.block(t ? st : shade(st, 0.94), t, 3.2, -1.1, w, 0.2, 0.68, { b: 0.03 });
+      L.block(t ? shade(st, 0.97) : shade(st, 0.92), t, 3.4, -1.1, w, 0.2, 0.62, { b: 0.025, tint: mt });
+    }
+    L.block(shade(st, 0.96), 0, 3.285, -1.1, 4.12, 0.03, 0.72, { b: 0.01 });
+    for (const sz of [-1, 1]) for (let i = 0; i <= 5; i++) {
+      const x = -2.0 + i * 0.8;
+      L.block(shade(st, 1.02), x, 3.4, -1.1 + sz * 0.325, 0.16, 0.19, 0.04, { b: 0.008 });
+      if (!low) for (const gx of [-0.027, 0.027]) L.p(GEO.box(), dark, x + gx, 3.4, -1.1 + sz * 0.347, { sx: 0.018, sy: 0.17, sz: 0.008 });
+      // (in the worlds of light, a glowing tablet in each metope)
+      if (o.glow && i < 5) L.p(GEO.box(), o.glow, x + 0.4, 3.4, -1.1 + sz * 0.315, { sx: 0.24, sy: 0.12, sz: 0.02, kind: 'glow' });
+    }
+    if (!low) for (const sz of [-1, 1]) for (let i = 0; i < 29; i++) L.p(GEO.box(), shade(st, 0.97), -2.02 + i * 0.1445, 3.525, -1.1 + sz * 0.37, { sx: 0.06, sy: 0.05, sz: 0.06 });
+    L.block(dark, 0, 3.6, -1.1, 4.4, 0.1, 0.88, { b: 0.03, tint: mt });
+    // ivy winding up a column where grass grows
+    if (green && !low) {
+      const ivy = mix(W.T.tuft ?? 0x5a9a4a, 0x1c4a30, 0.6), vine = [];
+      for (let y = 0.62, i = 0; y < 2.7; y += 0.1, i++) {
+        const a = -0.9 + y * 1.1, r = 0.31 * (1 - 0.12 * ((y - 0.5) / 2.36)) + 0.025, p = new THREE.Vector3(1.6 + Math.sin(a) * r, y, -1.1 + Math.cos(a) * r);
+        vine.push(p);
+        if (y < 0.7) continue;
+        for (const sd of [-1, 1]) {
+          const la = a + sd * (0.22 + e() * 0.1);
+          L.p(ivyLeaf(), shade(ivy, 0.82 + e() * 0.36), 1.6 + Math.sin(la) * (r + 0.01), y + 0.03 * sd, -1.1 + Math.cos(la) * (r + 0.01), { sx: 0.14, sy: 0.14, sz: 0.14, ry: la, rx: -0.2, rz: sd * (1.8 + e() * 0.7) });
+        }
+      }
+      L.own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vine), 30, 0.012, 3, false), shade(ivy, 0.7), 0, 0, 0, { kind: 'fx' });
+    }
+    // the fallen column, in three drums, the far one broken; and rubble
     for (let k = 0; k < 3; k++) {
-      const t = (k - 1) * 0.8;
-      L.p(GEO.cyl(12), k % 2 ? st : shade(st, 0.95), 0.3 + Math.cos(0.3) * t, 0.6, 1.9 - Math.sin(0.3) * t, { sx: 0.3, sy: 0.74 - (k === 2 ? 0.14 : 0), sz: 0.3, rz: Math.PI / 2, ry: 0.3, tint: mt });
+      const t = (k - 1) * 0.8, len = 0.74 - (k === 2 ? 0.14 : 0);
+      const g = drumGeo(0.3, 0.3, len, { flutes: fl, broken: k === 2 ? 0.14 : 0, ph: e() * 6, low }).translate(0, -len / 2, 0).rotateY(e() * 3);
+      L.own(g, k % 2 ? st : shade(st, 0.95), 0.3 + Math.cos(0.3) * t, 0.6, 1.9 - Math.sin(0.3) * t, { rz: Math.PI / 2, ry: 0.3, tint: mt });
     }
     for (let k = 0; k < 5; k++) { const a = d() * 6.283, r = 2.2 + d() * 0.9; L.p(GEO.rock(), k % 2 ? st : dark, Math.sin(a) * r * 1.1, 0.08, Math.cos(a) * r * 0.8, { sx: 0.2 + d() * 0.14, sy: 0.13, sz: 0.18, ry: d() * 6, tint: mt }); }
+    // squared blocks fallen from the entablature
+    if (!low) for (let k = 0; k < 3; k++) {
+      const a = 2.4 + k * 0.7 + e() * 0.4, r = 2.6 + e() * 0.5;
+      L.block(shade(st, 0.9 + e() * 0.1), Math.sin(a) * r * 1.1, 0.1, Math.cos(a) * r * 0.8, 0.36 + e() * 0.2, 0.2, 0.3, { b: 0.03, ry: e() * 3, rz: (e() - 0.5) * 0.2, tint: mt });
+    }
     L.skirt(0, 0, 2.9);
     L.box(0.3, 1.9, 1.1, 0.35, 0, 0.9, { top: true, sound: 'stone' });
   },

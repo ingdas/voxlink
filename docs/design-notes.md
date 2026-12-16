@@ -833,6 +833,16 @@ islands against the build before each change.
   hangs from a low bough of its own on ropes looped round it and knotted under a bevelled seat that lies along the
   bough, and fallen leaves lie in the grass. Same collider. Phones get coarser shapes, two forks on bare boughs and
   no sprays, rope loops or fallen leaves.
+- **The ruined colonnade** (seven islands) is classical now: the columns are fluted (`drumGeo`: hollow grooves
+  between sharp arrises, narrowing as they rise with a slight swell), stacked in drums with a dark joint between
+  each and each drum turned a little out of true, on turned attic bases (`turnedGeo`), the whole ones under Doric
+  capitals with rings below a swelling echinus. They carry an entablature: an architrave with a fascia, a frieze
+  of grooved triglyphs (glowing tablets between them in the worlds of light), and a cornice over a row of dentils.
+  The broken columns end in a jagged break, a broken chunk lying beside them on the plinth; the fallen column is
+  three fluted drums, the far one broken. Where grass grows it comes up in the plinth's joints and ivy winds up a
+  column; squared blocks from the entablature lie in the grass. Same colliders, and the decoration source is drawn
+  exactly as before (the trees after it look the same). Phones get eight flutes, coarser turnings, and no
+  dentils, triglyph grooves, grass, ivy or fallen blocks.
 
 ### Places, Kubo, the sky and the sea
 
