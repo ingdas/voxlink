@@ -949,3 +949,10 @@ islands against the build before each change.
   on chamfered posts with pointed caps, like the Keeper's Isle's. The way out on the south path is a true portal arch
   now, the same ring of stones as every world's, on a slab with a step at each side, where it was a ring of boxes; its
   sign is bevelled and hangs from two iron brackets on the keystone. Phones get fewer sides.
+- **Clouds.** Each cloud is one soft shape, where it was a cluster of separate faceted balls: a broad base, a row of
+  big round puffs on it, smaller ones riding on their shoulders and between them, and a puff at each end, their
+  skins inside one another left out and a little darker in the folds where they meet (`Lumps`). Each cloud is cut
+  off level underneath and shaded from the world's cloud colour on top down to a duller one below. Their light
+  keeps the toon's three steps with soft edges between them, so a puff shades round with no hard bands. All of a
+  world's clouds are still one mesh, and they lie where they did (`addClouds` in `js/world-sky.js`). Phones get
+  coarser puffs and none of the small ones.

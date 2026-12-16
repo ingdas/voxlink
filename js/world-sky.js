@@ -2,7 +2,7 @@
 // (moon and ringed planet, storm vortex with its eye, a sea of clouds). All un-outlined (LAYER_FX).
 import * as THREE from 'three';
 import { toon, LAYER_FX } from './render.js';
-import { sharedDot } from './world-kit.js';
+import { sharedDot, Lumps, seeded } from './world-kit.js';
 import { mulberry32 } from './voxels.js';
 
 const skyVert = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
@@ -246,4 +246,106 @@ function addCloudSea(group, updaters, cfg) {
   sea.layers.set(LAYER_FX);
   group.add(sea);
   updaters.push((dt, t) => { u.time.value = t; });
+}
+
+// ---------- the drifting clouds ----------
+// the clouds' light: the toon's three steps with soft edges between them, so a puff shades round with no hard band
+let soft = null;
+function softSteps() {
+  if (soft) return soft;
+  const n = 64, data = new Uint8Array(n * 4), ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < n; i++) {
+    const x = i / (n - 1), v = 105 + 73 * ss(0.3, 0.5, x) + 77 * ss(0.62, 0.86, x);
+    data.set([v, v, v, 255], i * 4);
+  }
+  soft = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat);
+  soft.minFilter = soft.magFilter = THREE.LinearFilter;
+  soft.generateMipmaps = false;
+  soft.needsUpdate = true;
+  return soft;
+}
+
+// A world's clouds in a slowly turning ring round it, all one mesh. Each cloud is one soft shape (Lumps: the puffs'
+// skins hidden inside one another left out, a little darker in the folds between them): a broad base, a row of big
+// round puffs on it with smaller ones riding on their shoulders and between them, and a puff at each end; flat
+// underneath where the base is cut off level, shaded from the world's cloud colour on top down to a duller one below.
+// Where the puffs lie draws from `rng` exactly as the plain clouds did (count, order and all); the smaller puffs and
+// the turn of each lump draw from a source of their own.
+export function addClouds(W, T, rng, group, updaters, quality) {
+  const nClouds = W.clouds ?? 14;
+  if (!nClouds) return;
+  const lo = quality === 'low', hi = lo ? 1 : 2, d = seeded(nClouds * 7 + 3);
+  const lit = new THREE.Color(T.clouds ?? 0xffffff), under = lit.clone().multiplyScalar(0.86).offsetHSL(0.02, 0.04, 0);
+  const shadow = lit.clone().multiplyScalar(0.8).offsetHSL(0.03, 0.05, 0);
+  const pos = [], nor = [], col = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+  for (let i = 0; i < nClouds; i++) {
+    const n = 3 + Math.floor(rng() * 3);
+    const th = rng() * Math.PI * 2, r = (W.cloudR ?? 70) + rng() * 70;
+    const cy = (W.cloudY ?? 16) + rng() * 22;
+    const big = W.cloudScale ?? 1;
+    // the puffs lie along the ring (so a cloud faces the island broadside)
+    const tx = -Math.sin(th), tz = Math.cos(th), ox = Math.cos(th), oz = Math.sin(th);
+    const L = new Lumps(0.3);
+    const lump = (off, up, out, sx, sy, sz, c, detail) => {
+      E.set((d() - 0.5) * 0.3, th + d() * 6.28, (d() - 0.5) * 0.3);
+      M.compose(V.set(Math.cos(th) * r + tx * off + ox * out, cy + up, Math.sin(th) * r + tz * off + oz * out), Q.setFromEuler(E), S.set(sx, sy, sz));
+      L.add(Math.floor(d() * 4), M, c, detail);
+    };
+    // a broad base, a row of big puffs on it and smaller ones riding on top and at the ends
+    lump(0, -0.9 * big, 0, (n * 1.45 + 1.2) * big, 0.75 * big, 2.3 * big, under, hi);
+    const tops = [];
+    for (let k = 0; k < n; k++) {
+      const s = (2.2 + rng() * 2.2) * big;
+      const off = (k - (n - 1) / 2) * 2.6 * big + rng();
+      const up = rng() * 1.2 * big;
+      lump(off, up, 0, s * 1.2, s * 0.8, s, lit, hi);
+      tops.push([off, up, s]);
+      if (rng() < 0.75) {
+        const t = s * (0.5 + rng() * 0.25);
+        lump(off + (rng() - 0.5) * s, s * 0.55 + rng() * 0.4 * big, (rng() - 0.5) * s * 0.7, t * 1.15, t * 0.85, t, lit, hi);
+      }
+    }
+    for (const e of [-1, 1]) { const t = (1.2 + rng() * 0.8) * big; lump(e * (n / 2 * 2.6 + 0.9) * big, -0.25 * big, 0, t * 1.3, t * 0.7, t, under, 1); }
+    // smaller puffs on the big ones' shoulders, towards the island and away from it, and between them on top
+    if (!lo) for (const [off, up, s] of tops) {
+      const t = s * (0.34 + d() * 0.14), side = d() < 0.5 ? -1 : 1;
+      lump(off + (d() - 0.5) * s * 0.6, up + s * 0.28, side * s * 0.62, t * 1.1, t * 0.85, t, lit, 1);
+    }
+    if (!lo) for (let k = 0; k < tops.length - 1; k++) {
+      const [o0, u0, s0] = tops[k], [o1, u1, s1] = tops[k + 1], t = Math.min(s0, s1) * (0.42 + d() * 0.12);
+      lump((o0 + o1) / 2, (u0 + u1) / 2 + Math.min(s0, s1) * 0.5, (d() - 0.5) * 0.6, t * 1.15, t * 0.85, t, lit, 1);
+    }
+    const g = L.geometry(0.12), pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color;
+    // cut off level underneath, and shaded from the top down
+    const floor = cy - 1.3 * big, top = cy + 3.4 * big;
+    for (let v = 0; v < pa.count; v++) {
+      let y = pa.getY(v);
+      if (y < floor) {
+        pa.setY(v, (y = floor));
+        V.fromBufferAttribute(na, v).lerp(S.set(0, -1, 0), 0.85).normalize();
+        na.setXYZ(v, V.x, V.y, V.z);
+      }
+      const h = Math.min(1, Math.max(0, (y - floor) / (top - floor)));
+      C.copy(shadow).lerp(lit, Math.min(1, h * 1.8));
+      ca.setXYZ(v, ca.getX(v) / Math.max(lit.r, 1e-3) * C.r, ca.getY(v) / Math.max(lit.g, 1e-3) * C.g, ca.getZ(v) / Math.max(lit.b, 1e-3) * C.b);
+    }
+    pos.push(...pa.array); nor.push(...na.array); col.push(...ca.array);
+    g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const cm = new THREE.Mesh(geo, toon(0xffffff, { fog: false, vertexColors: true, gradientMap: softSteps() }));
+  cm.frustumCulled = false;
+  const cloudRing = new THREE.Group();
+  cloudRing.add(cm);
+  group.add(cloudRing);
+  const spin = (W.cloudSpin ?? 0.006) * (rng() < 0.5 ? 1 : -1);
+  // cloudFollow: how much of the way the ring's middle follows you across the ground (the archipelago's hub)
+  const follow = W.cloudFollow ?? 0;
+  updaters.push((dt, t, cam) => {
+    cloudRing.rotation.y += spin * dt;
+    if (follow && cam) cloudRing.position.set(cam.x * follow, 0, cam.z * follow);
+  });
 }
