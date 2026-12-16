@@ -419,11 +419,11 @@ function renderFocus(info) {
 let kuboTimer = 0;
 // urgent: said right away (otherwise a line waits for the one Kubo is saying)
 function kuboSays(msg, urgent = false) {
-  if (ctx.companion?.active()) { ctx.companion.say(msg, urgent); audio.tone({ f: 660, f2: 880, type: 'triangle', dur: 0.12, vol: 0.06 }); return; }
+  if (ctx.companion?.active()) { ctx.companion.say(msg, urgent); return; } // (he babbles as the line shows: companion.js)
   const el = $('kubo-bark');
   el.querySelector('p').innerHTML = msg;
   el.classList.add('show');
-  audio.tone({ f: 660, f2: 880, type: 'triangle', dur: 0.12, vol: 0.06 });
+  audio.babble?.(msg);
   clearTimeout(kuboTimer);
   kuboTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
@@ -668,7 +668,7 @@ function talk(lines, done) {
     clearInterval(timer);
     timer = setInterval(() => {
       shown += 1;
-      if (shown % 3 === 0) audio.tone({ f: 520 + Math.random() * 160, type: 'triangle', dur: 0.04, vol: 0.035 });
+      if (shown % 4 === 0) audio.syllable?.();
       renderUpTo(shown);
       if (shown >= plain) finish();
     }, 22);

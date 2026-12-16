@@ -1372,6 +1372,17 @@ sake, and cheap enough for phones.
 
 ### New sounds
 
+- **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a
+  world's welcome, each tutorial step, his lines on the Keeper's Isle and in the Garden) he babbles a few soft
+  syllables, never words: two for a short line, up to five for a long one, the way a small creature answers. A
+  statement falls at the end, a question rises, an exclamation sits a step higher. His voice is a small, round, hollow
+  "oo-ah" in the range of a soprano's top octave, each syllable scooping up into its note, a touch brighter as it
+  starts and mellowing as it dies, and its notes come from the pentatonic of the world's music, so he always talks in
+  the key of where you are. It replaces a little rising beep that played when a line was asked for (even when it then
+  waited its turn), and it is about as loud. On the talk screen (his longer speeches, typed out letter by letter) the
+  same voice chatters along with the typing, a syllable every four letters wandering a step or two up and down,
+  where it was a stream of short beeps at random pitches; a pause starts a new phrase.
+
 ### Ambience
 
 ### Music and mix

@@ -70,7 +70,7 @@ export function init(c) {
       coachHtml = html;
       // screen readers hear the tutorial steps too (once per step, not every progress tick)
       const plain = html.replace(/<span class="coach-bar">.*?<\/span>/g, '').replace(/<[^>]+>/g, '').trim();
-      if (plain && plain !== lastCoach) { lastCoach = plain; live.textContent = plain; }
+      if (plain && plain !== lastCoach) { lastCoach = plain; live.textContent = plain; ctx.audio.babble?.(plain); }
     },
     // a control that isn't unlocked yet: shake the bubble, wiggle Kubo
     nudge() { nudgeT = 0.45; box.classList.remove('nudge'); void box.offsetWidth; box.classList.add('nudge'); },
@@ -95,7 +95,7 @@ export function init(c) {
   ctx.hooks.frame.push((g, dt) => update(g, dt));
 }
 
-function speak(msg) { bark = msg; barkLeft = readTime(msg); barkAge = 0; hold = false; live.textContent = msg.replace(/<[^>]+>/g, ''); }
+function speak(msg) { bark = msg; barkLeft = readTime(msg); barkAge = 0; hold = false; live.textContent = msg.replace(/<[^>]+>/g, ''); ctx.audio.babble?.(msg); }
 
 // Kubo himself, shared by the companion and the Garden's big Kubo (s: his size, 0.56 m on the islands): a soft
 // cube with rounded edges and corners (smooth-shaded, so the toon steps run round them), a shade warmer and deeper
