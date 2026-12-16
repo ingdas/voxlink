@@ -1581,7 +1581,7 @@ function cove(W) {
     return !W.spawnPath(px, pz, 1) && land(px, pz) < -1.5 && W.flatAt(px, pz, 1.1, 0.01) !== null && !W.blocked(px, pz, 1.2, 0, 2);
   }, (x, z) => {
     const h = 3.6 + rng() * 0.5, d = Math.hypot(x, z);
-    tower(W, x, z, 2.2, 2.2, h, 0, 0, 0, 0, { body: T.cliff, cap: T.cap, lines: T.dirt, sound: 'stone' });
+    rockStack(W, x, z, h);
     stacks.push({ x, z });
     W.obstacles.push({ x, z, r: 1.8 });
     const ry = Math.atan2(x, z);
@@ -1968,6 +1968,65 @@ function hub(W) {
   // the world's own clouds (the hub holds the whole archipelago's sky), their ring following you most of the way
   // round it so every island has them about as near as a lone island would
   Object.assign(W, SKIES[lay] || {}, { cloudFollow: 0.75 });
+}
+
+// One course of rock in a stack: a slab whose outline is a rounded square (p: how square, 2 a circle) of half-size r,
+// its edge wandering a little, from y0 up to y1, its top edge bevelled by b and its foot drawn in a little (so each
+// course overhangs the one below it), every face cut flat. d: the random source for its edge.
+function strataGeo(r, y0, y1, p, b, d, n = 14, foot = 0.94) {
+  const pos = [], ph = d() * 6.283, wob = [0, 1, 2].map(() => d() * 6.283);
+  const ring = (k, rad, y) => {
+    const a = ph + (k / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    const sq = Math.pow(Math.pow(Math.abs(c), p) + Math.pow(Math.abs(s), p), -1 / p);
+    const w = 1 + 0.05 * Math.sin(a * 3 + wob[0]) + 0.035 * Math.sin(a * 5 + wob[1]) + 0.025 * Math.sin(a * 7 + wob[2]);
+    return [c * sq * w * rad, y, s * sq * w * rad];
+  };
+  const quad = (A, B, C, D) => pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+  for (let k = 0; k < n; k++) {
+    const t0 = ring(k, r - b, y1), t1 = ring(k + 1, r - b, y1), e0 = ring(k, r, y1 - b), e1 = ring(k + 1, r, y1 - b), f0 = ring(k, r * foot, y0), f1 = ring(k + 1, r * foot, y0);
+    pos.push(0, y1, 0, ...t1, ...t0);
+    quad(t0, t1, e1, e0);
+    quad(e0, e1, f1, f0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// A rock stack on the beach to bounce up to, its top at h over its square collider (2.36 m across, as tower's): a
+// broad foot, courses of rock each a shade of its own and drawn in at its foot so the next overhangs it, a dark seam
+// between two, and a cap of turf over the top that spills over its edge in soft drapes, boulders round its foot. Draws
+// from W.drng as tower did (count and all), its shapes from a source of its own.
+function rockStack(W, x, z, h) {
+  const { T } = W, r = W.drng, d = seeded(Math.round(x * 73 + z * 31) + 11), lo = W.quality === 'low', n = lo ? 10 : 14, P = 5;
+  for (let k = 0; k < 33; k++) r();
+  const M = (y = 0, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(1, 1, 1));
+  const cliff = T.cliff, foot = footTint(0.74, 1.06);
+  W.B.own(strataGeo(1.5, -0.1, 0.55, 4, 0.12, d, n + 2, 1.04), shade(cliff, 0.86), M(), 'solid', foot);
+  // the courses between the foot and the turf, each its own height, shade and turn
+  const top = h - 0.22, cuts = [0.55];
+  for (let y = 0.55; y < top - 0.9;) { y += 0.62 + d() * 0.38; cuts.push(Math.min(y, top - 0.5)); }
+  cuts.push(top);
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const y0 = cuts[i], y1 = cuts[i + 1], rr = 1.24 + d() * 0.07;
+    W.B.own(strataGeo(rr, y0, y1, P, 0.09, d, n, 0.94), shade(cliff, i % 2 ? 1.02 : 0.93 + d() * 0.05), M(0, (d() - 0.5) * 0.3), 'solid', footTint(0.86, 1.06));
+    // a dark seam where one course sits on the next
+    if (i > 0) W.B.own(strataGeo(rr * 0.9, y0 - 0.03, y0 + 0.04, P, 0.01, d, n, 1), T.dirt, M(), 'solid');
+  }
+  // the turf over the top (its top at h), spilling over the edge in soft drapes of darker green
+  W.B.own(strataGeo(1.34, top, h, P, 0.06, d, n, 0.97), shade(T.cap, 0.84), M(), 'solid', capTint(T.cap, 0.55, 0.9));
+  if (!lo) for (let k = 0; k < 13; k++) {
+    const a = (k / 13) * 6.283 + d() * 0.3, c = Math.cos(a), s = Math.sin(a), sq = Math.pow(Math.pow(Math.abs(c), P) + Math.pow(Math.abs(s), P), -1 / P), L = 0.08 + d() * 0.12;
+    putL(W, GEO.mound(), shade(T.cap, 0.8), x + c * sq * 1.28, top + 0.03 - L * 0.3, z + s * sq * 1.28, { sx: 0.34 + d() * 0.14, sy: 0.1, sz: L, ry: -a + Math.PI / 2, rx: Math.PI / 2, tint: footTint(0.82, 1.02) });
+  }
+  // boulders fallen round its foot
+  for (let k = 0; k < (lo ? 2 : 4); k++) {
+    const a = d() * 6.283, ss = 0.22 + d() * 0.22;
+    put(W, GEO.rock(), shade(cliff, 0.84 + d() * 0.12), x + Math.cos(a) * 1.72, ss * 0.35, z + Math.sin(a) * 1.72, { sx: ss * 1.2, sy: ss * 0.75, sz: ss, ry: d() * 6, tint: footTint(0.8, 1.04) });
+  }
+  // the collider tower(W, x, z, 2.2, 2.2, h, …) gave it
+  W.box(x - 1.18, 0, z - 1.18, x + 1.18, h, z + 1.18, { top: true, sound: 'stone' });
 }
 
 // where the ways across the hub meet, in the middle of its plaza: a compass rose of stone inlaid a little proud of the

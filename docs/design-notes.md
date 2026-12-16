@@ -1000,3 +1000,10 @@ islands against the build before each change.
   crosses over it, turning slowly and swelling and fading in its own time. Six motes of light circle it on a tilted
   ring, and they fly apart with it when you catch it (`starGeometry`, `flareTexture`, `moteGeometry` in
   `js/sparks.js`). Found-before, pale and mint sparks keep their colours.
+- **The cove's rock stacks.** The stacks the giant clams bounce you up to are piles of rock, where each was a tall
+  box with lines drawn on it: a broad foot spreading onto the sand, then courses of rock of their own heights, each a
+  rounded square with a wandering edge, bevelled along its top, turned a little and a shade of its own, drawn in
+  at its foot so the next course overhangs it, with a dark seam between two. A cap of turf lies over the top and
+  spills over its edge in a soft fringe of darker green, and boulders lie fallen round the foot (`strataGeo`,
+  `rockStack` in `js/world-layouts.js`). The top is as high and as wide as it was, so the clams still land you on it.
+  Phones get fewer sides, no fringe and fewer boulders.
