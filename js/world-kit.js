@@ -793,6 +793,59 @@ export function ivyLeaf() {
   return ivy;
 }
 
+// a lily pad: a round leaf a unit across in radius, lying flat (facing +y) with a notch cut to its middle along +x,
+// a little domed at the middle and turned up at its rim, veins running out from the middle a shade darker, the rim
+// a shade lighter (in its own shades, which multiply its colour). Cached.
+let pad = null;
+export function padGeo() {
+  if (pad) return pad;
+  const n = 18, gap = 0.32, pos = [], col = [], rings = [0, 0.35, 0.75, 1];
+  const at = (a, r) => [Math.cos(a) * r, 0.04 * (1 - r) ** 2 + 0.9 * Math.max(0, r - 0.8) ** 2, Math.sin(a) * r];
+  const shadeAt = (j, r) => (j % 2 ? 0.92 : 1) * (0.92 + 0.14 * r);
+  for (let j = 0; j < n; j++) {
+    const a0 = gap / 2 + ((Math.PI * 2 - gap) * j) / n, a1 = gap / 2 + ((Math.PI * 2 - gap) * (j + 1)) / n;
+    for (let i = 0; i < rings.length - 1; i++) {
+      const r0 = rings[i], r1 = rings[i + 1], k0 = shadeAt(j, r0), k1 = shadeAt(j, r1);
+      const A = at(a0, r0), B = at(a1, r0), C = at(a1, r1), D = at(a0, r1);
+      pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+      col.push(k0, k0, k0, k0, k0, k0, k1, k1, k1, k0, k0, k0, k1, k1, k1, k1, k1, k1);
+    }
+  }
+  pad = new THREE.BufferGeometry();
+  pad.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  pad.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  smoothNormals(pad, 60);
+  pad.userData.shared = true;
+  return pad;
+}
+// a blade of a reed or a rush: a unit long up +y, 0.1 wide at its foot and pointed, bending over towards +z as it
+// rises; seen from both sides. Cached.
+let blade = null;
+export function bladeGeo() {
+  if (blade) return blade;
+  const m = 5, pos = [];
+  const at = (t, s) => [s * 0.05 * (1 - t), t * (1 - 0.15 * t * t), 0.38 * t * t];
+  for (let i = 0; i < m; i++) {
+    const t0 = i / m, t1 = (i + 1) / m, A = at(t0, -1), B = at(t0, 1), C = at(t1, 1), D = at(t1, -1);
+    pos.push(...A, ...B, ...C, ...A, ...C, ...D, ...A, ...C, ...B, ...A, ...D, ...C);
+  }
+  blade = new THREE.BufferGeometry();
+  blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  blade.computeVertexNormals();
+  blade.userData.shared = true;
+  return blade;
+}
+
+// A cattail's head: a velvety sausage, 1 across and 2 long round its middle, rounded at both ends. Cached.
+let cattail = null;
+export function cattailGeo() {
+  if (cattail) return cattail;
+  cattail = new THREE.CapsuleGeometry(0.5, 1, 2, 6);
+  cattail.deleteAttribute('uv');
+  cattail.userData.shared = true;
+  return cattail;
+}
+
 // A standing stone, worn by the weather: a block w × h × d standing on y = 0, its edges rounded (radius r), narrowing
 // to `top` of its width at the top and leaning `lean` (sideways, as a share of h), its top domed by `dome` and
 // tilted by `tilt` (metres from side to side), its sides wavering in and out by up to `waver` of its width (each

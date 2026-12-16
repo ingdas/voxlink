@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -139,66 +139,134 @@ function meadow(W) {
     }
   }
   if (pond) {
-    const { px, pz, rp } = pond, d = W.drng;
-    const area = [px - rp * 1.5, pz - rp * 1.5, px + rp * 1.5, pz + rp * 1.5];
-    W.B.add(topGeometry(contours((x, z) => pond.sd(x, z) + 0.02, ...area, 0.3), -0.3), 0x6fd6ec, null, 'fx');
-    // the middle is deeper
-    W.B.add(topGeometry(contours((x, z) => pond.sd(x, z) + rp * 0.34, ...area, 0.3), -0.28), 0x45b9e0, null, 'fx');
-    // stones round the rim (not where the bridge lands)
+    const { px, pz, rp } = pond, d = W.drng, low = W.quality === 'low';
+    const e = seeded(((seed | 0) * 7919) ^ Math.round(px * 97) ^ (Math.round(pz * 89) * 131) ^ 0x90d);
+    const area = [px - rp * 1.5, pz - rp * 1.5, px + rp * 1.5, pz + rp * 1.5], res = low ? 0.3 : 0.2;
+    // the water: a pale line at the shore, then deeper and deeper blue towards the middle
+    const bands = [[0.02, 0xcff3f7, -0.3], [0.1, 0x8fdff0, -0.297], [0.5, 0x66cfe9, -0.294], [rp * 0.42, 0x4cbde3, -0.291], [rp * 0.66, 0x3daad9, -0.288]];
+    const water = low ? [[0.02, 0x8fdff0, -0.3], bands[2], bands[4]] : bands;
+    // each band a ring round the next (the deepest a pool), so no water is drawn twice
+    water.forEach(([inset, c, y], i) => {
+      const next = water[i + 1]?.[0], sd = next === undefined ? (x, z) => pond.sd(x, z) + inset : (x, z) => Math.max(pond.sd(x, z) + inset, -(pond.sd(x, z) + next) - 0.01);
+      W.B.add(topGeometry(contours(sd, ...area, res), y), c, null, 'fx');
+    });
+    // the bank: wet and darker just round the water
+    W.B.add(topGeometry(contours((x, z) => Math.max(pond.sd(x, z) - 0.32, -pond.sd(x, z)), ...area, res), 0.006), mix(shade(T.grass, 0.85), T.dirt, 0.1), null, 'fx');
+    // rings spreading on the water here and there
+    if (!low) for (let k = 0; k < 3; k++) {
+      const a = e() * 6.283, r = Math.sqrt(e()) * rp * 0.7, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
+      if (Math.abs(z - pz) < 1.1) continue;
+      for (const rr of [0.16, 0.3]) W.B.own(new THREE.RingGeometry(rr, rr + 0.014, 24).rotateX(-Math.PI / 2).translate(x, -0.285, z), 0x9fe2f0, null, 'fx');
+    }
+    // stones round the rim (not where the bridge lands), wet and mossy, pebbles between them
     for (let k = 0; k < 22; k++) {
       const a = (k / 22) * Math.PI * 2 + d() * 0.2, rr = pond.sd.radiusAt(a) + 0.12 + d() * 0.12;
       const x = px + Math.cos(a) * rr, z = pz + Math.sin(a) * rr, ss = 0.14 + d() * 0.16;
       if (Math.abs(z - pz) < 1.25 || d() < 0.2) continue;
-      put(W, GEO.rock(), shade(T.rock, 0.9 + d() * 0.16), x, 0.02, z, { sx: ss * 1.25, sy: ss * 0.7, sz: ss, ry: d() * 6, tint: capTint(mix(T.rock, T.tuft, 0.5), 0.6, 0.9) });
+      put(W, GEO.rock(), shade(T.rock, 0.9 + d() * 0.16), x, 0.02, z, { sx: ss * 1.25, sy: ss * 0.7, sz: ss, ry: d() * 6, tint: capTint(mix(T.rock, T.tuft, 0.5), 0.6, 0.78) });
+      if (!low) for (let i = 0; i < 2; i++) {
+        const pa = a + (e() - 0.5) * 0.25, pr = rr + (e() - 0.4) * 0.3, ps = 0.04 + e() * 0.04;
+        put(W, GEO.bead(), shade(T.rock, 0.8 + e() * 0.3), px + Math.cos(pa) * pr, 0.0, pz + Math.sin(pa) * pr, { sx: ps * 1.3, sy: ps * 0.6, sz: ps, ry: e() * 6 });
+      }
     }
     W.skirts.push({ x: px, z: pz, y: 0, r: rp + 0.45 });
-    // lily pads, some with a flower
+    // lily pads, turned up a little at the rim, veined; water lilies open on some, buds on others
     for (let i = 0; i < 9; i++) {
       const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * rp * 0.8;
       const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
       if (Math.abs(z - pz) < 1.1) continue;
       const s = 0.35 + rng() * 0.25, turn = d() * 6.283;
-      // a round leaf with a notch cut out of it
-      W.B.own(new THREE.CylinderGeometry(s, s, 0.03, 9, 1, false, turn, Math.PI * 1.8).translate(x, -0.262, z), i % 2 ? 0x4fae4a : 0x5fbf55, null, 'fx');
+      put(W, padGeo(), i % 2 ? 0x4fae4a : 0x5fbf55, x, -0.282, z, { sx: s, sy: s, sz: s, ry: turn, kind: 'fx' });
+      // smaller pads crowding round it
+      if (!low) for (let k = 0, n = 1 + Math.floor(e() * 2); k < n; k++) {
+        const ca = e() * 6.283, cs = s * (0.45 + e() * 0.3), cr = s + cs * 0.85;
+        const cx = x + Math.cos(ca) * cr, cz = z + Math.sin(ca) * cr;
+        if (pond.sd(cx, cz) > -cs * 0.8 || Math.abs(cz - pz) < 0.95) continue;
+        put(W, padGeo(), shade(i % 2 ? 0x4fae4a : 0x5fbf55, 0.9 + e() * 0.2), cx, -0.283 - k * 0.001, cz, { sx: cs, sy: cs, sz: cs, ry: e() * 6.283, kind: 'fx' });
+      }
       if (rng() < 0.4) {
-        for (let k = 0; k < 6; k++) { const pa = (k / 6) * 6.283; putL(W, GEO.octa(), k % 2 ? 0xff9ec7 : 0xffc2dc, x + Math.cos(pa) * 0.07, -0.19, z + Math.sin(pa) * 0.07, { sx: 0.05, sy: 0.11, sz: 0.035, ry: -pa, rz: -0.6, kind: 'fx' }); }
-        put(W, GEO.ico(), 0xffd23f, x, -0.2, z, { sx: 0.045, sy: 0.045, sz: 0.045, kind: 'fx' });
+        // a water lily: an outer ring of pale petals opening wide, an inner ring of pinker ones cupped, a golden heart
+        const fy = -0.24, t0 = e() * 6.283;
+        for (let k = 0; k < (low ? 6 : 8); k++) {
+          const pa = t0 + (k / (low ? 6 : 8)) * 6.283;
+          putL(W, GEO.leaf(), 0xffe4ef, x + Math.cos(pa) * 0.09, fy + 0.02, z + Math.sin(pa) * 0.09, { sx: 0.1, sy: 0.21, sz: 0.1, ry: -pa + Math.PI / 2, rx: -1.0, kind: 'fx' });
+        }
+        if (!low) for (let k = 0; k < 6; k++) {
+          const pa = t0 + 0.3 + (k / 6) * 6.283;
+          putL(W, GEO.leaf(), 0xff9ec7, x + Math.cos(pa) * 0.055, fy + 0.06, z + Math.sin(pa) * 0.055, { sx: 0.07, sy: 0.15, sz: 0.07, ry: -pa + Math.PI / 2, rx: -0.45, kind: 'fx' });
+        }
+        put(W, GEO.bead(), 0xffd23f, x, fy + 0.05, z, { sx: 0.055, sy: 0.04, sz: 0.055, kind: 'fx' });
+      } else if (!low && e() < 0.35) {
+        const bx = x + Math.cos(turn + 3) * s * 0.4, bz = z - Math.sin(turn + 3) * s * 0.4;
+        put(W, GEO.bead(), 0xff9ec7, bx, -0.2, bz, { sx: 0.045, sy: 0.08, sz: 0.045, kind: 'fx' });
+        put(W, GEO.cyl(4), 0x4f9a44, bx, -0.26, bz, { sx: 0.012, sy: 0.06, sz: 0.012, kind: 'fx' });
       }
     }
-    // reeds: a cattail with a couple of long leaves
+    // reeds: a cattail on a slender stem among long arching leaves, and rushes in clumps along the shore
     for (let i = 0; i < 14; i++) {
       const a = rng() * Math.PI * 2;
       const x = px + Math.cos(a) * (rp + 0.1), z = pz + Math.sin(a) * (rp * 0.95);
       if (Math.abs(z - pz) < 1.3) continue;
       const h = 0.7 + rng() * 0.5;
-      put(W, GEO.cyl(4), 0x5a9e48, x, -0.3 + h / 2, z, { sx: 0.03, sy: h, sz: 0.03, kind: 'fx' });
-      put(W, GEO.cyl(6), 0x7a5236, x, -0.3 + h - 0.1, z, { sx: 0.06, sy: 0.22, sz: 0.06, kind: 'fx' });
-      for (let k = 0; k < 2; k++) {
-        const la = d() * 6.283, lh = h * (0.6 + d() * 0.3);
-        putL(W, GEO.cone(4), k ? 0x6cb352 : 0x4f9444, x + Math.cos(la) * 0.1, -0.3 + lh / 2, z + Math.sin(la) * 0.1, { sx: 0.05, sy: lh, sz: 0.018, ry: -la, rz: -0.2 - d() * 0.25, kind: 'fx' });
+      const stand = [[x, z, h, 0, 0]];
+      if (!low) for (let k = 0, n = Math.floor(e() * 2); k < n; k++) {
+        const sa = e() * 6.283, sr = 0.1 + e() * 0.12;
+        stand.push([x + Math.cos(sa) * sr, z + Math.sin(sa) * sr, h * (0.6 + e() * 0.35), (e() - 0.5) * 0.24, (e() - 0.5) * 0.24]);
+      }
+      for (const [cx, cz, ch, lx, lz] of stand) {
+        // leaning a little: the stem, the brown head two thirds of the way up its top, a thin spike above
+        const at = t => [cx + lx * t * ch, -0.3 + t * ch, cz + lz * t * ch];
+        putL(W, GEO.cyl(4), 0x5a9e48, ...at(0.5), { sx: 0.02, sy: ch, sz: 0.02, rx: lz, rz: -lx, kind: 'fx' });
+        putL(W, cattailGeo(), 0x7a5236, ...at(1 - 0.12 / ch), { sx: 0.062, sy: 0.08, sz: 0.062, rx: lz, rz: -lx, tint: footTint(0.82, 1.1) });
+        putL(W, GEO.cyl(4), 0x9a7a52, ...at(1 + 0.05 / ch), { sx: 0.008, sy: 0.1, sz: 0.008, rx: lz, rz: -lx, kind: 'fx' });
+      }
+      for (let k = 0; k < (low ? 2 : 3); k++) {
+        const la = k < 2 ? d() * 6.283 : e() * 6.283, lh = h * (k < 2 ? 0.6 + d() * 0.3 : 0.5 + e() * 0.3);
+        put(W, bladeGeo(), [0x6cb352, 0x4f9444, 0x5fa64a][k], x + Math.cos(la) * 0.03, -0.32, z + Math.sin(la) * 0.03, { sx: 0.9, sy: lh, sz: lh * 0.7, ry: Math.PI / 2 - la, kind: 'fx' });
       }
     }
-    // bridge: a beam on four piles, planks of uneven length, posts with caps, two rails and braces
+    if (!low) for (let i = 0; i < 7; i++) {
+      const a = e() * 6.283, rr = pond.sd.radiusAt(a) + 0.05, x = px + Math.cos(a) * rr, z = pz + Math.sin(a) * rr;
+      if (Math.abs(z - pz) < 1.4) continue;
+      for (let k = 0; k < 5; k++) put(W, bladeGeo(), shade(0x5fa64a, 0.85 + e() * 0.3), x + (e() - 0.5) * 0.12, -0.05, z + (e() - 0.5) * 0.12, { sx: 0.5, sy: 0.4 + e() * 0.35, sz: 0.25, ry: e() * 6.283, kind: 'fx' });
+    }
+    // bridge: two side beams on piles, worn planks of uneven length with chamfered edges, chamfered posts with caps,
+    // two rails and braces
     const { x0, x1, z } = bridge;
     const L = x1 - x0, cx = (x0 + x1) / 2;
-    put(W, GEO.box(), 0x8a5a3c, cx, 0.17, z, { sx: L, sy: 0.12, sz: 1.5 });
+    put(W, GEO.box(), 0x6e4630, cx, 0.17, z, { sx: L, sy: 0.1, sz: 1.3 });
+    for (const s of [-1, 1]) put(W, prismGeo(0.18), 0x8a5a3c, cx, 0.17, z + s * 0.7, { sx: 0.14, sy: 0.16, sz: L, ry: Math.PI / 2, tint: footTint(0.85, 1.04) });
+    let pi = 0;
     for (let x = x0 + 0.25; x < x1; x += 0.5) {
-      const odd = Math.round((x - x0) * 2) % 2;
-      block(W, odd ? 0xc08a5c : 0xb27b50, x, 0.26, z + (d() - 0.5) * 0.06, 0.45, 0.075, 1.58 + d() * 0.1, { b: 0.014, tint: footTint(0.94, 1.03) });
+      const odd = Math.round((x - x0) * 2) % 2, dz = (d() - 0.5) * 0.06, len = 1.58 + d() * 0.1;
+      put(W, plankGeo(pi++), odd ? 0xc08a5c : 0xb27b50, x, 0.26, z + dz, { sx: len, sy: 1.25, sz: 1.04, ry: Math.PI / 2 + (e() - 0.5) * 0.03 });
     }
     const rx0 = pond.px - pond.rp * 1.2 - 0.2, rx1 = pond.px + pond.rp * 1.2 + 0.2;
     for (const s of [-1, 1]) {
       const nP = Math.max(2, Math.round((rx1 - rx0) / 1.3));
       for (let k = 0; k <= nP; k++) {
         const x = rx0 + ((rx1 - rx0) * k) / nP;
-        put(W, GEO.box(), 0x7a4e32, x, 0.65, z + s * 0.8, { sx: 0.14, sy: 0.84, sz: 0.14, tint: footTint(0.82, 1.03) });
-        put(W, GEO.cone(4), 0x8a5a3c, x, 1.13, z + s * 0.8, { sx: 0.125, sy: 0.12, sz: 0.125, ry: Math.PI / 4 });
+        if (k === 0 || k === nP) {
+          // the newel posts at either end: stouter and taller, a moulded cap and a turned knob
+          put(W, prismGeo(0.18, 'post'), 0x7a4e32, x, 0.72, z + s * 0.8, { sx: 0.19, sy: 0.98, sz: 0.19, tint: footTint(0.8, 1.04) });
+          put(W, prismGeo(0.25, 'post'), 0x6e4630, x, 1.24, z + s * 0.8, { sx: 0.24, sy: 0.06, sz: 0.24 });
+          put(W, GEO.cyl(8), 0x8a5a3c, x, 1.29, z + s * 0.8, { sx: 0.07, sy: 0.05, sz: 0.07 });
+          put(W, GEO.ball(low ? 1 : 2), 0x9a6844, x, 1.36, z + s * 0.8, { sx: 0.1, sy: 0.1, sz: 0.1, tint: footTint(0.85, 1.1) });
+        } else {
+          put(W, prismGeo(0.18, 'post'), 0x7a4e32, x, 0.65, z + s * 0.8, { sx: 0.14, sy: 0.84, sz: 0.14, tint: footTint(0.8, 1.04) });
+          put(W, GEO.cone(4), 0x8a5a3c, x, 1.13, z + s * 0.8, { sx: 0.125, sy: 0.12, sz: 0.125, ry: Math.PI / 4 });
+          put(W, GEO.box(), 0x6e4630, x, 1.065, z + s * 0.8, { sx: 0.16, sy: 0.02, sz: 0.16 });
+        }
         // a brace up to the rail
-        if (k < nP) putL(W, GEO.box(), 0x8a5a3c, x + (rx1 - rx0) / nP / 2, 0.66, z + s * 0.8, { sx: 0.05, sy: 0.05, sz: Math.hypot((rx1 - rx0) / nP, 0.5) - 0.1, ry: Math.PI / 2, rx: (k % 2 ? 1 : -1) * Math.atan2(0.5, (rx1 - rx0) / nP) });
+        if (k < nP) putL(W, prismGeo(0.2), 0x8a5a3c, x + (rx1 - rx0) / nP / 2, 0.66, z + s * 0.8, { sx: 0.05, sy: 0.05, sz: Math.hypot((rx1 - rx0) / nP, 0.5) - 0.1, ry: Math.PI / 2, rx: (k % 2 ? 1 : -1) * Math.atan2(0.5, (rx1 - rx0) / nP) });
       }
-      put(W, GEO.box(), 0xc08a5c, (rx0 + rx1) / 2, 1.0, z + s * 0.8, { sx: rx1 - rx0 + 0.2, sy: 0.1, sz: 0.12 });
-      put(W, GEO.box(), 0xb27b50, (rx0 + rx1) / 2, 0.42, z + s * 0.8, { sx: rx1 - rx0, sy: 0.07, sz: 0.07 });
-      for (const e of [rx0 + 0.5, rx1 - 0.5]) put(W, GEO.cyl(7), 0x6b4a36, e, -0.2, z + s * 0.62, { sx: 0.11, sy: 0.75, sz: 0.11 });
+      put(W, prismGeo(0.2), 0xc08a5c, (rx0 + rx1) / 2, 1.0, z + s * 0.8, { sx: 0.12, sy: 0.1, sz: rx1 - rx0 + 0.2, ry: Math.PI / 2 });
+      put(W, prismGeo(0.2), 0xb27b50, (rx0 + rx1) / 2, 0.42, z + s * 0.8, { sx: 0.07, sy: 0.07, sz: rx1 - rx0, ry: Math.PI / 2 });
+      for (const ex of [rx0 + 0.5, rx1 - 0.5]) {
+        put(W, GEO.cyl(7), 0x6b4a36, ex, -0.2, z + s * 0.62, { sx: 0.11, sy: 0.75, sz: 0.11, tint: footTint(0.55, 1.05) });
+        // rings on the water round each pile
+        if (!low && pond.sd(ex, z + s * 0.62) < 0) W.B.own(new THREE.RingGeometry(0.16, 0.19, 16).rotateX(-Math.PI / 2).translate(ex, -0.284, z + s * 0.62), 0xd6f5f9, null, 'fx');
+      }
       W.box(rx0 - 0.1, 0.25, z + s * 0.8 - 0.08, rx1 + 0.1, 1.1, z + s * 0.8 + 0.08, { sound: 'wood' });
     }
     W.box(x0, -0.8, z - 0.8, x1, 0.3, z + 0.8, { sound: 'wood' });

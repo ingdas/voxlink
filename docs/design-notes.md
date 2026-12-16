@@ -849,6 +849,19 @@ islands against the build before each change.
   column; squared blocks from the entablature lie in the grass. Same colliders, and the decoration source is drawn
   exactly as before (the trees after it look the same). Phones get eight flutes, coarser turnings, and no
   dentils, triglyph grooves, grass, ivy or fallen blocks.
+- **The meadow pond** gets deeper towards its middle in five bands of water, each a ring round the next (a pale
+  line at the shore, darkest blue in the middle), where it had two flat colours; the grass right round it is a
+  shade darker, as if wet, and faint rings spread on the water here and there and round the bridge's piles. The
+  lily pads are cupped (`padGeo`: a notch, a domed middle, a rim turned up, veins in every other shade), each with
+  one or two smaller pads crowding round it, and the flowers on them are water lilies, a wide ring of pale petals
+  round a cupped pinker one and a golden heart (buds on some others). The reeds are cattails, velvet-brown
+  sausages (`cattailGeo`) on slender stems with a spike above, often a second leaning beside them, among long
+  arching leaves (`bladeGeo`), with rushes in clumps along the shore and pebbles between the rim stones. The bridge
+  stands on two side beams, its planks worn and chamfered (agent c's `plankGeo`), its posts and rails chamfered
+  beams with capped posts; the four newel posts at its ends are stouter and taller, with a moulded cap and a
+  turned knob, which changes its outline. The lily pads, reeds and rim stones draw from the layout and decoration
+  sources exactly as before; what's new draws from a source of its own. Colliders as they were. Phones get three
+  bands of water and no rings, extra pads, buds, second cattails, inner petals, rushes or pebbles.
 
 ### Places, Kubo, the sky and the sea
 
