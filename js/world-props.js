@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1129,25 +1129,10 @@ export function chimneySmoke(W, x, y, z, color = 0xf4f1ec) {
   });
 }
 
-// a snowman: three balls, coal eyes and buttons, a carrot, twig arms, a scarf, a bucket for a hat
+// a snowman (snowmanGeo: three lumpy snowballs on a skirt of snow, a coal face and a grooved carrot, stick arms with
+// twig fingers, a knitted scarf with fringed tails, an upturned bucket), one shape
 export function snowman(W, x, z, ry, y = 0, s = 1) {
-  const fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry), snow = 0xfafcff, coal = 0x2a2438;
-  const at = (a, up, f) => [x + sx * a * s + fx * f * s, y + up * s, z + sz * a * s + fz * f * s];
-  put(W, GEO.lump(0), snow, ...at(0, 0.36, 0), { sx: 0.46 * s, sy: 0.4 * s, sz: 0.46 * s, tint: footTint(0.86, 1.02) });
-  put(W, GEO.lump(1), snow, ...at(0, 0.92, 0), { sx: 0.34 * s, sy: 0.31 * s, sz: 0.34 * s, tint: footTint(0.9, 1.02) });
-  put(W, GEO.blob(), snow, ...at(0, 1.36, 0), { sx: 0.24 * s, sy: 0.23 * s, sz: 0.24 * s });
-  for (const e of [-1, 1]) put(W, GEO.ico(), coal, ...at(e * 0.09, 1.42, 0.21), { sx: 0.035 * s, sy: 0.035 * s, sz: 0.03 * s });
-  for (let k = 0; k < 5; k++) put(W, GEO.ico(), coal, ...at((k - 2) * 0.045, 1.3 - Math.abs(k - 2) * -0.015, 0.215), { sx: 0.018 * s, sy: 0.018 * s, sz: 0.015 * s });
-  putL(W, GEO.cone(5), 0xff8a3d, ...at(0, 1.37, 0.32), { sx: 0.04 * s, sy: 0.2 * s, sz: 0.04 * s, ry, rx: Math.PI / 2 });
-  for (const up of [0.8, 0.95, 1.1]) put(W, GEO.ico(), coal, ...at(0, up, 0.325), { sx: 0.03 * s, sy: 0.03 * s, sz: 0.025 * s });
-  for (const e of [-1, 1]) {
-    putL(W, GEO.taper(5, 0.5), 0x6b4a36, ...at(e * 0.5, 1.05, 0), { sx: 0.03 * s, sy: 0.5 * s, sz: 0.03 * s, ry, rz: -e * 1.1 });
-    putL(W, GEO.taper(4, 0.5), 0x6b4a36, ...at(e * 0.68, 1.22, 0), { sx: 0.02 * s, sy: 0.16 * s, sz: 0.02 * s, ry, rz: -e * 0.3 });
-  }
-  put(W, GEO.cyl(10), 0xd9443b, ...at(0, 1.17, 0), { sx: 0.25 * s, sy: 0.09 * s, sz: 0.25 * s });
-  putL(W, GEO.box(), 0xd9443b, ...at(0.14, 1.0, 0.24), { sx: 0.1 * s, sy: 0.32 * s, sz: 0.04 * s, ry, rz: 0.15 });
-  put(W, GEO.taper(8, 0.8), 0x5c6a8a, ...at(0, 1.66, 0), { sx: 0.19 * s, sy: 0.24 * s, sz: 0.19 * s, rz: 0.12 });
-  put(W, GEO.cyl(8), 0x4a5670, ...at(0, 1.55, 0), { sx: 0.205 * s, sy: 0.04 * s, sz: 0.205 * s, rz: 0.12 });
+  put(W, snowmanGeo(W.quality === 'low'), 0xffffff, x, y, z, { sx: s, sy: s, sz: s, ry });
 }
 
 // a tree stump: bark that flares at the foot, the cut face with its rings showing, snow lying on it in the snow worlds

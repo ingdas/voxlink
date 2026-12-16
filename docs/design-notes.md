@@ -880,6 +880,15 @@ islands against the build before each change.
   sides, the orange feet are splayed, and there is a little tail. Each penguin is one cached shape put in one
   piece, so no draw call is added. They stand where they stood. Phones get a coarser body and no glints or tail.
 
+- **The snowman** (by the cabin on each Frostwood island) is three smooth snowballs, each squashed a little and sunk
+  into the one below, where they were faceted lumps. They are lumpy as packed snow, mottled a shade darker here and
+  there and blue underneath. It stands on a small skirt of snow with two spare snowballs by it. It has coal eyes with
+  a glint, a coal smile, and a carrot nose with grooves round it, darker in the grooves. Its chunky stick arms bend
+  at the elbow and end in twig fingers, one raised in a wave. A ribbed red knitted scarf is knotted at the side,
+  its two tails striped in cream and fringed at the ends. Its hat is an upturned tin bucket with a rolled rim, two
+  pressed bands and the handle hanging behind. It is one cached shape on the same collider. Phones get coarser balls
+  and fewer bits.
+
 ### Worlds and landmarks
 
 - **Kubo** (`kuboModel` in `js/features/companion.js`, which builds the Garden's big Kubo too) is a soft cube now:

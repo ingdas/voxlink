@@ -789,6 +789,164 @@ export function penguinGeo(low = false) {
   return (_penguins[low] = g);
 }
 
+// A strap laid along a path (a scarf's tail, a belt, a strap): pts the path's points, outs the way out of whatever it
+// lies on at each, w wide and th thick; band(i) gives segment i its colour [r, g, b] (each segment its own, so bands
+// of colour stay crisp). Pushes triangles to o.
+function strapTris(o, pts, outs, w, th, band) {
+  const fr = pts.map((p, i) => {
+    const t = (i < pts.length - 1 ? pts[i + 1].clone().sub(p) : p.clone().sub(pts[i - 1])).normalize();
+    const n = outs[i].clone().addScaledVector(t, -outs[i].dot(t)).normalize(), b = new THREE.Vector3().crossVectors(t, n).normalize();
+    return { p, n, b, t };
+  });
+  const corner = (f, sb, sn) => f.p.clone().addScaledVector(f.b, (sb * w) / 2).addScaledVector(f.n, (sn * th) / 2);
+  for (let i = 0; i < fr.length - 1; i++) {
+    const A = fr[i], B = fr[i + 1], c = band(i);
+    for (const [sb0, sn0, sb1, sn1, nn] of [[-1, 1, 1, 1, 'n'], [1, -1, -1, -1, '-n'], [1, 1, 1, -1, 'b'], [-1, -1, -1, 1, '-b']]) {
+      const P = [[corner(A, sb0, sn0), corner(A, sb1, sn1)], [corner(B, sb0, sn0), corner(B, sb1, sn1)]];
+      const nrm = f => (nn === 'n' ? f.n : nn === '-n' ? f.n.clone().negate() : nn === 'b' ? f.b : f.b.clone().negate());
+      const N = [[nrm(A), nrm(A)], [nrm(B), nrm(B)]];
+      gridTris(o, P, N, [[c, c], [c, c]], N);
+    }
+  }
+}
+
+// A snowman, standing on y = 0 and facing +z, as one shape in its own colours (put it in white): three snowballs,
+// squashed a little and sunk into each other, lumpy as packed snow, mottled a shade darker here and there and blue
+// underneath; a skirt of snow at its foot with two spare snowballs by it. Coal eyes with a glint, a coal smile, a
+// carrot nose with grooves round it, three coal buttons; stick arms with twig fingers, one raised in a wave; a red
+// knitted scarf (ribbed) knotted at the side, its two tails striped and fringed; an upturned bucket for a hat, with
+// a rolled rim, two pressed bands and its handle hanging behind. low: coarser, fewer bits. Cached.
+const _snowmen = {};
+export function snowmanGeo(low = false) {
+  if (_snowmen[low]) return _snowmen[low];
+  const RED = 0xd9443b, COAL = 0x2a2438, BARK = 0x6b4a36, CARROT = 0xff8a3d, TIN = 0x5c6a8a;
+  const parts = [], made = [];
+  const M = (x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
+  const own = g => (made.push(g), g);
+  // a snowball: a ball pushed in and out a little (packed snow), smooth, mottled, blue underneath
+  const ball = (seed, detail) => {
+    const g = new THREE.IcosahedronGeometry(1, low ? Math.min(2, detail) : detail), pa = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pa.count; i++) {
+      v.fromBufferAttribute(pa, i).normalize();
+      const r = 1 + 0.03 * wave3(v.x * 3, v.y * 3, v.z * 3, seed) + 0.014 * wave3(v.x * 7, v.y * 7, v.z * 7, seed + 5);
+      pa.setXYZ(i, v.x * r, v.y * r, v.z * r);
+    }
+    const sg = smoothNormals(g, 80), na = sg.attributes.normal, qa = sg.attributes.position, col = new Float32Array(qa.count * 3);
+    for (let i = 0; i < qa.count; i++) {
+      const ny = na.getY(i), m = Math.min(1, Math.max(0, wave3(qa.getX(i) * 5, qa.getY(i) * 5, qa.getZ(i) * 5, seed + 9) * 1.6 - 0.2));
+      let c = [1 - 0.11 * m, 1 - 0.08 * m, 1 - 0.03 * m];
+      if (ny < 0.15) c = lerp3(c, [0.78, 0.86, 0.98], Math.min(1, (0.15 - ny) * 1.1));
+      col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+    }
+    sg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return own(sg);
+  };
+  const BALLS = [[0, 0.36, 0, 0.47, 0.41, 0.47], [0, 0.915, 0, 0.345, 0.31, 0.345], [0, 1.36, 0, 0.245, 0.232, 0.245]];
+  BALLS.forEach(([x, y, z, a, b, c], k) => parts.push([ball(k * 3 + 1, k < 2 ? 3 : 2), 0xfafcff, M(x, y, z, a, b, c, 0, k * 1.3)]));
+  // a point on ball k's skin, `sideways` across and `y` up, standing `off` out of it; and the way out there
+  const skin = (k, sideways, y, off = 0) => {
+    const [cx, cy, cz, a, b, c] = BALLS[k], u = sideways / a, w = (y - cy) / b, zz = Math.sqrt(Math.max(0, 1 - u * u - w * w));
+    const n = new THREE.Vector3(u / a, w / b, zz / c).normalize();
+    return { p: new THREE.Vector3(cx + sideways, y, cz + c * zz).addScaledVector(n, off), n };
+  };
+  const facing = (n, tilt = 0) => [-Math.asin(Math.max(-1, Math.min(1, n.y))) + tilt, Math.atan2(n.x, n.z)];
+  // the skirt of snow at its foot, and two spare snowballs
+  parts.push([snowMoundGeo(low), 0xf4f8ff, M(0, 0, 0, 0.58, 0.15, 0.55)]);
+  if (!low) for (const [x, z, r] of [[0.58, 0.32, 0.085], [0.66, 0.12, 0.065]]) parts.push([ball(11, 1), 0xfafcff, M(x, r * 0.7, z, r, r * 0.9, r)]);
+  // coal: eyes (with a glint), a smile, buttons
+  const coal = GEO.rock();
+  for (const e of [-1, 1]) {
+    const { p, n } = skin(2, e * 0.088, 1.425, 0.004), [rx, ry] = facing(n);
+    parts.push([coal, COAL, M(p.x, p.y, p.z, 0.042, 0.047, 0.024, rx, ry)]);
+    if (!low) { const g2 = skin(2, e * 0.088 - 0.014, 1.44, 0.024); parts.push([GEO.bead(), 0xffffff, M(g2.p.x, g2.p.y, g2.p.z, 0.012, 0.012, 0.008)]); }
+  }
+  for (let k = 0; k < (low ? 5 : 7); k++) {
+    const t = (k / ((low ? 5 : 7) - 1)) * 2 - 1, { p, n } = skin(2, t * 0.095, 1.285 + 0.035 * t * t, 0.002), [rx, ry] = facing(n);
+    parts.push([coal, COAL, M(p.x, p.y, p.z, 0.018, 0.018, 0.013, rx, ry + k)]);
+  }
+  for (const y of [0.78, 0.93, 1.08]) { const { p, n } = skin(1, 0, y, 0.004), [rx, ry] = facing(n); parts.push([coal, COAL, M(p.x, p.y, p.z, 0.032, 0.032, 0.02, rx, ry + y * 5)]); }
+  // the carrot: a cone with grooves round it, darker in them, pointing out and a little down
+  {
+    const L = 0.27, prof = [], grooves = [0.22, 0.42, 0.62, 0.8], rows = low ? 8 : 16;
+    for (let i = 0; i <= rows; i++) {
+      const t = i / rows; let r = 0.05 * Math.pow(1 - t, 0.85);
+      for (const g of grooves) r *= 1 - 0.18 * Math.max(0, 1 - Math.abs(t - g) / 0.05);
+      prof.push(new THREE.Vector2(Math.max(0.0015, r), t * L));
+    }
+    const lg = new THREE.LatheGeometry(prof, low ? 6 : 9).toNonIndexed(), pa = lg.attributes.position, col = new Float32Array(pa.count * 3);
+    for (let i = 0; i < pa.count; i++) {
+      const t = pa.getY(i) / L; let f = 1;
+      for (const g of grooves) f -= 0.28 * Math.max(0, 1 - Math.abs(t - g) / 0.04);
+      col[i * 3] = f; col[i * 3 + 1] = f * (0.92 + 0.08 * t); col[i * 3 + 2] = f;
+    }
+    lg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    lg.deleteAttribute('uv');
+    const { p } = skin(2, 0, 1.36, -0.03);
+    parts.push([own(lg), CARROT, M(p.x, p.y, p.z, 1, 1, 1, Math.PI / 2 + 0.12, 0.1)]);
+  }
+  // stick arms: a stick from a to b, r thick at a, thinner towards b
+  const stick = (a, b, r, top = 0.7) => {
+    const d = b.clone().sub(a), len = d.length();
+    const m = new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(r, len, r));
+    parts.push([GEO.taper(low ? 5 : 7, top), BARK, m]);
+  };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  for (const [sh, el, ha, fingers] of [
+    [V(0.26, 1.0, 0), V(0.5, 1.18, 0.05), V(0.6, 1.43, 0.08), [V(0.6, 1.58, 0.1), V(0.72, 1.53, 0.08), V(0.68, 1.4, 0.16)]],
+    [V(-0.26, 0.97, 0), V(-0.53, 1.04, 0.06), V(-0.74, 0.97, 0.12), [V(-0.86, 1.04, 0.13), V(-0.85, 0.92, 0.16), V(-0.8, 1.0, 0.24)]],
+  ]) {
+    stick(sh, el, 0.04, 0.8); stick(el.clone().sub(sh).multiplyScalar(-0.06).add(el), ha, 0.034, 0.7);
+    for (const f of fingers.slice(0, low ? 2 : 3)) stick(ha, f, 0.022, 0.55);
+  }
+  // the scarf: a ribbed ring round the neck, a knot at the side, two striped tails with a fringe
+  {
+    const ring = new THREE.TorusGeometry(0.2, 0.052, low ? 6 : 8, low ? 20 : 28).toNonIndexed(), pa = ring.attributes.position, col = new Float32Array(pa.count * 3);
+    for (let i = 0; i < pa.count; i++) { const a = Math.atan2(pa.getY(i), pa.getX(i)), f = 0.88 + 0.12 * Math.abs(Math.cos(a * 14)); col[i * 3] = f; col[i * 3 + 1] = f; col[i * 3 + 2] = f; }
+    ring.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    ring.deleteAttribute('uv');
+    parts.push([own(ring), RED, M(0, 1.165, 0.01, 1, 1, 0.82, Math.PI / 2, 0, 0.07)]);
+    { const { p } = skin(1, 0.1, 1.12, 0.05); parts.push([GEO.ball(1), RED, M(p.x, p.y, p.z, 0.062, 0.056, 0.045)]); }
+    const tails = triSet(), red = new THREE.Color(RED).toArray(), cream = new THREE.Color(0xf4e6d0).toArray(), band = i => (i === 2 || i === 4 ? cream : red);
+    const fringe = [];
+    for (const [x0, x1, y0, y1, w, lift] of [[0.07, 0.11, 1.1, 0.74, 0.11, 0.03], [0.14, 0.24, 1.09, 0.85, 0.095, 0.05]]) {
+      const pts = [], outs = [];
+      for (let i = 0; i <= 7; i++) {
+        const t = i / 7, y = y0 + (y1 - y0) * t, x = x0 + (x1 - x0) * t, { p, n } = skin(1, x, y, lift);
+        pts.push(p); outs.push(n);
+      }
+      strapTris(tails, pts, outs, w, 0.024, band);
+      // the fringe: tassels hanging from the tail's end
+      const end = pts[7], dir = pts[7].clone().sub(pts[6]).normalize(), b = new THREE.Vector3().crossVectors(dir, outs[7]).normalize();
+      if (!low) for (let k = 0; k < 5; k++) fringe.push([end.clone().addScaledVector(b, (k / 4 - 0.5) * w * 0.85), dir, k % 2]);
+    }
+    const tg = own(triGeo(tails));
+    parts.push([tg, 0xffffff, new THREE.Matrix4()]);
+    for (const [p, dir, odd] of fringe) {
+      const q = p.clone().addScaledVector(dir, 0.05), m = new THREE.Matrix4().compose(p.clone().add(q).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir), new THREE.Vector3(0.011, 0.05, 0.011));
+      parts.push([GEO.taper(4, 0.6), odd ? 0xf4e6d0 : RED, m]);
+    }
+  }
+  // the bucket: upturned, its rolled rim round the head, two pressed bands, the base on top, its handle behind
+  {
+    const prof = [[0.205, 1.525], [0.226, 1.535], [0.228, 1.552], [0.212, 1.565], [0.205, 1.6], [0.198, 1.618], [0.204, 1.626], [0.196, 1.636], [0.186, 1.69], [0.18, 1.708], [0.186, 1.716], [0.178, 1.726], [0.17, 1.77], [0.172, 1.79], [0.16, 1.795], [0.001, 1.79]];
+    const bg = smoothNormals(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y - 1.66)), low ? 10 : 18), 50);
+    const pa = bg.attributes.position, na = bg.attributes.normal, col = new Float32Array(pa.count * 3);
+    for (let i = 0; i < pa.count; i++) { const f = 0.86 + 0.2 * Math.max(0, na.getY(i)) + 0.12 * ((pa.getY(i) + 0.14) / 0.27); col[i * 3] = f; col[i * 3 + 1] = f; col[i * 3 + 2] = f * 1.02; }
+    bg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    bg.deleteAttribute('uv');
+    const tilt = M(0, 1.66, -0.01, 1, 1, 1, -0.08, 0, 0.12);
+    parts.push([own(bg), TIN, tilt]);
+    if (!low) {
+      const h = new THREE.TorusGeometry(0.215, 0.011, 5, 16, Math.PI); h.deleteAttribute('uv');
+      parts.push([own(h), 0x4a5670, tilt.clone().multiply(M(0, -0.1, 0, 1, 1, 1, Math.PI / 2 + 0.9, 0, Math.PI))]);
+    }
+  }
+  const g = mergeColored(parts);
+  for (const m of made) m.dispose();
+  g.userData.shared = true;
+  return (_snowmen[low] = g);
+}
+
 // ---------- second pass helpers: Frostwood, the reef and the blocks ----------
 
 // the material of the batch's 'glow' kind (toon in vertex colours, lit from within by its own colour), for a glowing
