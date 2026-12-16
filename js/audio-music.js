@@ -4,10 +4,10 @@ export const PENTA = [0, 2, 4, 7, 9];
 
 // Each world: its four chords (a bar each, MIDI notes), the length of a beat (s; eight to a bar), the melody's voice,
 // how busy it is (density: about that share of the beats has a note), how far above the chords it sings (up), the
-// swing of its offbeats, a bass (offbeat or pulse), a wide pad (or none), answer: a quiet broken chord in the gap
-// after a phrase lands, scale: the melody's pitch classes, if not simply every note of the chords, perc: hand
-// percussion, a pattern per instrument (see percBar), arp: a music box's accompaniment and counter: a flute's slow
-// counter-line, each at its level (see arpBar and counterBar).
+// swing of its offbeats, a bass (offbeat or pulse), its pad (wide, none, or a concertina's squeeze), answer: a quiet
+// broken chord in the gap after a phrase lands, scale: the melody's pitch classes, if not simply every note of the
+// chords, perc: hand percussion, a pattern per instrument (see percBar), arp: a music box's accompaniment and
+// counter: a flute's slow counter-line, each at its level (see arpBar and counterBar).
 export const MUSIC = {
   // C G Am F: bright plucks
   meadow: { chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], beat: 0.4, voice: 'pluck', density: 0.55, up: 12, answer: true, perc: { shaker: '.o.x.o.x' } },
@@ -17,10 +17,10 @@ export const MUSIC = {
   frost: { chords: [[62, 66, 69, 73], [59, 62, 66, 69], [55, 59, 62, 66], [57, 61, 64, 69]], beat: 0.56, voice: 'box', density: 0.38, up: 24, pad: 'none', arp: 0.025 },
   // Am F C G: soft bells drifting through a quiet forest, a wooden flute's slow line under them
   frostwood: { chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], beat: 0.6, voice: 'bell', density: 0.32, up: 24, pad: 'wide', counter: 0.016 },
-  // F Bb C Dm: bouncy marimba with a swing and a little bass line
-  reef: { chords: [[53, 57, 60], [58, 62, 65], [60, 64, 67], [62, 65, 69]], beat: 0.33, voice: 'marimba', density: 0.62, up: 12, swing: 0.1, bass: 'offbeat', answer: true },
-  // Dm Bb F C: a swaying sea shanty
-  cove: { chords: [[62, 65, 69], [58, 62, 65], [53, 57, 60], [60, 64, 67]], beat: 0.38, voice: 'marimba', density: 0.55, up: 12, swing: 0.16, bass: 'offbeat' },
+  // F Bb C Dm: bouncy marimba with a swing and a little bass line, a sand shaker and hand drums
+  reef: { chords: [[53, 57, 60], [58, 62, 65], [60, 64, 67], [62, 65, 69]], beat: 0.33, voice: 'marimba', density: 0.62, up: 12, swing: 0.1, bass: 'offbeat', answer: true, perc: { shaker: '.o.o.o.o', drum: 'o..o..x.' } },
+  // Dm Bb F C: a swaying sea shanty, a concertina's push and draw in place of the pad
+  cove: { chords: [[62, 65, 69], [58, 62, 65], [53, 57, 60], [60, 64, 67]], beat: 0.38, voice: 'marimba', density: 0.55, up: 12, swing: 0.16, bass: 'offbeat', pad: 'squeeze' },
   // Cmaj7#11 D/C Em7 D: floaty glass tones over wide pads
   starfall: { chords: [[60, 64, 67, 71], [62, 66, 69, 74], [64, 67, 71, 74], [62, 66, 69, 72]], beat: 0.62, voice: 'glass', density: 0.34, up: 12, pad: 'wide' },
   // Fmaj7 G6 Em7 Am: very slow, sparse glass in the void
@@ -71,6 +71,7 @@ const WAVES = {
   wood: [1, 0, 0.12],
   box: [1, 0.06, 0.02],
   flute: [1, 0.12, 0.06, 0.02],
+  reed: [1, 0.45, 0.3, 0.18, 0.1, 0.05], // a concertina's reeds, softened
 };
 function osc(a, type, f) {
   const o = a.ctx.createOscillator();
@@ -142,18 +143,33 @@ function flute(a, f, t0, len, vol) {
 }
 
 // a marimba: a round sine bar with its tuned overtone two octaves up dying in a few hundredths of a second and the
-// mallet's soft wooden tock (a moment of filtered noise); lower bars ring longer
+// mallet's soft wooden tock (a moment of noise in a band round 1.7 kHz); lower bars ring longer
 function marimba(a, f, t0, vol) {
   const c = a.ctx, o1 = osc(a, 'sine', f), o2 = osc(a, 'sine', f * 4), g1 = c.createGain(), g2 = c.createGain();
-  const n = c.createBufferSource(), bp = c.createBiquadFilter(), gn = c.createGain();
-  n.buffer = a.noiseBuf; bp.type = 'bandpass'; bp.frequency.value = Math.min(f * 3, 2200); bp.Q.value = 1.5;
+  const n = c.createBufferSource(), gn = c.createGain();
+  n.buffer = noiseBand(a, 'tock', 1700, 1.5);
   const t1 = shape(g1, t0, vol, 0.002, Math.max(0.06, Math.min(0.22, 0.12 * Math.sqrt(500 / f))));
   shape(g2, t0, vol * 0.22, 0.001, 0.022);
   shape(gn, t0, vol * 0.3, 0.0025, 0.007);
-  o1.connect(g1); o2.connect(g2); n.connect(bp).connect(gn);
+  o1.connect(g1); o2.connect(g2); n.connect(gn);
   voiceOut(a, g1, 0.18, 0.06); voiceOut(a, g2); voiceOut(a, gn, 0.18);
-  o1.start(t0); o2.start(t0); n.start(t0, (f * 0.0137) % 2);
+  o1.start(t0); o2.start(t0); n.start(t0, (f * 0.0137) % 0.9);
   o1.stop(t1); o2.stop(t0 + 0.16); n.stop(t0 + 0.05);
+}
+// a second of noise through a bandpass (centre f, quality q; peak gain 1, as the BiquadFilterNode's), made once per
+// context with its own generator (it draws nothing from Math.random), so a voice needs no filter of its own
+function noiseBand(a, key, f, q) {
+  const m = a.musicBands || (a.musicBands = {});
+  if (m[key]) return m[key];
+  const c = a.ctx, sr = c.sampleRate, buf = c.createBuffer(1, sr, sr), d = buf.getChannelData(0);
+  const w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al, b0 = al / a0, a1 = -2 * Math.cos(w) / a0, a2 = (1 - al) / a0;
+  let s = 0x1b873593, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < sr; i++) {
+    s = (s + 0x6d2b79f5) >>> 0; let r = Math.imul(s ^ (s >>> 15), s | 1); r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
+    const x = ((r ^ (r >>> 14)) >>> 0) / 2147483648 - 1, y = b0 * x - b0 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y; d[i] = y;
+  }
+  return (m[key] = buf);
 }
 
 // glass: a sine and, a quarter of a percent above it, a fainter tone with a touch of its octave, so the note slowly
@@ -181,6 +197,7 @@ function bass(a, f, t0, len, vol) {
 // both sides. It is meant to be felt more than heard. (Few nodes: a pad sounds all the time.)
 function pad(a, ch, t0, bar, P, busy) {
   if (P.pad === 'none') return;
+  if (P.pad === 'squeeze') return squeeze(a, ch, t0, bar, busy);
   const c = a.ctx, t1 = t0 + bar * 0.96, g = c.createGain(), os = [], pk = 0.014 * (1 - 0.35 * busy);
   g.gain.setValueAtTime(0, t0);
   g.gain.linearRampToValueAtTime(pk, t0 + bar * 0.25);
@@ -197,6 +214,24 @@ function pad(a, ch, t0, bar, P, busy) {
     ch.forEach((n, i) => { const o = osc(a, 'sine', a.midi(n + 12) * (i % 2 ? 1.004 : 0.997)); o.connect(w); os.push(o); });
   }
   run(t0, t1, ...os);
+}
+
+// a concertina's chords for the cove's shanty, in place of the pad: the chord's three notes on reeds (a soft, bright
+// tone), the bellows pushed on the bar's first beat and drawn on its fifth, each swell coming in over a few tenths
+// of a second and dying away before the next, the second softer, so the music sways like a boat at anchor
+function squeeze(a, ch, t0, bar, busy) {
+  const c = a.ctx, g = c.createGain(), os = [], h = bar / 2, pk = 0.014 * (1 - 0.35 * busy);
+  g.gain.value = 0;
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(pk, t0 + 0.22);
+  g.gain.linearRampToValueAtTime(pk * 0.35, t0 + h * 0.75);
+  g.gain.linearRampToValueAtTime(0, t0 + h * 0.97);
+  g.gain.linearRampToValueAtTime(pk * 0.7, t0 + h + 0.22);
+  g.gain.linearRampToValueAtTime(pk * 0.25, t0 + h * 1.75);
+  g.gain.linearRampToValueAtTime(0, t0 + h * 1.94);
+  for (const n of ch.slice(0, 3)) { const o = osc(a, 'reed', a.midi(n)); o.connect(g); os.push(o); }
+  voiceOut(a, g, 0.25);
+  run(t0, t0 + bar * 0.97, ...os);
 }
 
 // --- hand percussion for the upbeat worlds, played from patterns (one character per beat of the bar: x a hit, o a
@@ -221,7 +256,7 @@ function shakerBuf(a) {
   for (let i = 0; i < sr; i++) d[i] *= g;
   return (a.musicShaker = buf);
 }
-const PERC = { shaker: { pan: 0.3, verb: 0.12 }, wood: { pan: -0.25, verb: 0.2 } };
+const PERC = { shaker: { pan: 0.3, verb: 0.12 }, wood: { pan: -0.25, verb: 0.2 }, drum: { pan: -0.2, verb: 0.15 } };
 function percBus(a, k) {
   const m = a.musicPerc || (a.musicPerc = {});
   if (!m[k]) {
@@ -250,6 +285,16 @@ function wood(a, f, t0, vol) {
   o.connect(g).connect(percBus(a, 'wood'));
   run(t0, t1, o);
 }
+// a hand drum's soft stroke: a round tone whose pitch falls from half again above the note to it in a few
+// hundredths of a second, like a palm on a conga's skin, and is gone in about a tenth; the higher drum is shorter
+function drum(a, f, t0, vol, hi) {
+  const c = a.ctx, o = osc(a, 'round', f * 1.5), g = c.createGain();
+  o.frequency.setValueAtTime(f * 1.5, t0);
+  o.frequency.exponentialRampToValueAtTime(f, t0 + 0.03);
+  const t1 = shape(g, t0, vol, 0.002, hi ? 0.035 : 0.05);
+  o.connect(g).connect(percBus(a, 'drum'));
+  run(t0, t1, o);
+}
 // this bar's percussion (bar: 0…3 in the phrase). The first phrase in a world has none, so the music starts gently;
 // after it, now and then a phrase goes without (never two running), and in each phrase's last bar it stops after its
 // first half, resting with the melody.
@@ -257,12 +302,14 @@ function percBar(a, P, bar, at) {
   const M = a.melody;
   if (bar === 0) M.percRest = M.phrases < 2 || (!M.percRest && R() < 0.22);
   if (M.percRest) return;
-  const lo = 72 + P.chords[0][0] % 12; // the low block on the key's root, the high one a fifth above
+  const key = P.chords[0][0] % 12, lo = 72 + key; // the low block on the key's root, the high one a fifth above
+  const dr = 57 + (key - 9 + 12) % 12; // the low drum on the key's root from A3 up, the high one a fifth above
   for (const [k, pat] of Object.entries(P.perc)) for (let i = 0; i < 8; i++) {
     const ch = pat[i];
     if (ch === '.' || (bar === 3 && i >= 4)) continue;
     const v = 0.84 + R() * 0.32; // ±1.5 dB
     if (k === 'shaker') shaker(a, at(i), 0.03 * v * (ch === 'x' ? 1 : 0.5), ch === 'x');
+    else if (k === 'drum') drum(a, a.midi(ch === 'x' ? dr + 7 : dr) * (0.99 + R() * 0.02), at(i), 0.05 * v, ch === 'x');
     else wood(a, a.midi(ch === 'x' ? lo + 7 : lo) * (0.99 + R() * 0.02), at(i), 0.04 * v);
   }
 }

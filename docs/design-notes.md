@@ -1641,3 +1641,12 @@ sake, and cheap enough for phones.
   chord's note nearest its last, now and then stepping towards the next chord halfway through the bar, each note a
   breath that swells in and fades, with a gentle vibrato that comes in late; it rests now and then for a phrase. The
   flute is about a twelfth of Frostwood's music, and the Frost islands' accompaniment is about 6 dB softer than its tune.
+- **Hand drums on the reef, a concertina in the cove.** The reef's bouncy marimba now has a soft island groove under
+  it from the second phrase: a sand shaker lightly on the offbeats and two hand drums, a palm on a low conga on the
+  bar's first and fourth beats and a higher one on its seventh (the "three-three-two" of island music), a little to
+  the left. Each stroke is a round tone falling quickly in pitch, like a palm on a skin, gone in about a tenth of a
+  second, tuned to the key; the percussion rests with the melody at each phrase's end, and now and then for a
+  phrase. In Shipwreck Cove the chord pad is now a concertina playing the shanty's chords: its bellows pushed on the
+  first beat of each bar and drawn on the fifth, each swell coming in over a few tenths of a second and dying away
+  before the next, the second softer, so the music sways like a boat at anchor. The marimba's mallet tock is now
+  taken from noise filtered once when the music starts, rather than through a filter of its own on every note.
