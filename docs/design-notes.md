@@ -826,3 +826,14 @@ islands against the build before each change.
   now, where it was a smooth nine-sided cone: bands of rock each a shade of its own, darker towards its point,
   smaller crags hanging off it, and on Starfall Peak clusters of crystal growing down and out of it
   (`compassRose`, `underside` in `js/world-layouts.js`). Phones get a flat rose and a plainer rock without crags.
+- **The Keeper's Lantern and the Garden's arch.** The Lantern over the Keeper's Isle is a cut crystal now, where it
+  was a plain double pyramid: eight-sided, a crown of star and kite facets up to its point and a longer pavilion down
+  to its lower one, lit from within as before (and blooming), pale warm white above to light gold below, every facet
+  a tone of its own so they show as it turns, in a gold collar round its girdle. The worlds' orbs are round and shaded, strung on a thin gold
+  circlet that rises and dips twice round it (one shape for the lit orbs and the circlet, one for those not yet lit,
+  where each orb was a mesh of its own). Under it, the Garden's hedge arch has a garland of cut-out flowers in pairs
+  of leaves round its outer edge, where it had coloured balls; its round bed has a kerb of dressed stones, a rim of
+  earth inside it and clumps of flowers over tufts of leaves round its edge (one shape, `gather` in
+  `js/world-layouts.js`; `flowerGeo` in `js/world-kit.js`). The isle and its islets float on jagged rock now (the
+  hubs' `underside`), where each had a smooth cone, with crystal under Starfall Peak's islet. Phones get coarser
+  flowers and orbs, fewer leaves and the rock without crags.

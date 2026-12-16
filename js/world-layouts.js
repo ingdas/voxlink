@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -1728,10 +1728,10 @@ function compassRose(W, R, [c1, c2, light]) {
 // the rock under a floating island: an upside-down cone of its own earth from radius r at height top, h deep, in
 // jagged bands of rock each a shade of its own, darker towards its point, with smaller crags hanging off it (and,
 // given crystal colours, shards of crystal growing down out of it). Decoration only, from its own random source.
-function underside(W, r, top, h, crystals = null) {
-  const d = seeded(Math.round(r * 97 + W.seed * 13) + 3), lo = W.quality === 'low';
+function underside(W, r, top, h, crystals = null, small = false) {
+  const d = seeded(Math.round(r * 97 + W.seed * 13) + 3), lo = W.quality === 'low', pos = [], col = [];
   const crag = (cx, cz, r0, y0, H, n, rings) => {
-    const pts = [];
+    const pts = [], from = pos.length;
     for (let j = 0; j <= rings; j++) {
       const t = j / rings, row = [];
       for (let i = 0; i < n; i++) {
@@ -1740,7 +1740,6 @@ function underside(W, r, top, h, crystals = null) {
       }
       pts.push(row);
     }
-    const pos = [], col = [];
     for (let j = 0; j < rings; j++) {
       const k = (0.92 + d() * 0.14) * (1 - 0.32 * (j / rings));
       for (let i = 0; i < n; i++) {
@@ -1749,24 +1748,25 @@ function underside(W, r, top, h, crystals = null) {
         for (const tr of quad) { pos.push(...tr[0], ...tr[1], ...tr[2]); for (let v = 0; v < 3; v++) col.push(k, k, k); }
       }
     }
-    // (outward: a triangle whose normal points in towards the axis is turned round)
-    for (let i = 0; i < pos.length; i += 9) {
+    // (outward: a triangle whose normal points in towards the crag's axis is turned round)
+    for (let i = from; i < pos.length; i += 9) {
       const ux = pos[i + 3] - pos[i], uy = pos[i + 4] - pos[i + 1], uz = pos[i + 5] - pos[i + 2], vx = pos[i + 6] - pos[i], vy = pos[i + 7] - pos[i + 1], vz = pos[i + 8] - pos[i + 2];
       const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx, mx = (pos[i] + pos[i + 3] + pos[i + 6]) / 3 - cx, mz = (pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3 - cz;
       if (nx * mx + nz * mz < 0) for (let k = 0; k < 3; k++) [pos[i + 3 + k], pos[i + 6 + k]] = [pos[i + 6 + k], pos[i + 3 + k]];
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    W.B.own(g, W.T.dirt, null, 'solid');
   };
-  crag(0, 0, r, top + 0.15, h, lo ? 9 : 16, lo ? 2 : 5);
-  if (lo) return;
-  for (let k = 0; k < 4; k++) {
+  crag(0, 0, r, top + 0.15, h, lo ? 9 : small ? 12 : 16, lo ? 2 : small ? 4 : 5);
+  if (!lo) for (let k = 0; k < (small ? 3 : 4); k++) {
     const a = k * 1.7 + d() * 0.8, t = 0.25 + d() * 0.2, rr = r * (1 - t) * 0.72;
-    crag(Math.cos(a) * rr, Math.sin(a) * rr, r * (0.22 + d() * 0.12), top - h * t + 0.4, h * (0.3 + d() * 0.15), 9, 3);
+    crag(Math.cos(a) * rr, Math.sin(a) * rr, r * (0.22 + d() * 0.12), top - h * t + 0.4, h * (0.3 + d() * 0.15), small ? 7 : 9, 3);
   }
+  // (all one shape, so it makes no more draws than the plain cone did)
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  W.B.own(g, W.T.dirt, null, 'solid');
+  if (lo) return;
   // (clusters of two or three, each growing down and out from the rock's face, the first the biggest)
   if (crystals) for (let c = 0; c < 4; c++) {
     const a0 = c * 1.57 + d() * 0.9, t = 0.3 + d() * 0.35, col = crystals[c % crystals.length];
@@ -1786,7 +1786,7 @@ function floatingGround(W, isl) {
   W.hasSea = false; W.voidY = -9;
   W.floorAt = (x, z) => (isl(x, z) < 0.05 ? 0 : null);
   W.ground(isl, { top: T.grass, side: T.cliff, depth: 3, taper: 1, jag: 0.5 });
-  put(W, GEO.cone(9), T.dirt, 0, -2.9 - R * 0.55, 0, { sx: R - 1, sy: R * 1.1, sz: R - 1, rx: Math.PI });
+  underside(W, R - 1, -2.9, R * 1.1, T.layout === 'starfall' ? T.leaves : null, R < 8);
 }
 function keeper(W) {
   const { R, T, seed, rng } = W;
@@ -1808,18 +1808,11 @@ function keeper(W) {
   }
   // in the middle, under the Keeper's Lantern (its crystal and the worlds' orbs are added by nexus.js): the flowery
   // hedge arch into Kubo's Garden on a round flower bed, facing the south where you first arrive (its portal: nexus.js)
-  put(W, GEO.cyl(8), 0xb9ad98, 0, 0.04, 0, { sx: 2.6, sy: 0.08, sz: 2.6, ry: Math.PI / 8, kind: 'ground' });
-  put(W, GEO.cyl(8), 0x7ccf6a, 0, 0.07, 0, { sx: 2.3, sy: 0.06, sz: 2.3, ry: Math.PI / 8, kind: 'ground' });
+  const G = gather(W);
+  gardenBed(W, G, T.flowers);
   portalRing(W, 0, 0, 0, [0x4f9e52, 0x63b862], 0xff8fc7);
-  for (let k = 1; k < 14; k += 2) {
-    const a = (k / 14) * Math.PI * 2, r = 1.55;
-    for (const f of [-1, 1]) put(W, GEO.blob(), T.flowers[k % T.flowers.length], Math.cos(a) * r, 1.85 + Math.sin(a) * r + 0.2, f * 0.3, { sx: 0.14, sy: 0.14, sz: 0.14 });
-  }
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    if (Math.abs(Math.sin(a)) < 0.45) continue; // the way in and out stays clear
-    put(W, GEO.blob(), T.flowers[i % T.flowers.length], Math.sin(a) * 2.05, 0.18, Math.cos(a) * 2.05, { sx: 0.2, sy: 0.16, sz: 0.2 });
-  }
+  archFlowers(W, G, T.flowers);
+  G.done('ground', 0.01, 0.01); // (where the bed's plain slabs were)
   for (const s of [-1, 1]) W.box(s * 1.55 - 0.35, 0, -0.3, s * 1.55 + 0.35, 3.4, 0.3, { sound: 'stone' });
   W.obstacles.push({ x: 0, z: 0, r: 2.8 });
   // a sign beside each bridge head, facing the plaza
@@ -1837,6 +1830,83 @@ function keeper(W) {
     if (isl(x, z) < -0.8 && !nearSpoke(x, z, 1.5) && !W.crowded(x, z, 0.3)) W.extraFlowers.push({ x, y: 0, z, c: T.flowers[i % T.flowers.length], s: 1.4 });
   }
   W.clouds = 20; W.cloudR = 55; W.cloudY = -14; W.cloudScale = 1.3;
+}
+
+// the round bed under the Garden's arch: a kerb of sixteen dressed stones, each a shade of its own, round a low disc
+// of grass with a darker rim of earth inside the kerb, and clumps of flowers in leaves round its edge, clear of the way
+// through; with the arch's flowers, one shape (decoration only, from its own random source)
+function gardenBed(W, G, flowers) {
+  const d = seeded(4471), lo = W.quality === 'low', N = 16, span = (Math.PI * 2) / N;
+  for (let k = 0; k < N; k++) G.put(wedgeGeo(2.28, 2.62, span, 0.16, 0.035, 0.025), shade(0xc4b8a2, 0.92 + d() * 0.1), 0, 0.06, 0, { rx: -Math.PI / 2, rz: k * span + (d() - 0.5) * 0.02 });
+  G.put(GEO.cyl(lo ? 16 : 32), 0x8a6a4c, 0, 0.06, 0, { sx: 2.3, sy: 0.1, sz: 2.3 });
+  G.put(GEO.cyl(lo ? 16 : 32), 0x7ccf6a, 0, 0.09, 0, { sx: 2.18, sy: 0.08, sz: 2.18 });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    if (Math.abs(Math.sin(a)) < 0.45) continue; // the way in and out stays clear
+    const x = Math.sin(a) * 1.98, z = Math.cos(a) * 1.98;
+    if (Math.abs(z) < 0.6) continue; // (nor in the arch's plinths)
+    // a tuft of leaves fanned out round the clump, then flowers over it in a little dome, the middle one the biggest
+    const nl = lo ? 4 : 7, nf = lo ? 2 : 4;
+    for (let j = 0; j < nl; j++) {
+      const b = (j / nl) * Math.PI * 2 + d() * 0.6;
+      G.putL(GEO.leaf(), shade(0x5fae4f, 0.88 + d() * 0.24), x + Math.cos(b) * 0.12, 0.2, z + Math.sin(b) * 0.12, { sx: 0.13, sy: 0.3, ry: -Math.PI / 2 - b, rx: -0.75 - d() * 0.4 });
+    }
+    for (let j = 0; j < nf; j++) {
+      const b = (j / (nf - 1)) * Math.PI * 2 + d(), rr = j ? 0.15 : 0, s = j ? 0.1 + d() * 0.025 : 0.15, c = flowers[(i + j * 2) % flowers.length];
+      const n = new THREE.Vector3(Math.cos(b) * rr * 2.5, 1, Math.sin(b) * rr * 2.5).normalize();
+      bloom(G, c, new THREE.Vector3(x + Math.cos(b) * rr, j ? 0.25 + d() * 0.05 : 0.33, z + Math.sin(b) * rr), n, s, d() * 6, lo);
+    }
+  }
+}
+// shapes gathered to be merged into one (small things in one place: one part of the world's batch, no draws of their
+// own): put and putL as in world-props.js, putQ by a quaternion; done() adds them to the world as `kind`, its middle
+// put at (x, z) by a point of no size (the batch files a shape by its middle: so it joins the part already there)
+function gather(W) {
+  const parts = [], E = new THREE.Euler(), M = (x, y, z, q, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
+  const at = order => (geo, color, x, y, z, { sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0 } = {}) => parts.push([geo, color, M(x, y, z, new THREE.Quaternion().setFromEuler(E.set(rx, ry, rz, order)), sx, sy, sz)]);
+  return {
+    put: at('XYZ'), putL: at('YXZ'),
+    putQ: (geo, color, p, q, s) => parts.push([geo, color, new THREE.Matrix4().compose(p, q, s)]),
+    done(kind, x = null, z = null) {
+      if (!parts.length) return;
+      const g = mergeColored(parts);
+      if (x !== null) {
+        g.computeBoundingBox();
+        const { min, max } = g.boundingBox, px = 2 * x - min.x > max.x ? 2 * x - min.x : 2 * x - max.x, pz = 2 * z - min.z > max.z ? 2 * z - min.z : 2 * z - max.z;
+        const grow = (a, v) => { const o = new Float32Array(a.array.length + 9); o.set(a.array); for (let i = 0; i < 3; i++) o.set(v, a.array.length + i * 3); return new THREE.BufferAttribute(o, 3); };
+        g.setAttribute('position', grow(g.attributes.position, [px, min.y, pz]));
+        g.setAttribute('normal', grow(g.attributes.normal, [0, 1, 0]));
+        g.setAttribute('color', grow(g.attributes.color, [1, 1, 1]));
+      }
+      W.B.own(g, 0xffffff, null, kind);
+    },
+  };
+}
+// a flower (flowerGeo) at p, its face towards the unit direction n, r across, turned `spin` about its middle, with a
+// round heart of a colour to suit it (G: gather())
+const _bq = new THREE.Quaternion(), _bs = new THREE.Quaternion(), _bz = new THREE.Vector3(0, 0, 1);
+function bloom(G, color, p, n, r, spin, lo = false) {
+  _bq.setFromUnitVectors(_bz, n).multiply(_bs.setFromAxisAngle(_bz, spin));
+  G.putQ(flowerGeo(5, lo ? 3 : 4), color, p.clone(), _bq.clone(), new THREE.Vector3(r, r, r));
+  const heart = color === 0xffd23f ? 0xe8743b : color === 0xffffff ? 0xffd23f : 0xfff2a8;
+  G.put(GEO.bead(), heart, p.x + n.x * r * 0.12, p.y + n.y * r * 0.12, p.z + n.z * r * 0.12, { sx: r * 0.28, sy: r * 0.28, sz: r * 0.28 });
+}
+// the flowers of the Garden's hedge arch: a garland of them, each in a pair of leaves, round the ring's outer edge on
+// both faces, leaning out (clear of the gems and the beads of light)
+function archFlowers(W, G, flowers) {
+  const d = seeded(4473), CY = 1.85, lo = W.quality === 'low';
+  [22.5, 45, 67.5, 112.5, 135, 157.5].forEach((deg, i) => {
+    const a = (deg * Math.PI) / 180, long = deg % 45 === 0, r = long ? 1.84 : 1.72, out = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
+    for (const f of [-1, 1]) {
+      const p = new THREE.Vector3(out.x * r, CY + out.y * r, f * (long ? 0.29 : 0.28));
+      const n = out.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0, f)).normalize();
+      for (const s of [-1, 1]) {
+        const b = a + Math.PI / 2 + s * (0.5 + d() * 0.4);
+        G.putL(GEO.leaf(), shade(0x6fbf5a, 0.9 + d() * 0.2), p.x + Math.cos(b) * 0.12, p.y + Math.sin(b) * 0.12, p.z, { sx: 0.12, sy: 0.22, ry: f > 0 ? 0 : Math.PI, rz: (f > 0 ? 1 : -1) * (b - Math.PI / 2) });
+      }
+      bloom(G, flowers[(i + (f > 0 ? 0 : 2)) % flowers.length], p.addScaledVector(n, 0.03), n, long ? 0.2 : 0.17, d() * 6, lo);
+    }
+  });
 }
 
 // a portal's ring of stones standing at (x, z) across ry: sixteen wedge-shaped stones fitted into a true arch, long

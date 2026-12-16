@@ -821,3 +821,26 @@ export const tubeGeo = (n = 8, open = false) => geo(`tube${n}${open}`, () => {
   if (!open) { const [side, top] = g.groups; g.setIndex(Array.from(g.index.array).slice(side.start, top.start + top.count)); g.clearGroups(); }
   return g;
 });
+// a flower cut out in one piece: n round petals about z, reaching a unit out from its middle, its face (+z) cupped
+// up towards the petals' tips and smooth across, its edge 0.12 deep and crisp; no back (it lies on something). Its
+// own shades go darker towards the middle (they multiply its colour). m: corners per petal. Cached.
+export const flowerGeo = (n = 5, m = 6) => geo(`flower${n}:${m}`, () => {
+  const K = n * m, cup = 0.3, t = 0.06, pos = [], nor = [], col = [];
+  const pt = i => { const a = (i / K) * Math.PI * 2, r = 0.5 + 0.5 * Math.pow(0.5 + 0.5 * Math.cos(n * a), 0.6); return [Math.cos(a) * r, Math.sin(a) * r, cup * r * r]; };
+  const face = (x, y) => { const l = Math.hypot(2 * cup * x, 2 * cup * y, 1); return [(-2 * cup * x) / l, (-2 * cup * y) / l, 1 / l]; };
+  for (let i = 0; i < K; i++) {
+    const [x0, y0, z0] = pt(i), [x1, y1, z1] = pt(i + 1), k0 = 0.82 + 0.2 * Math.hypot(x0, y0), k1 = 0.82 + 0.2 * Math.hypot(x1, y1);
+    pos.push(0, 0, t, x0, y0, z0 + t, x1, y1, z1 + t);
+    nor.push(0, 0, 1, ...face(x0, y0), ...face(x1, y1));
+    col.push(0.78, 0.78, 0.78, k0, k0, k0, k1, k1, k1);
+    const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, ex = dy / l, ey = -dx / l;
+    pos.push(x0, y0, z0 + t, x0, y0, z0 - t, x1, y1, z1 - t, x0, y0, z0 + t, x1, y1, z1 - t, x1, y1, z1 + t);
+    for (let v = 0; v < 6; v++) nor.push(ex, ey, 0);
+    col.push(k0 * 0.9, k0 * 0.9, k0 * 0.9, k0 * 0.8, k0 * 0.8, k0 * 0.8, k1 * 0.8, k1 * 0.8, k1 * 0.8, k0 * 0.9, k0 * 0.9, k0 * 0.9, k1 * 0.8, k1 * 0.8, k1 * 0.8, k1 * 0.9, k1 * 0.9, k1 * 0.9);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+});

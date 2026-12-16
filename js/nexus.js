@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { buildWorld, THEMES } from './world.js';
 import { STYLES, makeBeacon, lockTexture, bridgeKit, bridgeGate } from './archipelago.js';
-import { Batch, GEO, projectInside } from './world-kit.js';
+import { Batch, GEO, projectInside, mergeColored } from './world-kit.js';
 import { toon, LAYER_FX, LAYER_OVERLAY } from './render.js';
 import { glows } from './looks.js';
 import { mulberry32, mergeFigure, S } from './voxels.js';
@@ -248,30 +248,43 @@ export function buildNexus({ quality, slots, figureMat, sign }) {
     root.add(g);
   });
 
-  // ---- the Keeper's Lantern: a crystal over the plaza, and an orb per world that lights up once it's rebuilt
-  // (gold with every star) ----
+  // ---- the Keeper's Lantern: a cut crystal over the plaza, in a gold collar, and an orb per world strung on a gold
+  // circlet round it, that lights up once its world is rebuilt (gold with every star) ----
+  const lo = quality === 'low';
   const lantern = new THREE.Group();
   lantern.position.y = 5.6; // over the Garden's arch
-  const crystal = new THREE.Mesh(keep(new THREE.OctahedronGeometry(0.62, 0)), keep(new THREE.MeshBasicMaterial({ color: 0xfff1b8 })));
-  crystal.scale.y = 1.45;
+  const crystal = new THREE.Group();
+  // (the crystal lit from within, unshaded as before, its facets told apart by their own tones; the collar shaded gold)
+  const [gemG, collarG] = lanternGeo(lo);
+  const gem = new THREE.Mesh(keep(gemG), keep(new THREE.MeshBasicMaterial({ vertexColors: true })));
+  const collar = new THREE.Mesh(keep(collarG), keep(toon(0xf2bd4a)));
+  crystal.scale.setScalar(0.64);
+  crystal.add(gem, collar);
   const halo = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: keep(glowTexture()), color: 0xffe2a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
   halo.scale.setScalar(3.4);
   halo.layers.set(LAYER_FX);
   lantern.add(crystal, halo);
-  glows(crystal); glows(halo);
+  glows(gem); glows(halo);
   const orbs = new THREE.Group();
-  const orbGeo = keep(new THREE.IcosahedronGeometry(1, 1));
+  const orbGeo = keep(lo ? new THREE.IcosahedronGeometry(1, 1) : new THREE.SphereGeometry(1, 12, 8));
   const worlds = islets.filter(k => !k.slot.garden);
+  // the circlet: a thin gold band through every orb, rising and dipping twice round
+  const ringAt = a => new THREE.Vector3(Math.cos(a) * 1.45, Math.sin(a * 2) * 0.12, Math.sin(a) * 1.45);
+  const circlet = new (class extends THREE.Curve { getPoint(t, v = new THREE.Vector3()) { return v.copy(ringAt(t * Math.PI * 2)); } })();
+  const tube = new THREE.TubeGeometry(circlet, lo ? 40 : 64, 0.026, 4, true);
+  // (two shapes: the circlet and the lit orbs, glowing in their own colours, and the orbs not yet lit)
+  const litParts = [[tube, 0xd99a2e, new THREE.Matrix4()]], dimParts = [];
   worlds.forEach((k, j) => {
-    const lit = k.slot.done, gold = k.slot.crowned;
-    const mat = lit ? keep(new THREE.MeshBasicMaterial({ color: gold ? 0xffc93c : k.T.pedestal[2] })) : pedMat(0x8a8098);
-    const o = new THREE.Mesh(orbGeo, mat);
-    const a = (j / worlds.length) * Math.PI * 2;
-    o.position.set(Math.cos(a) * 1.45, Math.sin(a * 2) * 0.12, Math.sin(a) * 1.45);
-    o.scale.setScalar(lit ? 0.2 : 0.13);
-    if (lit) glows(o);
-    orbs.add(o);
+    const lit = k.slot.done, c = k.slot.crowned ? 0xffc93c : k.T.pedestal[2], s = lit ? 0.2 : 0.13;
+    const m = new THREE.Matrix4().compose(ringAt((j / worlds.length) * Math.PI * 2), new THREE.Quaternion(), new THREE.Vector3(s, s, s));
+    (lit ? litParts : dimParts).push([orbGeo, lit ? c : 0x8a8098, m]);
   });
+  const orbGlow = keep(toon(0xffffff, { vertexColors: true }));
+  orbGlow.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * 0.32;'); };
+  orbGlow.customProgramCacheKey = () => 'orb-glow';
+  orbs.add(glows(new THREE.Mesh(keep(mergeColored(litParts)), orbGlow)));
+  if (dimParts.length) orbs.add(new THREE.Mesh(keep(mergeColored(dimParts)), keep(toon(0xffffff, { vertexColors: true }))));
+  tube.dispose();
   lantern.add(orbs);
   root.add(lantern);
 
@@ -382,6 +395,53 @@ export function buildNexus({ quality, slots, figureMat, sign }) {
     },
   };
   return nexus;
+}
+
+// the Lantern's crystal, a unit across at its girdle and pointed both ways (longer below), cut in eight sides: a crown
+// of star and kite facets up to its point, a narrow girdle and a pavilion of them down to its lower point, each facet
+// a tone of its own (warm white above, light gold below, every other one a touch deeper: lit from within, so the
+// facets show as they turn); and the gold collar round its girdle, a band with a lip above and below
+function lanternGeo(lo) {
+  const n = 8, A = (Math.PI * 2) / n, P = (r, a, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
+  const top = [0, 1.5, 0], bot = [0, -1.75, 0];
+  const g0 = i => P(1, i * A, 0.07), g1 = i => P(1, i * A, -0.07);
+  const u = i => P(0.5, (i + 0.5) * A, 0.6), l = i => P(0.44, (i + 0.5) * A, -0.8);
+  const hi = new THREE.Color(0xfffbee), deep = new THREE.Color(0xffe29a), C = new THREE.Color();
+  const gilt = new THREE.Color(0xffffff); // (the collar's own colour is its material's)
+  const build = tris => {
+    const pos = [], col = [];
+    for (const [a, b, c, k, metal] of tris) {
+      const cx = a[0] + b[0] + c[0], cy = a[1] + b[1] + c[1], cz = a[2] + b[2] + c[2];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      // (facing out: from the middle, or for the collar from its axis, its lips up and down)
+      const out = !metal ? nx * cx + ny * cy + nz * cz : Math.abs(ny) > 0.9 * Math.hypot(nx, ny, nz) ? ny * cy : nx * cx + nz * cz;
+      pos.push(...a, ...(out < 0 ? c : b), ...(out < 0 ? b : c));
+      if (metal) C.copy(gilt).multiplyScalar(ny * cy > 0 && Math.abs(ny) > 0.5 * Math.hypot(nx, ny, nz) ? 1.15 : 1);
+      else C.copy(deep).lerp(hi, Math.min(1, Math.max(0, (cy / 3 + 0.9) / 1.4))).multiplyScalar(k);
+      for (let v = 0; v < 3; v++) col.push(C.r, C.g, C.b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  const gem = [];
+  for (let i = 0; i < n; i++) {
+    const j = i + 1, k = i % 2 ? 0.93 : 1;
+    gem.push([top, u(i), u(j), k], [u(i), g0(i), g0(j), k * 0.97], [u(i), u(j), g0(j), 1.03 - (i % 2) * 0.04]);
+    gem.push([g0(i), g0(j), g1(j), 0.9], [g0(i), g1(j), g1(i), 0.9]);
+    gem.push([bot, l(i), l(j), k * 0.92], [l(i), g1(i), g1(j), k], [l(i), l(j), g1(j), 0.96 + (i % 2) * 0.05]);
+  }
+  // the collar: a band a little out from the girdle, and a lip above and below it reaching in over the crystal
+  const collar = [], R0 = 1.05, R1 = 0.94, H = 0.075, c0 = i => P(R0, i * A, H), c1 = i => P(R0, i * A, -H), cu = i => P(R1, i * A, H + 0.02), cd = i => P(R1, i * A, -H - 0.02);
+  for (let i = 0; i < n; i++) {
+    const j = i + 1;
+    collar.push([c0(i), c0(j), c1(j), 1], [c0(i), c1(j), c1(i), 1]);
+    if (!lo) collar.push([c0(i), cu(j), c0(j), 1], [c0(i), cu(i), cu(j), 1], [c1(i), c1(j), cd(j), 1], [c1(i), cd(j), cd(i), 1]);
+  }
+  return [build(gem.map(t => [...t, null])), build(collar.map(t => [...t, true]))];
 }
 
 function glowTexture() {
