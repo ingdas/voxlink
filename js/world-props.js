@@ -465,35 +465,57 @@ export function tree(W, kind, x, z, s, y = W.floorAt(x, z) ?? 0) {
 }
 
 // ---------- rocks ----------
+// a stone's body: darker towards its foot; in the sandy worlds what faces the sky is bleached by the sun
+const stoneTint = (bleach = null, foot = 0.8) => {
+  const bc = bleach == null ? null : new THREE.Color(bleach);
+  return (p, n, c, box) => {
+    const k = (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y);
+    c.multiplyScalar(foot + (1 - foot) * Math.min(1, k * 1.5));
+    if (bc && n.y > 0.45) c.lerp(bc, Math.min(1, (n.y - 0.45) / 0.3));
+  };
+};
 export function rock(W, x, z, s, y = W.floorAt(x, z) ?? 0, shape = W.T.rockShape, collide = true) {
-  const { T, rng } = W, d = W.drng;
+  const { T, rng } = W, d = W.drng, low = W.quality === 'low';
   if (shape === 'ice') {
-    // a cluster of ice shards, pale at the tips, in a little heap of snow
+    // a cluster of ice crystals, each face a shade of its own and pale towards the point, in a drift of snow
     for (let i = 0; i < 3; i++) {
       const h = (1 + rng() * 1.2) * s * 1.6;
-      put(W, GEO.shard(), T.rock, x + (rng() - 0.5) * s, y - 0.04, z + (rng() - 0.5) * s, { sx: s * 0.36, sy: h * 0.72, sz: s * 0.36, rx: (rng() - 0.5) * 0.4, ry: rng() * 3, rz: (rng() - 0.5) * 0.4, tint: footTint(0.82, 1.14) });
+      put(W, GEO.crystal(i), T.rock, x + (rng() - 0.5) * s, y - 0.04, z + (rng() - 0.5) * s, { sx: s * 0.36, sy: h * 0.7, sz: s * 0.36, rx: (rng() - 0.5) * 0.4, ry: rng() * 3, rz: (rng() - 0.5) * 0.4, tint: footTint(0.8, 1.12) });
     }
-    put(W, GEO.mound(), 0xffffff, x, y - 0.02, z, { sx: s * 0.95, sy: s * 0.22, sz: s * 0.85, ry: d() * 3 });
+    put(W, low ? GEO.mound() : GEO.softLump(Math.floor(s * 10), 1, 0.6), 0xffffff, x, y - 0.03, z, { sx: s * 0.95, sy: s * 0.24, sz: s * 0.85, ry: d() * 3, tint: snowTint });
   } else if (shape === 'coral') {
-    const cc = [0xff9eb8, 0xff7a6b, 0xffb86b, 0xc98bff][Math.floor(rng() * 4)];
-    // branching coral: stems that fork, each ending in a knob
+    const cc = [0xff9eb8, 0xff7a6b, 0xffb86b, 0xc98bff][Math.floor(rng() * 4)], tipC = mix(cc, 0xffffff, 0.25);
+    // branching coral: smooth stems that fork, each ending in a round knob, darker towards the foot
+    const stem = low ? GEO.taper(6, 0.7) : GEO.softTaper(8, 0.7), knob = low ? GEO.blob() : GEO.ball(1);
     for (let i = 0; i < 4; i++) {
       const h = (0.6 + rng() * 0.9) * s * 1.5;
       const px = x + (rng() - 0.5) * s, pz = z + (rng() - 0.5) * s, rx = (rng() - 0.5) * 0.7, rz = (rng() - 0.5) * 0.7;
-      put(W, GEO.taper(6, 0.7), cc, px, y + h / 2, pz, { sx: s * 0.22, sy: h, sz: s * 0.22, rx, rz, tint: footTint(0.78, 1.08) });
-      const tip = V.set(0, h, 0).applyEuler(E.set(rx, 0, rz)).add(new THREE.Vector3(px, y, pz));
-      put(W, GEO.blob(), mix(cc, 0xffffff, 0.25), tip.x, tip.y, tip.z, { sx: s * 0.24, sy: s * 0.24, sz: s * 0.24 });
-      const fa = d() * 6.283, fl = h * 0.45;
-      put(W, GEO.taper(5, 0.7), cc, px + Math.cos(fa) * fl * 0.3, y + h * 0.62, pz + Math.sin(fa) * fl * 0.3, { sx: s * 0.13, sy: fl, sz: s * 0.13, rx: Math.sin(fa) * 0.7 + rx, rz: -Math.cos(fa) * 0.7 + rz });
+      put(W, stem, cc, px, y + h / 2, pz, { sx: s * 0.22, sy: h, sz: s * 0.22, rx, rz, tint: footTint(0.72, 1.08) });
+      // (the stem turns about its middle, so its top is half its length from there)
+      const tip = V.set(0, h / 2, 0).applyEuler(E.set(rx, 0, rz)).add(new THREE.Vector3(px, y + h / 2, pz));
+      put(W, knob, tipC, tip.x, tip.y, tip.z, { sx: s * 0.2, sy: s * 0.2, sz: s * 0.2, tint: leafTint(1) });
+      // a branch forking off two thirds of the way up, with a smaller knob of its own
+      const fa = d() * 6.283, fl = h * 0.45, frx = Math.sin(fa) * 0.7 + rx, frz = -Math.cos(fa) * 0.7 + rz;
+      const fx = px + Math.cos(fa) * fl * 0.3, fy = y + h * 0.62, fz = pz + Math.sin(fa) * fl * 0.3;
+      put(W, stem, cc, fx, fy, fz, { sx: s * 0.14, sy: fl, sz: s * 0.14, rx: frx, rz: frz, tint: footTint(0.86, 1.06) });
+      const ft = V.set(0, fl / 2, 0).applyEuler(E.set(frx, 0, frz));
+      put(W, knob, tipC, fx + ft.x, fy + ft.y, fz + ft.z, { sx: s * 0.13, sy: s * 0.13, sz: s * 0.13, tint: leafTint(1) });
     }
   } else {
-    // a boulder with a couple of smaller stones against it; moss, snow or sun on what faces up
-    const cap = capOf(T), tint = capTint(cap.color, cap.from);
-    put(W, GEO.rock(), T.rock, x, y + s * 0.35, z, { sx: s * 1.2, sy: s * 0.8, sz: s, rx: rng(), ry: rng() * 6, rz: rng(), tint });
-    const n = s > 0.45 ? 2 : 1, a0 = d() * 6.283;
-    for (let k = 0; k < n; k++) {
-      const a = a0 + k * (2 + d()), ss = s * (0.3 + d() * 0.22), rr = s * (0.95 + d() * 0.25);
-      put(W, GEO.rock(), shade(T.rock, 0.93 + d() * 0.1), x + Math.cos(a) * rr, y + ss * 0.3, z + Math.sin(a) * rr, { sx: ss * 1.15, sy: ss * 0.75, sz: ss, rx: d(), ry: d() * 6, rz: d(), tint });
+    // a boulder of a dozen big faces with rounded edges, a couple of smaller stones against it; moss or snow lies
+    // on its top with a hem that dips between a few points; in the sandy worlds the sun bleaches what faces up
+    const cap = capOf(T), sand = T.step === 'sand', bev = low ? 0 : 0.13;
+    const rx = rng(), ry = rng() * 6, rz = rng(), k = Math.floor((rx * 3 + rz * 5) * 4) % 4;
+    const at = { sx: s * 1.0, sy: s * 0.92, sz: s * 0.9, rx: (rx - 0.5) * 0.14, ry, rz: (rz - 0.5) * 0.14 };
+    put(W, GEO.stone(k, bev), T.rock, x, y + s * 0.42, z, { ...at, tint: stoneTint(sand ? cap.color : null) });
+    if (!sand) {
+      const snow = T.step === 'snow';
+      put(W, GEO.stoneCap(k, bev, -0.5, snow ? 0.08 : 0.03, snow ? 0.2 : 0.5, snow ? 5 : 9), cap.color, x, y + s * 0.42, z, { ...at, tint: snow ? snowTint : leafTint(0.8) });
+    }
+    const n = s > 0.45 ? 2 : 1, a0 = d() * 6.283, tint = capTint(cap.color, cap.from + 0.1);
+    for (let j = 0; j < n; j++) {
+      const a = a0 + j * (2 + d()), ss = s * (0.3 + d() * 0.22), rr = s * (0.95 + d() * 0.25);
+      put(W, GEO.stone(k + 1 + j, bev, null), shade(T.rock, 0.93 + d() * 0.1), x + Math.cos(a) * rr, y + ss * 0.3, z + Math.sin(a) * rr, { sx: ss * 1.15, sy: ss * 0.75, sz: ss, rx: d(), ry: d() * 6, rz: d(), tint });
     }
     W.skirts.push({ x, z, y, r: s * 1.15 });
   }

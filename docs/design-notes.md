@@ -756,6 +756,15 @@ islands against the build before each change.
   stacked lengths, each flaring to a lip where an old frond fell away with a dark ledge under it, a shade apart from
   the next, swelling at the foot and thinner towards the top; the fronds spring from a knob of old frond bases, and
   the coconuts are round. Phones get eight leaflets a side and a six-sided trunk.
+- **Rocks.** A boulder is a dozen big flat faces, each turned a little out of true and a shade of its own, standing
+  on a flat foot, its edges rounded off so the faces read by their light without an ink line between them (only its
+  outline is inked). Moss lies on its top as a thin layer of its own, its hem hanging down in points between places
+  where it rides higher; in the snowy worlds the same is a thick cap of snow with a cool blue underside, and in the
+  sandy worlds the sun bleaches what faces up instead. The smaller stones against it are rounded the same way. Ice
+  is a cluster of six-sided crystals, every face a clearly different shade and paler towards the point, in a smooth
+  drift of snow. Coral's stems are smooth and every stem and branch ends in a round knob that sits on its tip. The
+  small loose stones every model scatters (`GEO.rock`) keep their shape but round their edges off the same way, with
+  no ink line between their faces. Phones get flat-faced boulders with the same caps.
 
 ### Worlds and landmarks
 

@@ -319,7 +319,8 @@ export const GEO = {
   box: () => geo('box', () => new THREE.BoxGeometry(1, 1, 1)),
   blob: () => geo('blob', () => new THREE.IcosahedronGeometry(1, 1)),
   ico: () => geo('ico', () => new THREE.IcosahedronGeometry(1, 0)),
-  rock: () => geo('rock', () => new THREE.DodecahedronGeometry(1, 0)),
+  // (its faces' normals lean towards its corners, so its edges round off without an ink line: softFacets)
+  rock: () => geo('rock', () => softFacets(new THREE.DodecahedronGeometry(1, 0))),
   cyl: (n = 8) => geo('cyl' + n, () => new THREE.CylinderGeometry(1, 1, 1, n)),
   cone: (n = 7) => geo('cone' + n, () => new THREE.ConeGeometry(1, 1, n)),
   octa: () => geo('octa', () => new THREE.OctahedronGeometry(1, 0)),
@@ -589,6 +590,169 @@ export class Lumps {
     return out;
   }
 }
+
+// A round-ish solid's flat faces with their normals leant halfway towards its corners' (taken from the centre): the
+// faces still read by their light, but the turn from one to the next is too small for an ink line between them.
+export function softFacets(g, k = 1) {
+  const pa = g.attributes.position, na = g.attributes.normal, v = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < pa.count; i++) {
+    n.fromBufferAttribute(na, i).add(v.fromBufferAttribute(pa, i).normalize().multiplyScalar(k)).normalize();
+    na.setXYZ(i, n.x, n.y, n.z);
+  }
+  return g;
+}
+
+// The convex solid the planes [nx, ny, nz, d] cut out (it keeps n·p ≤ d, n of unit length): its corners, the planes
+// each corner lies on, and a face for every plane that touches it, its corners in order round the plane's normal.
+export function hull(planes) {
+  const P = planes, pts = [], on = [];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+    const ij = cross(P[i], P[j]);
+    if (dot(ij, ij) < 1e-10) continue;
+    for (let k = j + 1; k < P.length; k++) {
+      const a = P[i], b = P[j], c = P[k], bc = cross(b, c), det = dot(a, bc);
+      if (Math.abs(det) < 1e-9) continue;
+      const ca = cross(c, a);
+      const p = [0, 1, 2].map(e => (a[3] * bc[e] + b[3] * ca[e] + c[3] * ij[e]) / det);
+      if (P.some(q => dot(q, p) > q[3] + 1e-6)) continue;
+      if (pts.some(q => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2 < 1e-10)) continue;
+      pts.push(p);
+    }
+  }
+  for (const p of pts) on.push(P.map((q, i) => Math.abs(dot(q, p) - q[3]) < 1e-5 ? i : -1).filter(i => i >= 0));
+  const faces = [];
+  P.forEach((q, i) => {
+    const idx = pts.map((_, c) => c).filter(c => on[c].includes(i));
+    if (idx.length < 3) return;
+    const ctr = [0, 1, 2].map(e => idx.reduce((s, c) => s + pts[c][e], 0) / idx.length);
+    const u0 = Math.abs(q[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], v = cross(q, u0), u = cross(v, q);
+    const ang = c => { const d = [0, 1, 2].map(e => pts[c][e] - ctr[e]); return Math.atan2(dot(d, v), dot(d, u)); };
+    faces.push({ plane: i, idx: idx.sort((a, b) => ang(a) - ang(b)) });
+  });
+  return { pts, on, faces };
+}
+
+// A stone (k picks one of a few): a squat solid of a dozen big flat faces, each turned a little out of true and a
+// shade of its own, standing on a flat foot at y = foot (none: rounded all round), within about a unit of the
+// origin. bevel rounds every edge off, that far into both faces: a band whose normals turn from one face's to the
+// next, so the faces read by their light alone, without an ink line between them. Cached; carries its own colour.
+const _stones = {};
+function stonePlanes(k, foot) {
+  const key = `${k}:${foot}`;
+  if (_stones[key]) return _stones[key];
+  const r = seeded(4099 + k * 7919), seen = [], planes = [], shades = [];
+  const ico = new THREE.IcosahedronGeometry(1, 0).attributes.position;
+  for (let i = 0; i < ico.count; i++) {
+    const v = [ico.getX(i), ico.getY(i), ico.getZ(i)];
+    if (seen.some(s => Math.abs(s[0] - v[0]) + Math.abs(s[1] - v[1]) + Math.abs(s[2] - v[2]) < 1e-4)) continue;
+    seen.push(v);
+    // turned a little, every face its own; the ones facing sideways stand a little further out (a squat stone)
+    const n = new THREE.Vector3(v[0] + (r() - 0.5) * 0.5, v[1] + (r() - 0.5) * 0.4, v[2] + (r() - 0.5) * 0.5).normalize();
+    planes.push([n.x, n.y, n.z, 0.92 + (r() - 0.5) * 0.18 + (1 - Math.abs(n.y)) * 0.03]);
+    shades.push(0.88 + r() * 0.24);
+  }
+  if (foot != null) { planes.push([0, -1, 0, -foot]); shades.push(0.9); }
+  return (_stones[key] = { planes, shades });
+}
+function bevelPlanes(planes, b) {
+  const H = hull(planes), out = planes.slice(), parent = [];
+  for (let i = 0; i < planes.length; i++) for (let j = i + 1; j < planes.length; j++) {
+    const shared = H.pts.filter((_, c) => H.on[c].includes(i) && H.on[c].includes(j));
+    if (shared.length < 2) continue;
+    // cut in by the same width b on both faces however sharp the edge (a shallow one barely needs it)
+    const m = new THREE.Vector3(planes[i][0] + planes[j][0], planes[i][1] + planes[j][1], planes[i][2] + planes[j][2]);
+    const half = Math.acos(Math.min(1, m.length() / 2));
+    if (half < 0.12) continue;
+    m.normalize();
+    out.push([m.x, m.y, m.z, Math.max(...shared.map(p => m.x * p[0] + m.y * p[1] + m.z * p[2])) - b * Math.sin(half)]);
+    parent.push([i, j]);
+  }
+  return { planes: out, parent };
+}
+// a solid's faces as triangles. role(i) of each plane: 'face' (flat: its own normal and shade(i)), 'cut' (flat too) or
+// 'bevel' (between faces: each corner takes the normal and shade of the face it lies on, or else the mean of its
+// bevels'; parent[i] gives the two faces a bevel rounds off between)
+function bevelledGeo(planes, role, shade, parent = []) {
+  const H = hull(planes), pos = [], nor = [], col = [];
+  const corner = c => {
+    let src = H.on[c].filter(i => role(i) === 'face');
+    if (src.length === 1) return [planes[src[0]], shade(src[0])];
+    if (!src.length) src = H.on[c].filter(i => role(i) === 'bevel');
+    const n = new THREE.Vector3();
+    let s = 0;
+    for (const i of src) {
+      n.x += planes[i][0]; n.y += planes[i][1]; n.z += planes[i][2];
+      s += role(i) === 'face' ? shade(i) : (shade(parent[i][0]) + shade(parent[i][1])) / 2;
+    }
+    n.normalize();
+    return [[n.x, n.y, n.z], s / Math.max(1, src.length)];
+  };
+  for (const f of H.faces) {
+    const q = planes[f.plane], flat = role(f.plane) !== 'bevel';
+    const vs = f.idx.map(c => flat ? [q, shade(f.plane)] : corner(c));
+    for (let t = 1; t < f.idx.length - 1; t++) for (const u of [0, t, t + 1]) {
+      pos.push(...H.pts[f.idx[u]]);
+      nor.push(vs[u][0][0], vs[u][0][1], vs[u][0][2]);
+      col.push(vs[u][1], vs[u][1], vs[u][1]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+// a stone's planes with its edges bevelled by b (or not), with each plane's role and parents
+function stoneSolid(k, foot, b) {
+  const { planes, shades } = stonePlanes(k, foot), nP = planes.length;
+  const bv = b ? bevelPlanes(planes, b) : { planes: planes.slice(), parent: [] }, parent = [];
+  bv.parent.forEach((pp, j) => { parent[nP + j] = pp; });
+  return { planes: bv.planes, nP, shades, parent };
+}
+// what lies on a stone's top (moss, snow): the same faces stood out by `thick`, down to a hem that dips lower
+// between n points where it rides higher (lo: how low it reaches, from -1 to 1); soft and rounded over the stone's
+// edges, each face a shade of its own, the hem's underside a shade darker
+function capGeo(k, foot, b, thick, lo, n) {
+  const { planes, nP, parent } = stoneSolid(k, foot, b), r = seeded(77 + k * 131);
+  const out = planes.map(q => [q[0], q[1], q[2], q[3] + thick]), nS = out.length, a0 = r() * 6.283;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (i / n) * 6.283 + (r() - 0.5) * 0.5, t = 1 + r() * 0.6;
+    const m = new THREE.Vector3(-Math.cos(a) * t, 1, -Math.sin(a) * t).normalize();
+    // keeps m·p ≥ c: above a plane that rises towards direction a, so the hem rides high there and the planes'
+    // meetings in between hang down in points, to about lo at the stone's side
+    out.push([-m.x, -m.y, -m.z, -(lo - 0.8 * t + (r() - 0.5) * 0.2) * m.y]);
+  }
+  const sh = out.map((_, i) => i < nS ? 0.95 + r() * 0.1 : 0.8);
+  return smoothNormals(bevelledGeo(out, i => i < nP ? 'face' : i < nS ? 'bevel' : 'cut', i => sh[i], parent), 50);
+}
+Object.assign(GEO, {
+  stone: (k = 0, bevel = 0.13, foot = -0.5) => geo(`stone${k % 4}:${bevel}:${foot}`, () => {
+    const { planes, nP, shades, parent } = stoneSolid(k % 4, foot, bevel);
+    return bevelledGeo(planes, i => i < nP ? 'face' : 'bevel', i => shades[i], parent);
+  }),
+  stoneCap: (k = 0, bevel = 0.13, foot = -0.5, thick = 0.05, lo = 0.3, n = 5) =>
+    geo(`stoneCap${k % 4}:${bevel}:${foot}:${thick}:${lo}:${n}`, () => capGeo(k % 4, foot, bevel, thick, lo, n)),
+  // a crystal (ice): a six-sided prism standing on its base (apothem 1 there), narrowing to 0.45 at y = 1 and
+  // coming to a point a little off its axis at about 1.45; its faces flat and each a shade of its own, the point's
+  // lighter. Cached; carries its own colour.
+  crystal: (k = 0) => geo(`crystal${k % 3}`, () => {
+    const r = seeded(613 + k * 389), planes = [[0, -1, 0, 0]], sh = [0.8];
+    const apex = [(r() - 0.5) * 0.16, 1.4 + r() * 0.1, (r() - 0.5) * 0.16], a0 = r() * 6.283;
+    for (let i = 0; i < 6; i++) {
+      const a = a0 + (i / 6) * 6.283 + (r() - 0.5) * 0.25, n = new THREE.Vector3(Math.cos(a), 0.55, Math.sin(a)).normalize();
+      planes.push([n.x, n.y, n.z, n.x * Math.cos(a) * (0.94 + r() * 0.12) + n.z * Math.sin(a) * (0.94 + r() * 0.12)]);
+      sh.push([1.16, 0.84, 1, 0.9, 1.1, 0.95][i]);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = a0 + (i / 6) * 6.283 + (r() - 0.5) * 0.4, n = new THREE.Vector3(Math.cos(a), 1, Math.sin(a)).normalize();
+      planes.push([n.x, n.y, n.z, n.x * apex[0] + n.y * apex[1] + n.z * apex[2]]);
+      sh.push(1.22 - (i % 2) * 0.1);
+    }
+    return bevelledGeo(planes, () => 'face', i => sh[i]);
+  }),
+});
 
 
 // ---------- second pass helpers: worlds and landmarks ----------
