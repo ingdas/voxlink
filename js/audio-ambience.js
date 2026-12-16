@@ -1,9 +1,10 @@
 // The ambience: each world's bed and its little events. Copied onto Audio (js/audio.js), so `this` is the game's Audio.
 // A bed is a few layers of soft stereo noise whose filters and levels move with the world's weather (wind that gusts
-// and dies down, howls that swell and sink); the events are the world's creatures and things heard now and then
-// (birds of several kinds, a moo, a sheep, a hen, the windmill, the ice singing, an owl, snow falling off a branch),
-// each a single little voice placed a little left or right. Worlds not yet redone keep the first bed (looped
-// filtered noise with slow swells) and events (creaks and gulls, beeps, shimmers, chimes).
+// and dies down, howls that swell and sink, waves that break and wash back); the events are the world's creatures
+// and things heard now and then (birds of several kinds, a moo, a sheep, a hen, the windmill, the ice singing, an
+// owl, snow falling off a branch, gulls, a wreck's timbers, a bell buoy), each a single little voice placed a little
+// left or right. Worlds not yet redone keep the first bed (looped filtered noise with slow swells) and events (gulls,
+// beeps, shimmers, chimes).
 import { PENTA } from './audio-music.js';
 
 const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -39,28 +40,40 @@ function bedNoise(a) {
   return (a.bedBuf = buf);
 }
 
+// the same pink noise in one channel, for a layer heard from one place
+function monoNoise(a) {
+  if (a.bedMono) return a.bedMono;
+  const b = bedNoise(a), m = a.ctx.createBuffer(1, b.length, b.sampleRate);
+  m.copyToChannel(b.getChannelData(0), 0);
+  return (a.bedMono = m);
+}
+
 // one bed layer: the noise (from its own place in the loop) through a filter and a gain into the bed; returns the
-// knobs its weather turns. With a pan it is a narrow band from one place instead (a howl): the core's mono noise
-// (in a narrow band white and pink sound alike), placed by a panner, at half a stereo layer's cost.
-function layer(a, B, type, freq, q, vol, pan) {
+// knobs its weather turns. With a pan it comes from one place instead (a howl, a wave breaking along the shore),
+// placed by a panner, at half a stereo layer's cost: the core's white noise (in a narrow band white and pink sound
+// alike), or with pink, the beds' pink noise in one channel.
+function layer(a, B, type, freq, q, vol, pan, pink = false) {
   const c = a.ctx, mono = pan !== undefined;
-  const s = c.createBufferSource(); s.buffer = mono ? a.noiseBuf : bedNoise(a); s.loop = true;
+  const s = c.createBufferSource(); s.buffer = mono ? (pink ? monoNoise(a) : a.noiseBuf) : bedNoise(a); s.loop = true;
   const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
   const g = c.createGain(); g.gain.value = vol;
   let n = s.connect(f).connect(g);
   if (mono && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; n = n.connect(p); }
   n.connect(B.out);
-  s.start(c.currentTime, Math.random() * (mono ? 2 : 4));
+  s.start(c.currentTime, Math.random() * (mono && !pink ? 2 : 4));
   B.stop.push(s);
   return { f: f.frequency, g: g.gain };
 }
 
 // A bed's weather: every few seconds its knobs head for a new strength x, 0 (still) … 1 (a full gust). A gust comes
 // up in about a second (up: its time constant) and is followed by a lull that dies down slower (down); between gusts
-// the air wanders about a little. set: [param, at 0, at 1, curve] with curve 'log' for a frequency, else the power
-// x is raised to (2: that knob only really stirs in the gusts). p: the chance that the next change is a gust.
+// the air wanders about a little. set: [param, at 0, at 1, curve, slow] with curve 'log' for a frequency, else the
+// power x is raised to (2: that knob only really stirs in the gusts), and slow scaling that knob's time constants
+// (a wave's wash lingers after its brightness has gone). p: the chance that the next change is a gust (1: every
+// lull is followed by one, as waves are); after: seconds before the first change.
 function weather(B, set, o) {
-  const m = { set, at: 0, gust: false, p: 0.4, lo: [0.05, 0.35], hi: [0.6, 1], up: 0.9, down: 2.2, hold: [1.2, 3], gap: [2, 5], ...o };
+  const m = { set, gust: false, p: 0.4, lo: [0.05, 0.35], hi: [0.6, 1], up: 0.9, down: 2.2, hold: [1.2, 3], gap: [2, 5], ...o };
+  m.at = B.out.context.currentTime + (o.after || 0);
   B.moves.push(m);
   for (const [p, lo, hi, k] of set) p.value = knob(lo, hi, k, 0.2);
 }
@@ -72,7 +85,7 @@ function blow(a, B) {
     const gust = !m.gust && Math.random() < m.p;
     m.gust = gust;
     const x = gust ? rnd(...m.hi) : rnd(...m.lo), tau = (gust ? m.up : m.down) * rnd(0.7, 1.3);
-    for (const [p, lo, hi, k] of m.set) p.setTargetAtTime(knob(lo, hi, k, x), now, tau);
+    for (const [p, lo, hi, k, slow = 1] of m.set) p.setTargetAtTime(knob(lo, hi, k, x), now, tau * slow);
     m.at = now + (gust ? rnd(...m.hold) : rnd(...m.gap));
   }
 }
@@ -305,6 +318,62 @@ function trunk(a, pan, near = 1) {
   voice(a, { wave: 'sawtooth', ...notes([[0, d, [[0, f], [0.6, f * 1.5], [1, f * 1.3]], 0.09 * near]], 0.12), ftype: 'bandpass', q: 4, cut: rnd(330, 420), pan, verb: 0.25 / near });
 }
 
+// a gull: its long call, a few "kyow"s each rising then falling away, sometimes running into a laugh, or one long
+// mewing "kyeeew" (a nasal voice: a buzzing tone through a band round 1.7 kHz)
+function gull(a, pan, near = 1, k = 1) {
+  const L = [], v = 0.04 * near, f = k * rnd(850, 1050); let t = 0;
+  if (Math.random() < 0.35) L.push([0, rnd(0.5, 0.7), [[0, f * 0.8], [0.15, f * 1.15], [1, f * 0.72]], v]);
+  else {
+    for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) { const d = rnd(0.16, 0.24); L.push([t, d, [[0, f * 0.75], [0.35, f * 1.05], [1, f * 0.7]], v * rnd(0.8, 1)]); t += d + rnd(0.1, 0.16); }
+    if (Math.random() < 0.4) for (let i = 0; i < 3 + Math.floor(Math.random() * 2); i++, t += 0.13) L.push([t, 0.08, [[0, f * 0.95], [1, f * 0.8]], v * 0.7]);
+  }
+  voice(a, { wave: 'sawtooth', ...notes(L, 0.02), ftype: 'bandpass', q: 1.3, cut: 1700, pan, verb: 0.25 / near });
+}
+// a sandpiper running along the shore: a quick run of thin "peep"s
+function sandpiper(a, pan, near = 1, k = 1) {
+  const L = [], f = k * rnd(3100, 3700); let t = 0;
+  for (let i = 0, n = 3 + Math.floor(Math.random() * 5); i < n; i++) { L.push([t, rnd(0.05, 0.07), [[0, f * 0.9], [0.4, f * 1.08], [1, f]], 0.011 * near * rnd(0.7, 1)]); t += rnd(0.11, 0.16); }
+  voice(a, { ...notes(L, 0.006), pan, verb: 0.12 / near });
+}
+// a fish jumping in the lagoon: a little splash and the "plip" of the water closing, then a drop or two
+function splash(a, pan, near = 1) {
+  a.noise({ dur: 0.14, vol: 0.016 * near, freq: rnd(1800, 2600), q: 0.9, attack: 0.004, lin: true, out: a.amb, pan, verb: 0.2 });
+  const f = rnd(600, 800), L = [[0.03, 0.06, f, f * 2.2, 0.028 * near]];
+  for (let t = 0.3, i = 0; i < 1 + Math.floor(Math.random() * 2); i++, t += rnd(0.15, 0.3)) { const g = rnd(1100, 1500); L.push([t, 0.04, g, g * 1.8, 0.011 * near]); }
+  voice(a, { ...pings(L), pan, verb: 0.2 });
+}
+// the wreck's old timbers groaning as the swell rocks it: a long, low creak that rises and sinks again, sometimes
+// with a shorter one after
+function hull(a, pan, near = 1) {
+  const L = [], d = rnd(0.9, 1.5), f = rnd(14, 19);
+  L.push([0, d, [[0, f], [0.4, f * 1.6], [0.7, f * 1.3], [1, f * 1.1]], 0.16 * near]);
+  if (Math.random() < 0.5) { const e = rnd(0.35, 0.6); L.push([d + rnd(0.3, 0.7), e, [[0, f * 1.2], [1, f * 1.7]], 0.1 * near]); }
+  voice(a, { wave: 'sawtooth', ...notes(L, 0.15), ftype: 'bandpass', q: 4, cut: rnd(260, 380), pan, verb: 0.15 / near });
+}
+// a bell on a buoy out in the bay, rung once to three times as the swell rocks it (each stroke damping the last): on D (the cove is in D minor),
+// with a bell's partials (the hum an octave down, the minor third, the fifth and the octave up, all whole multiples
+// of a tenth of the note, so one wave holds them) and its brightness dying away faster than its hum
+function bell(a, pan, near = 1) {
+  const f = 587.33 / 10, L = [], n = 1 + Math.floor(Math.random() * 3); let t = 0;
+  for (let i = 0; i < n; i++) { const d = i < n - 1 ? rnd(1.1, 2) : 2.6; L.push([t, d, f, f, 0.05 * near * (i ? rnd(0.4, 0.8) : 1)]); t += d; }
+  const im = new Float32Array(21); im[5] = 0.5; im[10] = 1; im[12] = 0.45; im[15] = 0.3; im[20] = 0.35;
+  const wave = (a.bellWave ||= a.ctx.createPeriodicWave(new Float32Array(21), im));
+  const cut = []; for (const [s, d] of L) cut.push([s, 4500], [s + d * 0.45, 1100]);
+  voice(a, { wave, ...pings(L), cut, q: 0.5, pan, verb: 0.3 / near });
+}
+// water sloshing in the wreck's hull: two to four hollow "glug"s
+function slosh(a, pan, near = 1) {
+  const L = []; let t = 0;
+  for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) { const f = rnd(230, 330); L.push([t, rnd(0.06, 0.1), [[0, f], [1, f * rnd(1.6, 2.1)]], 0.035 * near * rnd(0.6, 1)]); t += rnd(0.14, 0.3); }
+  voice(a, { ...notes(L, 0.01), pan, verb: 0.15 });
+}
+// a drip into a tide pool under the rocks, once or twice
+function drip(a, pan, near = 1) {
+  const L = []; let t = 0;
+  for (let i = 0, n = 1 + Math.floor(Math.random() * 2); i < n; i++) { const f = rnd(900, 1300); L.push([t, 0.05, f, f * 2, 0.025 * near]); t += rnd(0.5, 1.2); }
+  voice(a, { ...pings(L), pan, verb: 0.3 });
+}
+
 // ---------- the worlds ----------
 
 // Each redone world: its bed (layers and their weather) and its events: [weight, what, nearest, farthest, answer]
@@ -363,6 +432,32 @@ const WORLDS = {
     gap: [4, 9],
     events: [[1, owl, 1, 0.6, hoo], [1.3, bullfinch, 1, 0.5, reply], [1, tit, 1, 0.5, reply], [1, snowfall, 1, 0.5], [0.5, woodpecker, 0.7, 0.4], [0.6, trunk, 1, 0.6]],
   },
+  // a sunny lagoon's shore: waves breaking gently along the sand, now to one side now to the other, each coming up
+  // bright and washing back slowly, darker as it goes, and between them the sea's low wash; gulls far and near,
+  // sandpipers running along the water's edge, a fish jumping in the lagoon
+  reef: {
+    bed(a, B) {
+      for (const [pan, after] of [[-0.55, 0], [0.55, rnd(2.5, 5)]]) {
+        const w = layer(a, B, 'lowpass', 400, 0.6, 0.01, pan, true);
+        weather(B, [[w.f, 380, 3200, 'log'], [w.g, 0.02, 0.13, 1.3, 1.8]], { p: 1, lo: [0, 0.12], hi: [0.5, 1], up: 0.7, down: 1.6, hold: [0.9, 1.6], gap: [3.5, 7.5], after });
+      }
+    },
+    gap: [3, 7],
+    events: [[2, gull, 1, 0.4, reply], [1.2, sandpiper, 1, 0.5, reply], [0.7, splash, 1, 0.6]],
+  },
+  // a deep, rocky bay: a slower, darker sea surging in against the rocks and draining off them, to each side, kept
+  // a little softer so the wreck is heard: its timbers groaning as the swell rocks it and water sloshing in its
+  // hull; gulls, a bell on a buoy out in the bay, now and then a drip into a tide pool
+  cove: {
+    bed(a, B) {
+      for (const [pan, after] of [[-0.5, 0], [0.5, rnd(3, 6)]]) {
+        const w = layer(a, B, 'lowpass', 300, 0.8, 0.01, pan, true);
+        weather(B, [[w.f, 260, 2300, 'log'], [w.g, 0.016, 0.1, 1.2, 1.9]], { p: 1, lo: [0, 0.12], hi: [0.55, 1], up: 1, down: 2, hold: [1.2, 2.2], gap: [5, 9], after });
+      }
+    },
+    gap: [3, 7],
+    events: [[2, hull, 1, 0.6], [1.5, gull, 1, 0.4, reply], [1, slosh, 1, 0.6], [0.6, bell, 0.8, 0.5], [0.6, drip, 1, 0.6]],
+  },
 };
 
 export class Ambience {
@@ -400,15 +495,13 @@ export class Ambience {
         o.start(); stop.push(o);
       }
     };
-    if (w === 'cove') { layer('lowpass', 520, 0.5, 0.06, 0.09, 0.05); layer('highpass', 3200, 0.4, 0.006, 0.09, 0.005); }
-    else if (w === 'moon') {
+    if (w === 'moon') {
       for (const f of [55, 82.5]) {
         const o = c.createOscillator(); o.frequency.value = f; o.type = 'sine';
         const g = c.createGain(); g.gain.value = 0.012;
         o.connect(g).connect(out); o.start(); stop.push(o);
       }
     } else if (w === 'cliffs') { layer('highpass', 2400, 0.5, 0.02, 0.12, 0.012); layer('bandpass', 420, 1.0, 0.025, 0.05, 0.015); }
-    else if (w === 'reef') { layer('lowpass', 650, 0.5, 0.05, 0.11, 0.045); layer('highpass', 3500, 0.4, 0.006, 0.11, 0.005); }
     else if (w === 'starfall') {
       for (const f of [880, 883.5, 1318.5]) {
         const o = c.createOscillator(); o.frequency.value = f; o.type = 'sine';
@@ -451,12 +544,7 @@ export class Ambience {
       return;
     }
     const o = this.amb;
-    if (w === 'cove') {
-      // creaking timbers, sometimes a gull
-      if (r() < 0.5) this.noise({ dur: 0.5, vol: 0.02, freq: 240 + r() * 120, f2: 180, q: 6, out: o });
-      else { const f = 1300 + r() * 300; for (let i = 0; i < 2; i++) this.tone({ f, f2: f * 0.7, type: 'triangle', t: i * 0.28, dur: 0.22, vol: 0.02, out: o }); }
-      this.ambEventT = 5 + r() * 7;
-    } else if (w === 'moon') {
+    if (w === 'moon') {
       // the base beeps now and then
       for (let i = 0; i < 2; i++) this.tone({ f: 1760, type: 'sine', t: i * 0.16, dur: 0.06, vol: 0.008, out: o });
       this.ambEventT = 7 + r() * 8;
@@ -464,11 +552,6 @@ export class Ambience {
       const f = 1400 + r() * 300;
       for (let i = 0; i < 2 + Math.floor(r() * 2); i++) this.tone({ f, f2: f * 0.7, type: 'triangle', t: i * 0.26, dur: 0.2, vol: 0.02, out: o });
       this.ambEventT = 6 + r() * 7;
-    } else if (w === 'reef') {
-      // a gull far away
-      const f = 1300 + r() * 300;
-      for (let i = 0; i < 2 + Math.floor(r() * 2); i++) this.tone({ f, f2: f * 0.7, type: 'triangle', t: i * 0.28, dur: 0.22, vol: 0.02, out: o });
-      this.ambEventT = 6 + r() * 8;
     } else if (w === 'starfall') {
       this.tone({ f: this.midi(91 + PENTA[Math.floor(r() * 5)]), type: 'sine', dur: 1.2, vol: 0.015, attack: 0.05, wet: 0.8, out: o });
       this.ambEventT = 2 + r() * 4;

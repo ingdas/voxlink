@@ -1474,6 +1474,19 @@ sake, and cheap enough for phones.
   loudness to the ear, Frostwood a touch quieter, as hushed as it should be; the howls are two narrow bands from
   one side each, which costs half what a wide layer does.
 
+- **The reef and the cove.** On the reef waves break gently along the sand, now to one side, now to the other,
+  each on its own time: it comes up bright in about a second as it breaks and washes back slowly, its brightness
+  going first and its wash lingering, with the sea's low murmur between them (it was one swell on a 9 s sine and a
+  steady hiss above 3.5 kHz, a sixth of its energy, now gone). Gulls call near and far, a few "kyow"s rising and
+  falling away, sometimes running into a laugh, or one long mewing cry, a nasal voice where there was a plain
+  falling tone; sandpipers run along the water's edge with a quick run of thin "peep"s; a fish jumps in the lagoon
+  with a little splash and a "plip". The cove's sea is slower and darker, surging in against the rocks and draining
+  off them, a couple of decibels softer than before so that the half-sunk wreck is heard: its timbers groan as the
+  swell rocks it, a long low creak rising and sinking, and water sloshes in its hull with hollow "glug"s; gulls; a
+  bell on a buoy out in the bay rung once to three times by the swell, on D with a real bell's partials (the hum an
+  octave down, the minor third, the fifth and the octave above), its brightness dying away faster than its hum; now
+  and then a drip into a tide pool. Each wave is one narrow layer from one side, so both worlds cost what they did.
+
 ### Music and mix
 
 - **One shared space, and sounds can sit to one side.** Every sound can now be placed: `tone()`, `noise()` and a
