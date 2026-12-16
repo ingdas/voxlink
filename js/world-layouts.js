@@ -836,8 +836,7 @@ function starfall(W) {
   W.floorAt = (x, z) => (main(x, z) < 0.05 ? 0 : null);
   W.topSound = 'crystal';
   W.ground(main, { top: T.grass, side: T.cliff, depth: 3.2, taper: 1.0, jag: 0.5 });
-  put(W, GEO.cone(10), T.dirt, 0, -3.15 - Rm * 0.6, 0, { sx: Rm - 1.1, sy: Rm * 1.2, sz: Rm - 1.1, rx: Math.PI });
-  put(W, GEO.cone(7), T.cliff, Rm * 0.3, -3.15 - Rm * 0.35, -Rm * 0.2, { sx: Rm * 0.45, sy: Rm * 0.8, sz: Rm * 0.45, rx: Math.PI });
+  underside(W, Rm - 1.1, -3.3, Rm * 1.2, T.leaves);
   for (let i = 0; i < 7; i++) {
     const a = rng() * Math.PI * 2, r = rng() * Rm * 0.6, h = 1.5 + rng() * 2.5;
     put(W, GEO.octa(), T.leaves[i % 3], Math.cos(a) * r, -3.4 - Rm * 0.2 * rng() - h * 0.5, Math.sin(a) * r, { sx: 0.4, sy: h, sz: 0.4, kind: 'glow' });
@@ -846,20 +845,9 @@ function starfall(W) {
   const fits = (x, z, r) => !islets.some(s => Math.hypot(s.x - x, s.z - z) < s.r + r + 1.4) && main(x, z) > r + 0.6;
   const islet = (x, z, r, top, deco = true) => {
     const cap = [T.cap, 0x9be0c0, 0x7fd0b0][islets.length % 3], d = W.drng;
-    // a slab of turf with a lip, a band of rock narrowing downwards, a point underneath with smaller ones beside it
-    put(W, GEO.cyl(8), cap, x, top - 0.11, z, { sx: r, sy: 0.22, sz: r, ry: Math.PI / 8 });
-    put(W, GEO.cyl(8), shade(cap, 0.84), x, top - 0.28, z, { sx: r * 1.02, sy: 0.14, sz: r * 1.02, ry: Math.PI / 8 });
-    put(W, GEO.taper(8, 1.12), T.cliff, x, top - 0.8, z, { sx: r * 0.84, sy: 0.95, sz: r * 0.84, ry: Math.PI / 8, tint: footTint(0.84, 1.06) });
-    put(W, GEO.cone(8), T.dirt, x, top - 1.27 - r * 0.7, z, { sx: r * 0.93, sy: r * 1.4, sz: r * 0.93, rx: Math.PI, ry: Math.PI / 8, tint: footTint(0.78, 1.04) });
-    for (let k = 0; k < 3; k++) {
-      const a = d() * 6.283, rr = r * (0.45 + d() * 0.3), hh = r * (0.5 + d() * 0.5);
-      put(W, GEO.cone(6), shade(T.dirt, 0.92), x + Math.cos(a) * rr, top - 1.25 - hh / 2, z + Math.sin(a) * rr, { sx: r * 0.26, sy: hh, sz: r * 0.26, rx: Math.PI, ry: a });
-    }
-    // turf hanging over the edge, a few glowing buds on the rim
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * 6.283 + d(), dh = 0.2 + d() * 0.3;
-      putL(W, GEO.box(), cap, x + Math.cos(a) * r * 0.955, top - 0.3 - dh / 2, z + Math.sin(a) * r * 0.955, { sx: 0.06, sy: dh, sz: 0.3 + d() * 0.3, ry: -a });
-    }
+    // a cushion of turf over jagged rock, turf and vines hanging off its lip (floatIslet), crystals under it
+    floatIslet(W, x, z, r, top, cap, [T.leaves[islets.length % 3], T.leaves[(islets.length + 1) % 3]]);
+    for (let k = 0; k < 24; k++) d(); // (the crags and turf it had drew these)
     if (deco) {
       put(W, GEO.shard(), T.leaves[islets.length % 3], x + r * 0.3, top - 1.5 - r * 0.9, z - r * 0.2, { sx: 0.22, sy: 0.75, sz: 0.22, rx: Math.PI, kind: 'glow' });
       put(W, GEO.shard(), T.leaves[(islets.length + 1) % 3], x - r * 0.35, top - 1.45 - r * 0.5, z + r * 0.25, { sx: 0.14, sy: 0.5, sz: 0.14, rx: Math.PI, kind: 'glow' });
@@ -960,9 +948,7 @@ function starfall(W) {
   for (let i = 0; i < 16; i++) {
     const a = rng() * Math.PI * 2, d = W.bound + 10 + rng() * 45, r = 1 + rng() * 3.5;
     const x = Math.cos(a) * d, z = Math.sin(a) * d, y = -14 + rng() * 30;
-    put(W, GEO.cyl(7), T.cap, x, y, z, { sx: r, sy: 0.4, sz: r });
-    put(W, GEO.cyl(7), shade(T.cliff, 0.96), x, y - 0.32, z, { sx: r * 0.95, sy: 0.3, sz: r * 0.95 });
-    put(W, GEO.cone(7), T.dirt, x, y - 0.4 - r * 0.75, z, { sx: r * 0.9, sy: r * 1.5, sz: r * 0.9, rx: Math.PI, tint: footTint(0.78, 1.04) });
+    floatIslet(W, x, z, r, y + 0.2, T.cap, null, true);
     if (rng() < 0.5) put(W, GEO.shard(), T.leaves[i % 3], x, y + 0.15, z, { sx: 0.32, sy: 1.1, sz: 0.32, kind: 'glow' });
   }
   Object.assign(W, SKIES.starfall);
@@ -2550,6 +2536,57 @@ function mergeGeometriesSimple(list) {
   return out;
 }
 
+// A floating islet over the void: a cushion of turf, its top flat at `top` and its outline wandering a little round
+// radius r, its lip rounded over and tucked in underneath; the jagged rock of its underside (underside); turf
+// dripping over the lip and vines hanging from it with a glowing bud at each tip (buds: their colours). far: one of
+// the distant rocks, plainest of all. Its shapes come from a source of their own.
+function floatIslet(W, x, z, r, top, cap, buds = null, far = false) {
+  const lo = W.quality === 'low', d = seeded(Math.round(x * 53 + z * 29 + top * 7) + 21), n = far ? 8 : lo ? 12 : 18;
+  const ph = [d() * 6.283, d() * 6.283], w = a => 1 + 0.045 * Math.sin(3 * a + ph[0]) + 0.03 * Math.sin(5 * a + ph[1]);
+  // (the cushion's profile: radius, drop under the top, shade)
+  const prof = far ? [[0, 0, 1], [0.9, 0, 1], [1, -0.16, 0.92], [0.94, -0.34, 0.8]]
+    : [[0, 0, 1], [0.88, 0, 1], [0.96, -0.035, 0.98], [1, -0.12, 0.93], [0.99, -0.23, 0.86], [0.95, -0.33, 0.8]];
+  const P = [], C = [], I = [];
+  for (const [k, dy, sh] of prof) for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.283, rr = r * k * w(a);
+    P.push(x + Math.cos(a) * rr, top + dy, z + Math.sin(a) * rr);
+    C.push(sh, sh, sh);
+  }
+  for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < n; i++) {
+    const a = j * n + i, b = j * n + ((i + 1) % n), c = a + n, e = b + n;
+    I.push(a, b, c, b, e, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(I);
+  g.computeVertexNormals();
+  W.B.own(g, cap, null, 'solid');
+  underside(W, r * 0.94, top - 0.45, (far ? 0.4 : 1.0) + r * 1.45, null, far ? 2 : true, x, z);
+  if (far || lo) return;
+  // turf dripping over the lip; vines hanging from it, each with a glowing bud at its tip
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * 6.283 + d() * 0.5, L = 0.14 + d() * 0.18, rr = r * 0.975 * w(a);
+    putL(W, GEO.mound(), shade(cap, 0.8), x + Math.cos(a) * rr, top - 0.27 - L * 0.3, z + Math.sin(a) * rr, { sx: 0.4 + d() * 0.25, sy: 0.1, sz: L, ry: -a + Math.PI / 2, rx: Math.PI / 2 });
+  }
+  const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3();
+  for (let k = 0; k < 2; k++) {
+    const a = k * 3.1 + d() * 1.6, rr = r * 0.95 * w(a), L = 0.6 + d() * 0.8, sw = d() * 6.283;
+    let px = x + Math.cos(a) * rr, py = top - 0.3, pz = z + Math.sin(a) * rr;
+    for (let s = 1; s <= 3; s++) {
+      const nx = x + Math.cos(a) * (rr + 0.06 * s) + Math.cos(sw) * Math.sin(s * 1.3) * 0.08, ny = top - 0.3 - (L * s) / 3, nz = z + Math.sin(a) * (rr + 0.06 * s) + Math.sin(sw) * Math.sin(s * 1.3) * 0.08;
+      v.set(nx - px, ny - py, nz - pz);
+      const len = v.length();
+      putQ(W, GEO.box(), shade(cap, 0.66), new THREE.Vector3((px + nx) / 2, (py + ny) / 2, (pz + nz) / 2), q.setFromUnitVectors(up, v.divideScalar(len)), s3.set(0.035, len + 0.02, 0.035));
+      if (s === 2 && d() < 0.7) put(W, GEO.mound(), shade(cap, 0.75), nx, ny, nz, { sx: 0.07, sy: 0.05, sz: 0.07, rx: Math.PI / 2, ry: a });
+      px = nx; py = ny; pz = nz;
+    }
+    // (the bud glows; kept in its islet's own tile of the batch, so it makes no new draw)
+    const same = Math.floor(px / 14) === Math.floor(x / 14) && Math.floor(pz / 14) === Math.floor(z / 14);
+    put(W, GEO.octa(), buds ? buds[k % buds.length] : 0xffc2f2, px, py - 0.05, pz, { sx: 0.07, sy: 0.1, sz: 0.07, kind: same ? 'glow' : 'solid' });
+  }
+}
+
 // where the ways across the hub meet, in the middle of its plaza: a compass rose of stone inlaid a little proud of the
 // flagstones, in the portal's colours. Its long points lie along the ways (to the portal in the south and the
 // bridges west, north and east), each ridged down its middle so one half catches the light; short points between
@@ -2601,8 +2638,9 @@ function compassRose(W, R, [c1, c2, light]) {
 // the rock under a floating island: an upside-down cone of its own earth from radius r at height top, h deep, in
 // jagged bands of rock each a shade of its own, darker towards its point, with smaller crags hanging off it (and,
 // given crystal colours, shards of crystal growing down out of it). Decoration only, from its own random source.
-function underside(W, r, top, h, crystals = null, small = false) {
-  const d = seeded(Math.round(r * 97 + W.seed * 13) + 3), lo = W.quality === 'low', pos = [], col = [];
+// (cx, cz): where its axis stands; small: fewer bands and crags (2: a far one, plainest of all)
+function underside(W, r, top, h, crystals = null, small = false, cx = 0, cz = 0) {
+  const d = seeded(Math.round(r * 97 + W.seed * 13 + cx * 31 + cz * 57) + 3), lo = W.quality === 'low' || small === 2, pos = [], col = [];
   const crag = (cx, cz, r0, y0, H, n, rings) => {
     const pts = [], from = pos.length;
     for (let j = 0; j <= rings; j++) {
@@ -2628,10 +2666,10 @@ function underside(W, r, top, h, crystals = null, small = false) {
       if (nx * mx + nz * mz < 0) for (let k = 0; k < 3; k++) [pos[i + 3 + k], pos[i + 6 + k]] = [pos[i + 6 + k], pos[i + 3 + k]];
     }
   };
-  crag(0, 0, r, top + 0.15, h, lo ? 9 : small ? 12 : 16, lo ? 2 : small ? 4 : 5);
+  crag(cx, cz, r, top + 0.15, h, small === 2 ? 7 : lo ? 9 : small ? 12 : 16, lo ? 2 : small ? 4 : 5);
   if (!lo) for (let k = 0; k < (small ? 3 : 4); k++) {
     const a = k * 1.7 + d() * 0.8, t = 0.25 + d() * 0.2, rr = r * (1 - t) * 0.72;
-    crag(Math.cos(a) * rr, Math.sin(a) * rr, r * (0.22 + d() * 0.12), top - h * t + 0.4, h * (0.3 + d() * 0.15), small ? 7 : 9, 3);
+    crag(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr, r * (0.22 + d() * 0.12), top - h * t + 0.4, h * (0.3 + d() * 0.15), small ? 7 : 9, 3);
   }
   // (all one shape, so it makes no more draws than the plain cone did)
   const g = new THREE.BufferGeometry();
@@ -2645,7 +2683,7 @@ function underside(W, r, top, h, crystals = null, small = false) {
     const a0 = c * 1.57 + d() * 0.9, t = 0.3 + d() * 0.35, col = crystals[c % crystals.length];
     for (let k = 0; k < 3 - (c > 0); k++) {
       const a = a0 + (k ? (d() - 0.5) * 0.3 : 0), rr = r * (1 - t) ** 0.9 * 0.93, s = (k ? 0.2 : 0.32) + d() * 0.1, tilt = 0.45 + k * 0.25;
-      put(W, GEO.shard(), col, Math.cos(a) * rr, top + 0.15 - h * t + (k ? 0.25 : 0), Math.sin(a) * rr, { sx: s, sy: s * 2.4, sz: s, rx: Math.PI - Math.sin(a) * tilt, rz: -Math.cos(a) * tilt, kind: 'glow' });
+      put(W, GEO.shard(), col, cx + Math.cos(a) * rr, top + 0.15 - h * t + (k ? 0.25 : 0), cz + Math.sin(a) * rr, { sx: s, sy: s * 2.4, sz: s, rx: Math.PI - Math.sin(a) * tilt, rz: -Math.cos(a) * tilt, kind: 'glow' });
     }
   }
 }

@@ -1068,3 +1068,10 @@ islands against the build before each change.
   planks adrift are weathered boards, and some are a piece of deck with a batten across two planks. The barrels
   bobbing there have bulging staves and iron hoops (`barrelGeo`, both in `js/world-layouts.js`). Phones get fewer
   rocks and no seaweed, anemones or shells.
+- **Starfall Peak's islets.** The floating islets you hop up are cushions of turf now, where each was an eight-sided
+  slab on a cone. The top is flat where you land, its outline wanders a little, and its lip is rounded over and
+  tucked in underneath. Under it hangs jagged rock in bands, darker towards its point, with smaller crags beside it,
+  as under the Keeper's Isle; its crystals still grow out of it. Turf drips over the lip, and two vines hang from
+  it, each with a glowing bud at its tip. The main island's underside is that jagged rock too, with crystals growing
+  out of it, and the distant floating rocks are plainer islets of the same kind (`floatIslet`, `underside` in
+  `js/world-layouts.js`). Phones get coarser turf and rock, and no drips or vines.
