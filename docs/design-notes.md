@@ -964,3 +964,11 @@ islands against the build before each change.
   keeps the toon's three steps with soft edges between them, so a puff shades round with no hard bands. All of a
   world's clouds are still one mesh, and they lie where they did (`addClouds` in `js/world-sky.js`). Phones get
   coarser puffs and none of the small ones.
+- **The sky.** Day skies have high thin wisps of cloud drawn out in streaks, drifting very slowly, and a soft brighter
+  haze just over the horizon; a little noise under one step of the screen's colours keeps the long gradients from
+  showing bands. Starry skies have a faint, cloudy band of the galaxy across them, and every star has a size, a
+  colour (bluish to warm white) and a twinkle of its own, where they all pulsed together. Starfall Peak's ringed
+  planet has soft wavering bands of pink and lilac round it, and its rings are one disc of fine bands with a dark gap,
+  gold within and pale blue at the rim. The moon has soft dark seas and craters of every size, each with a dark floor
+  and a rim lit on one side (`buildSky`, `planetBands`, `ringBands`, `craterTexture` in `js/world-sky.js`). The
+  stars lie where they did.

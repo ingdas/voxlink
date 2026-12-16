@@ -8,12 +8,35 @@ import { mulberry32 } from './voxels.js';
 const skyVert = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
 const skyFrag = `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunCol; uniform vec3 sunDir; uniform float sunSize; uniform float sunGlow; uniform float time;
 uniform vec3 aur1; uniform vec3 aur2; uniform float aurora; uniform vec3 low; uniform float lowAmt;
+uniform float wisps; uniform float galaxy;
 varying vec3 vP;
+float skHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float skNoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(skHash(i), skHash(i + vec2(1.0, 0.0)), u.x), mix(skHash(i + vec2(0.0, 1.0)), skHash(i + vec2(1.0, 1.0)), u.x), u.y); }
+float skFbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * skNoise(p); p = p * 2.07 + 13.7; a *= 0.5; } return s; }
 void main(){
   vec3 d = normalize(vP); float h = d.y;
   float t = smoothstep(-0.02, 0.6, h);
+  // a day sky has a soft brighter haze over the horizon
   vec3 c = mix(horizon, top, t);
+  if (wisps > 0.0) c = mix(c, mix(horizon, vec3(1.0), 0.35), 0.22 * exp(-abs(h) * 14.0));
   c = mix(c, low, lowAmt * (1.0 - smoothstep(-0.25, 0.05, h)));
+  // high thin wisps, drawn out in streaks, drifting very slowly; only up from the horizon
+  if (wisps > 0.0) {
+    vec2 q = d.xz / (h + 0.18);
+    q = mat2(0.86, -0.5, 0.5, 0.86) * q;
+    float n = skFbm(vec2(q.x * 0.9, q.y * 3.6) + vec2(time * 0.004, 0.0));
+    float w = smoothstep(0.52, 0.8, n) * smoothstep(0.06, 0.3, h) * (1.0 - smoothstep(0.55, 0.95, h));
+    c = mix(c, mix(c, vec3(1.0), 0.6), w * wisps);
+  }
+  // a faint band of the galaxy across a night sky, cloudy with stars
+  if (galaxy > 0.0) {
+    vec3 gn = normalize(vec3(0.35, 0.42, 0.84));
+    float g = dot(d, gn), az = atan(d.z, d.x);
+    float n = skFbm(vec2(az * 3.0, g * 9.0) + 4.0);
+    float band = exp(-g * g * 9.0) * (0.15 + 0.85 * smoothstep(0.38, 0.8, n)) * smoothstep(0.05, 0.4, h);
+    c += mix(vec3(0.62, 0.5, 0.95), vec3(1.0, 0.86, 0.95), n) * band * 0.1 * galaxy;
+  }
   float sd = dot(d, normalize(sunDir));
   if (sunSize > 0.0) {
     float disk = smoothstep(1.0 - sunSize, 1.0 - sunSize * 0.8, sd);
@@ -41,6 +64,8 @@ void main(){
   }
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
+  // (a little noise, under one step of the screen's colours, so the long gradients show no bands)
+  gl_FragColor.rgb += (skHash(gl_FragCoord.xy * 0.731 + 0.17) - 0.5) / 255.0;
 }`;
 
 export function buildSky(T, rng, group, updaters) {
@@ -52,6 +77,8 @@ export function buildSky(T, rng, group, updaters) {
     sunSize: { value: S.sunSize ?? 0 }, sunGlow: { value: S.sunGlow ?? 0.15 }, time: { value: 0 },
     aur1: { value: new THREE.Color(S.aur1 ?? 0x5cffb0) }, aur2: { value: new THREE.Color(S.aur2 ?? 0xc98bff) }, aurora: { value: S.aurora ?? 0 },
     low: { value: new THREE.Color(S.low ?? T.skyHorizon) }, lowAmt: { value: S.low ? 1 : 0 },
+    // wisps of high cloud in a sky with a sun out; a band of the galaxy in a starry one
+    wisps: { value: S.wisps ?? (T.stars || S.vortex || S.aurora ? 0 : 0.32) }, galaxy: { value: S.galaxy ?? (T.stars ? 1 : 0) },
   };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(480, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms, vertexShader: skyVert, fragmentShader: skyFrag,
@@ -63,19 +90,38 @@ export function buildSky(T, rng, group, updaters) {
   updaters.push((dt, t) => { uniforms.time.value = t; });
 
   if (T.stars) {
-    const n = 650, pos = new Float32Array(n * 3);
+    // each star its own size, colour (from bluish to warm white) and twinkle; where they lie draws from rng as before
+    const n = 650, pos = new Float32Array(n * 3), att = new Float32Array(n * 3), col = new Float32Array(n * 3), dr = mulberry32(651), C = new THREE.Color();
     for (let i = 0; i < n; i++) {
       const th = rng() * Math.PI * 2, y = 0.08 + rng() * 0.92;
       const r = Math.sqrt(1 - y * y);
       pos.set([Math.cos(th) * r * 440, y * 440, Math.sin(th) * r * 440], i * 3);
+      const big = dr();
+      att.set([2.8 + big * big * 3.4, dr() * 6.28, 0.6 + dr() * 1.6], i * 3);
+      C.setHSL(dr() < 0.5 ? 0.6 : 0.1, 0.5 * dr(), 0.9);
+      col.set([C.r, C.g, C.b], i * 3);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff6d8, size: 3.2, sizeAttenuation: false, map: sharedDot(), transparent: true, depthWrite: false, fog: false }));
+    g.setAttribute('aStar', new THREE.BufferAttribute(att, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const su = { time: { value: 0 }, scale: { value: Math.min(2, globalThis.devicePixelRatio || 1) } };
+    const stars = new THREE.Points(g, new THREE.ShaderMaterial({
+      uniforms: su, transparent: true, depthWrite: false, fog: false, vertexColors: true,
+      vertexShader: `attribute vec3 aStar; uniform float time; uniform float scale; varying vec3 vC; varying float vA;
+        void main(){ float tw = 0.5 + 0.5 * sin(time * aStar.z + aStar.y); vA = 0.72 + 0.28 * tw; vC = color;
+          gl_PointSize = aStar.x * (0.8 + 0.25 * tw) * scale; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `varying vec3 vC; varying float vA;
+        void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float core = 1.0 - smoothstep(0.42, 0.72, r), a = core + 0.3 * (1.0 - smoothstep(0.5, 1.0, r));
+          gl_FragColor = vec4(mix(vC, vec3(1.0), 0.6 * core), min(1.0, a) * vA);
+          #include <colorspace_fragment>
+        }`,
+    }));
     stars.layers.set(LAYER_FX);
     stars.renderOrder = -9;
+    stars.frustumCulled = false;
     group.add(stars);
-    updaters.push((dt, t) => { stars.material.opacity = 0.75 + 0.25 * Math.sin(t * 0.7); });
+    updaters.push((dt, t) => { su.time.value = t; });
   }
   if (S.moon) addMoonAndPlanet(group, updaters);
   if (S.earth) addEarth(group, updaters);
@@ -84,18 +130,27 @@ export function buildSky(T, rng, group, updaters) {
   return { sky, uniforms, vortex };
 }
 
+// the moon's face: soft dark seas, then craters of every size, each with a dark floor, a lit rim towards the sun
+// and a shadowed one away from it
 function craterTexture() {
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
+  cv.width = 512; cv.height = 256;
   const g = cv.getContext('2d');
-  g.fillStyle = '#fff6e6'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#fff6e6'; g.fillRect(0, 0, 512, 256);
   const r = mulberry32(7);
-  for (let i = 0; i < 26; i++) {
-    const x = r() * 128, y = r() * 128, s = 4 + r() * 14;
-    g.fillStyle = `rgba(170,160,200,${0.35 + r() * 0.3})`;
-    g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.35)';
-    g.beginPath(); g.arc(x - s * 0.2, y - s * 0.2, s * 0.55, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 7; i++) {
+    const x = r() * 512, y = 50 + r() * 156, s = 30 + r() * 50, gr = g.createRadialGradient(x, y, 0, x, y, s);
+    gr.addColorStop(0, 'rgba(196,182,214,0.55)'); gr.addColorStop(1, 'rgba(196,182,214,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, s * 1.4, s, r() * 3, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 70; i++) {
+    const x = r() * 512, y = 14 + r() * 228, s = 3 + Math.pow(r(), 2.2) * 24;
+    g.fillStyle = 'rgba(255,255,255,0.5)';
+    g.beginPath(); g.ellipse(x - s * 0.12, y - s * 0.12, s * 1.12, s * 0.98, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = `rgba(150,138,186,${0.3 + r() * 0.25})`;
+    g.beginPath(); g.ellipse(x, y, s, s * 0.9, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(205,195,225,0.6)';
+    g.beginPath(); g.ellipse(x - s * 0.15, y - s * 0.12, s * 0.72, s * 0.62, 0, 0, Math.PI * 2); g.fill();
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -116,21 +171,55 @@ function addMoonAndPlanet(group, updaters) {
   halo.renderOrder = -9;
   group.add(halo);
 
+  // the ringed planet: soft bands of pink and lilac round it, wavering a little; its rings one disc of fine bands
+  // with a dark gap in them, gold within and pale blue at the rim
   const planet = new THREE.Group();
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(30, 28, 18), toon(0xff9ec7, { fog: false, emissive: new THREE.Color(0x5a2d6e) }));
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(30, 40, 26), toon(0xffffff, { fog: false, map: planetBands(), emissive: new THREE.Color(0x5a2d6e) }));
   planet.add(ball);
-  const ringGeo = new THREE.RingGeometry(40, 62, 64, 1);
-  const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffe08a, side: THREE.DoubleSide, transparent: true, opacity: 0.8, fog: false, depthWrite: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(40, 70, 96, 1), new THREE.MeshBasicMaterial({ map: ringBands(40 / 70), side: THREE.DoubleSide, transparent: true, fog: false, depthWrite: false }));
   ring.rotation.x = Math.PI / 2 - 0.35;
   planet.add(ring);
-  const ring2 = new THREE.Mesh(new THREE.RingGeometry(64, 70, 64, 1), new THREE.MeshBasicMaterial({ color: 0xb8f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.5, fog: false, depthWrite: false }));
-  ring2.rotation.copy(ring.rotation);
-  planet.add(ring2);
   planet.rotation.z = 0.35;
   planet.position.set(300, 75, 170);
   planet.traverse(o => { o.layers.set(LAYER_FX); o.renderOrder = -8; });
   group.add(planet);
   updaters.push((dt) => { ball.rotation.y += dt * 0.03; });
+}
+
+// the ringed planet's skin: soft bands across it, each wavering a little (a canvas, wrapped round it)
+function planetBands() {
+  const W = 256, H = 128, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), img = g.createImageData(W, H), C = new THREE.Color(), cols = [0xff9ec7, 0xffb8d6, 0xe58cc4, 0xffc9b8, 0xd79be0, 0xff9ec7].map(c => new THREE.Color(c));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = (x / W) * Math.PI * 2, v = y / H;
+    const b = v * 9 + 0.18 * Math.sin(u * 3 + v * 20) + 0.08 * Math.sin(u * 7 - v * 40), k = ((b % 5) + 5) % 5, i = Math.floor(k), f = k - i;
+    C.copy(cols[i]).lerp(cols[i + 1], f * f * (3 - 2 * f));
+    img.data.set([C.r * 255, C.g * 255, C.b * 255, 255], (y * W + x) * 4);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+// the rings' bands, as a square canvas the ring's flat uv lies across: in from r0 (a share of the outer edge) to 1
+function ringBands(r0) {
+  const N = 256, cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d'), img = g.createImageData(N, N), C = new THREE.Color(), gold = new THREE.Color(0xffe08a), pale = new THREE.Color(0xb8f0ff);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const r = Math.hypot(x / N * 2 - 1, y / N * 2 - 1), t = (r - r0) / (1 - r0);
+    if (t < 0 || t > 1) continue;
+    const fine = 0.78 + 0.22 * Math.sin(t * 95) * Math.sin(t * 31 + 1);
+    const gap = 1 - 0.9 * Math.exp(-(((t - 0.77) / 0.025) ** 2));
+    const edge = Math.min(1, t / 0.06, (1 - t) / 0.04);
+    C.copy(gold).lerp(pale, Math.min(1, Math.max(0, (t - 0.72) / 0.12)));
+    img.data.set([C.r * 255, C.g * 255, C.b * 255, 255 * Math.max(0, edge) * fine * gap * (t > 0.77 ? 0.6 : 0.82)], (y * N + x) * 4);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 // a blue-green planet hanging over the moon
