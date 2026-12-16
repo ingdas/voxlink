@@ -1491,7 +1491,10 @@ sake, and cheap enough for phones.
   plain falling whistle, a coal tit calls "see-chu", snow slides off a branch with a soft "flumpf" and sifts down,
   a woodpecker drums far away and a trunk creaks in the cold. Both are within about a decibel of their old
   loudness to the ear, Frostwood a touch quieter, as hushed as it should be; the howls are two narrow bands from
-  one side each, which costs half what a wide layer does.
+  one side each, which costs half what a wide layer does. The Frost Isles' wind is now one layer in the middle too,
+  and every bed's filters, which the weather moves over seconds, are worked out once every 128 samples rather than
+  for every sample: the Frost Isles' music and ambience render about an eighth faster, the other worlds a little
+  faster, and all sound the same.
 
 - **The reef and the cove.** On the reef waves break gently along the sand, now to one side, now to the other,
   each on its own time: it comes up bright in about a second as it breaks and washes back slowly, its brightness

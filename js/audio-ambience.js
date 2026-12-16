@@ -50,15 +50,17 @@ function monoNoise(a) {
 
 // one bed layer: the noise (from its own place in the loop) through a filter and a gain into the bed; returns the
 // knobs its weather turns. With a pan it comes from one place instead (a howl, a wave breaking along the shore),
-// placed by a panner, at half a stereo layer's cost: the core's white noise (in a narrow band white and pink sound
-// alike), or with pink, the beds' pink noise in one channel.
+// placed by a panner (at 0, none: the middle), at half a stereo layer's cost: the core's white noise (in a narrow
+// band white and pink sound alike), or with pink, the beds' pink noise in one channel.
 function layer(a, B, type, freq, q, vol, pan, pink = false) {
   const c = a.ctx, mono = pan !== undefined;
   const s = c.createBufferSource(); s.buffer = mono ? (pink ? monoNoise(a) : a.noiseBuf) : bedNoise(a); s.loop = true;
   const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  // the weather moves the cutoff over seconds, so the filter is worked out once per 128 samples, not for every one
+  try { f.frequency.automationRate = 'k-rate'; } catch (e) { /* older browsers: every sample */ }
   const g = c.createGain(); g.gain.value = vol;
   let n = s.connect(f).connect(g);
-  if (mono && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; n = n.connect(p); }
+  if (mono && pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; n = n.connect(p); }
   n.connect(B.out);
   s.start(c.currentTime, Math.random() * (mono && !pink ? 2 : 4));
   B.stop.push(s);
@@ -405,15 +407,16 @@ const WORLDS = {
     gap: [2, 4.5],
     events: [[2.5, sparrow, 1, 0.5, reply], [1.4, blackbird, 1, 0.5, reply], [0.8, dove, 1, 0.7], [0.6, moo, 1, 0.7], [0.9, baa, 1, 0.7, bleat], [0.8, hen, 1, 0.7], [0.8, creak, 1, 0.8]],
   },
-  // a cold wind over the ice that rises and falls, brighter in the gusts, and in it two soft howls, one each side,
+  // a cold wind over the ice that rises and falls, brighter in the gusts (one layer in the middle: a wide one cost
+  // more and sounded no colder), and in it two soft howls, one each side,
   // that slide up as they swell and sink as they die down, crossing each other (noise bands a fifth of an octave
   // wide between 260 and 820 Hz: a hollow "oooo", never a whistle); out on the ice the lake singing, crystals
   // tinkling, now and then a far-off crack and boom
   frost: {
     bed(a, B) {
-      const air = layer(a, B, 'bandpass', 600, 0.6, 0.01);
+      const air = layer(a, B, 'bandpass', 600, 0.6, 0.01, 0, true);
       const howl = layer(a, B, 'bandpass', 380, 5, 0.01, -0.45), howl2 = layer(a, B, 'bandpass', 520, 5, 0.008, 0.45);
-      weather(B, [[air.f, 380, 1100, 'log'], [air.g, 0.009, 0.04, 1.4]], { p: 0.5, up: 0.8, down: 2 });
+      weather(B, [[air.f, 380, 1100, 'log'], [air.g, 0.0068, 0.03, 1.4]], { p: 0.5, up: 0.8, down: 2 });
       weather(B, [[howl.f, 260, 600, 'log'], [howl.g, 0.024, 0.16, 1.5]], { p: 0.45, up: 1.2, down: 2.6, hold: [1.5, 3.5], gap: [2.5, 6] });
       weather(B, [[howl2.f, 380, 820, 'log'], [howl2.g, 0.018, 0.12, 1.6]], { p: 0.4, up: 1.4, down: 3, hold: [1.5, 3.5], gap: [3, 7] });
     },
