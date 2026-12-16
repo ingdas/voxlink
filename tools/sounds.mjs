@@ -7,7 +7,7 @@
 //       [--out=<dir>] [--only=a,b] [--compare=<before dir>]
 //
 // --root: the checkout whose js/audio.js is played (default: this one; a `git archive` of HEAD gives the "before").
-// --out: where <name>.wav, <name>.m4a (to listen to), <name>.png (a spectrogram) and <name>.json go (default ./sounds):
+// --out: where <name>.wav, <name>.mp3 (to listen to), <name>.png (a spectrogram) and <name>.json go (default ./sounds):
 //        peak and loudness, audio nodes made, and how fast it rendered (a rough measure of what it costs to play).
 // --compare: also prints, per clip, the change from that folder's <name>.json, and whether the samples are identical.
 //
@@ -150,7 +150,7 @@ for (const clip of CLIPS) {
   writeFileSync(`${base}.wav`, Buffer.from(res.wav, 'base64'));
   writeFileSync(`${base}.json`, JSON.stringify({ name: clip.name, ...res.stats }, null, 1));
   const ff = (...a) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a]);
-  ff('-i', `${base}.wav`, '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', `${base}.m4a`);
+  ff('-i', `${base}.wav`, '-c:a', 'libmp3lame', '-q:a', '2', `${base}.mp3`);
   ff('-i', `${base}.wav`, '-lavfi', 'showspectrumpic=s=960x300:legend=0:fscale=log:scale=log:color=magma:start=40:stop=16000:drange=75', `${base}.png`);
   const s = res.stats;
   let line = `${clip.name}: peak ${s.peakDb} dB, loudness ${s.activeRmsDb} dB over ${s.soundingS} s, ${s.nodes} nodes, ${s.speed}× real time`;
