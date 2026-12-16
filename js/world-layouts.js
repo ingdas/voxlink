@@ -1284,27 +1284,129 @@ function farm(W) {
     const Hs = house(W, x, z, ry, { w: 4.4, d: 3.6, h: 2.6, roofH: 1.6, wall: 0xd8524a, roof: 0x8a4a3a, door: null, glass: 0xf2cf6b, trim: 0xfff1dc, footing: 0xcfc8b8 });
     // board walls: a batten every half metre on the front and back
     for (const so of [-1, 1]) for (let t = -1.9; t <= 1.91; t += 0.475) put(W, GEO.box(), 0xc4453f, ...Hs.at(t, 1.35, so * 1.81), { sx: 0.05, sy: 2.3, sz: 0.03, ry });
-    // big barn doors: two leaves in a white frame, each with a white Z-brace and a hinge strap, a lantern above
-    put(W, GEO.box(), 0xfff1dc, ...Hs.at(0, 1.02, 1.82), { sx: 2.0, sy: 2.04, sz: 0.06, ry });
+    // (the barn's own parts: small ones bevelled, plain boxes on phones; a seeded source of the barn's own)
+    const low = W.quality === 'low', red = 0xd8524a, deep = 0xb8433d, white = 0xfff1dc, iron = 0x3a3352, tile = 0x8a4a3a, straw = 0xf2cf6b, timber = 0x8a5a3c;
+    const bit = (c, p, sx, sy, sz, rz = 0, b = 0.02) => low ? put(W, GEO.box(), c, ...p, { sx, sy, sz, ry, rz }) : block(W, c, ...p, sx, sy, sz, { b, ry, rz });
+    const hr = seeded(((Math.round(x * 31) * 977) ^ (Math.round(z * 29) * 131)) + 41);
+    // the roof's outer face over a point of the front wall's side (its tiles included), where the hood meets it
+    const roofO = (up) => 2.14 * (1 - (up - 2.71) / 2.4);
+    // big barn doors: two leaves in a white frame, each edged in white with a white X across it, iron straps and a
+    // handle, a dark gap between them; loose straws at their foot
+    bit(white, Hs.at(0, 1.07, 1.83), 1.8, 2.14, 0.08, 0, 0.025);
+    put(W, GEO.box(), 0x2a1c1c, ...Hs.at(0, 1.0, 1.87), { sx: 1.62, sy: 1.96, sz: 0.02, ry });
     for (const e of [-1, 1]) {
-      put(W, GEO.box(), 0xb8433d, ...Hs.at(e * 0.45, 0.98, 1.85), { sx: 0.84, sy: 1.88, sz: 0.05, ry });
-      for (const up of [0.2, 0.98, 1.76]) put(W, GEO.box(), 0xfff1dc, ...Hs.at(e * 0.45, up, 1.88), { sx: 0.84, sy: 0.1, sz: 0.02, ry });
-      for (const [up, r] of [[0.59, 0.74], [1.37, -0.74]]) putL(W, GEO.box(), 0xfff1dc, ...Hs.at(e * 0.45, up, 1.88), { sx: 0.1, sy: 1.06, sz: 0.02, ry, rz: e * r });
-      put(W, GEO.box(), 0x3a3352, ...Hs.at(e * 0.82, 1.5, 1.895), { sx: 0.2, sy: 0.05, sz: 0.02, ry });
-      put(W, GEO.box(), 0x3a3352, ...Hs.at(e * 0.82, 0.45, 1.895), { sx: 0.2, sy: 0.05, sz: 0.02, ry });
+      const a = e * 0.405, o = 1.9;
+      bit(deep, Hs.at(a, 0.99, o), 0.79, 1.94, 0.06, 0, 0.015);
+      for (const up of [0.08, 1.9]) bit(white, Hs.at(a, up, o + 0.035), 0.79, 0.13, 0.04, 0, 0.012);
+      for (const s of [-1, 1]) bit(white, Hs.at(a + s * 0.335, 0.99, o + 0.035), 0.12, 1.94, 0.04, 0, 0.012);
+      for (const s of [-1, 1]) bit(white, Hs.at(a, 0.99, o + 0.04 + (s + 1) * 0.004), 0.11, 1.94, 0.035, s * 0.353, 0.012);
+      if (!low) for (const up of [0.42, 1.56]) put(W, GEO.box(), iron, ...Hs.at(e * 0.68, up, o + 0.065), { sx: 0.3, sy: 0.06, sz: 0.02, ry });
+      put(W, GEO.box(), iron, ...Hs.at(e * 0.1, 1.0, o + 0.07), { sx: 0.04, sy: 0.32, sz: 0.04, ry });
     }
-    // the hay loft: an open hatch full of hay under the gable, a hoist beam with its hook
-    put(W, GEO.box(), 0xfff1dc, ...Hs.at(0, 3.3, 1.82), { sx: 1.0, sy: 0.9, sz: 0.06, ry });
-    put(W, GEO.box(), 0x6b3a30, ...Hs.at(0, 3.3, 1.84), { sx: 0.82, sy: 0.72, sz: 0.05, ry });
-    put(W, GEO.lump(1), 0xf2cf6b, ...Hs.at(0, 3.12, 1.86), { sx: 0.4, sy: 0.22, sz: 0.12, ry });
-    put(W, GEO.box(), 0x8a5a3c, ...Hs.at(0, 3.9, 2.05), { sx: 0.12, sy: 0.12, sz: 0.6, ry });
-    put(W, GEO.cyl(5), 0xd9c49a, ...Hs.at(0, 3.62, 2.28), { sx: 0.015, sy: 0.5, sz: 0.015 });
-    put(W, GEO.ico(), 0x5c5c6a, ...Hs.at(0, 3.36, 2.28), { sx: 0.05, sy: 0.06, sz: 0.05 });
-    // a weathercock on the ridge
-    put(W, GEO.cyl(5), 0x3a3352, ...Hs.at(1.4, 5.25, 0), { sx: 0.025, sy: 0.6, sz: 0.025 });
-    put(W, GEO.box(), 0x3a3352, ...Hs.at(1.4, 5.38, 0), { sx: 0.5, sy: 0.03, sz: 0.03, ry });
-    putL(W, GEO.cone(4), 0xffd23f, ...Hs.at(1.69, 5.38, 0), { sx: 0.07, sy: 0.16, sz: 0.03, ry, rz: -Math.PI / 2 });
-    put(W, GEO.lump(2), 0xffd23f, ...Hs.at(1.36, 5.56, 0), { sx: 0.13, sy: 0.1, sz: 0.04, ry });
+    if (!low) for (let k = 0; k < 9; k++) put(W, GEO.box(), k % 2 ? straw : 0xe0b752, ...Hs.at((hr() - 0.5) * 1.8, 0.025, 2.0 + hr() * 0.5), { sx: 0.24 + hr() * 0.2, sy: 0.02, sz: 0.03, ry: hr() * 3 });
+    // the hay hood: a gable of its own standing out of the roof over the doors, its face a little proud of the eave
+    // and tiled as the roof is; in it the loft's hay door stands open, its two leaves folded back flat, hay spilling
+    // over the sill, and a hoist beam juts from its peak with a pulley, a rope and a hook
+    const hb = 1.05, ub = 2.3, He = 3.45, of = 2.36, back = 0.5, pitch = Math.PI / 4, S = hb + 0.22, Hr = He + hb * Math.tan(pitch);
+    {
+      const sh = new THREE.Shape();
+      sh.moveTo(-hb, 0); sh.lineTo(hb, 0); sh.lineTo(hb, He - ub); sh.lineTo(0, Hr - ub); sh.lineTo(-hb, He - ub); sh.closePath();
+      own(W, new THREE.ExtrudeGeometry(sh, { depth: of - back, bevelEnabled: false }).translate(0, 0, back - of), red, ...Hs.at(0, ub, of), { ry, tint: footTint(0.92, 1.03) });
+    }
+    // boards on its face, a white band at its foot, white corner boards, two brackets under it
+    for (const t of [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9]) {
+      const top = He + (hb - Math.abs(t)) * Math.tan(pitch) - 0.05, foot = Math.abs(t) < 0.5 ? 3.6 : ub + 0.1;
+      if (top > foot) put(W, GEO.box(), 0xc4453f, ...Hs.at(t, (top + foot) / 2, of + 0.015), { sx: 0.05, sy: top - foot, sz: 0.03, ry });
+    }
+    bit(white, Hs.at(0, ub + 0.06, of + 0.02), 2 * hb + 0.06, 0.12, 0.07, 0, 0.02);
+    for (const s of [-1, 1]) bit(white, Hs.at(s * (hb - 0.03), (ub + He) / 2, of + 0.02), 0.1, He - ub, 0.07, 0, 0.02);
+    if (!low) for (const s of [-1, 1]) putL(W, GEO.box(), white, ...Hs.at(s * 0.97, 2.1, 2.06), { sx: 0.07, sy: 0.07, sz: 0.6, ry, rx: -0.7 });
+    // the open hay door: a white frame round a dark loft, its leaves folded flat beside it, each with a white X
+    put(W, GEO.box(), 0x3a2420, ...Hs.at(0, 3.0, of + 0.02), { sx: 0.8, sy: 1.0, sz: 0.03, ry });
+    bit(white, Hs.at(0, 3.55, of + 0.04), 1.0, 0.1, 0.06, 0, 0.015);
+    for (const s of [-1, 1]) bit(white, Hs.at(s * 0.45, 3.0, of + 0.04), 0.1, 1.1, 0.06, 0, 0.015);
+    bit(white, Hs.at(0, 2.46, of + 0.09), 1.04, 0.08, 0.2, 0, 0.015);
+    for (const s of [-1, 1]) {
+      const a = s * 0.68;
+      bit(deep, Hs.at(a, 3.0, of + 0.05), 0.36, 0.98, 0.04, 0, 0.012);
+      for (const up of [2.56, 3.44]) bit(white, Hs.at(a, up, of + 0.08), 0.36, 0.08, 0.03, 0, 0.01);
+      if (!low) for (const r of [-1, 1]) put(W, GEO.box(), white, ...Hs.at(a, 3.0, of + 0.08 + (r + 1) * 0.003), { sx: 0.07, sy: 0.86, sz: 0.025, ry, rz: r * 0.27 });
+    }
+    // hay heaped in the doorway and spilling over the sill, straws sticking out all along it
+    for (const [t, up, w, k] of low ? [[-0.08, 2.6, 0.34, 1], [-0.02, 2.5, 0.3, 0]] : [[-0.2, 2.6, 0.24, 1], [0.08, 2.62, 0.26, 2], [0.28, 2.58, 0.16, 3], [-0.02, 2.5, 0.3, 0]])
+      put(W, GEO.lump(k), k ? straw : 0xe8c25e, ...Hs.at(t, up, of + (k ? 0.08 : 0.16)), { sx: w, sy: k ? 0.17 : 0.09, sz: k ? 0.12 : 0.1, ry, tint: footTint(0.86, 1.06) });
+    for (let k = 0; k < (low ? 4 : 10); k++) {
+      const t = (k / (low ? 3 : 9) - 0.5) * 0.66 + (hr() - 0.5) * 0.05;
+      putL(W, GEO.box(), k % 3 ? straw : 0xe0b752, ...Hs.at(t, 2.5 + hr() * 0.22, of + 0.16 + hr() * 0.06), { sx: 0.022, sy: 0.22 + hr() * 0.1, sz: 0.022, ry, rz: -t * 2.2 + (hr() - 0.5) * 0.5, rx: 0.9 + hr() * 0.4 });
+    }
+    // the hoist: a beam out of the peak, a pulley on it, a rope with an iron hook
+    bit(timber, Hs.at(0, Hr - 0.32, of + 0.3), 0.14, 0.14, 1.0, 0, 0.03);
+    putL(W, GEO.cyl(low ? 8 : 12), 0x6b4a36, ...Hs.at(0, Hr - 0.48, of + 0.68), { sx: 0.11, sy: 0.05, sz: 0.11, ry, rz: Math.PI / 2 });
+    put(W, GEO.cyl(5), 0xd9c49a, ...Hs.at(0, Hr - 1.0, of + 0.79), { sx: 0.018, sy: 1.0, sz: 0.018 });
+    put(W, GEO.box(), iron, ...Hs.at(0, Hr - 1.52, of + 0.79), { sx: 0.05, sy: 0.08, sz: 0.05, ry });
+    putL(W, GEO.cone(4), iron, ...Hs.at(0, Hr - 1.62, of + 0.82), { sx: 0.035, sy: 0.12, sz: 0.035, ry, rx: 2.6 });
+    // its roof: three courses of tiles a side, each laid a touch shallower so it steps over the one below, every other
+    // course's joints halfway, a shade each; each course runs back from the front until the barn's roof covers it.
+    // Phones: one board a side
+    {
+      const N = low ? 1 : 3, th = 0.09, step = low ? 0 : 0.05, runD = S / Math.cos(pitch), front = of + 0.2;
+      for (const sa of [-1, 1]) {
+        for (let k = 0; k < N; k++) {
+          const t0 = k / N, t1 = Math.min(1, (k + 1) / N + (N > 1 ? 0.07 : 0)), tc = (t0 + t1) / 2, L = runD * (t1 - t0), off = th / 2 + step / 2 - 0.01;
+          const ca = sa * (S * tc + Math.sin(pitch) * off), cu = Hr - S * Math.tan(pitch) * tc + Math.cos(pitch) * off, roll = -sa * (pitch - Math.atan2(step, L));
+          const hid = roofO(Hr - S * Math.tan(pitch) * t0) - 0.12, len = front - hid, nt = low ? 1 : Math.max(1, Math.round(len / 0.55)), tw = len / nt;
+          const edges = [front];
+          for (let e = front - (k % 2 && nt > 1 ? tw / 2 : tw); e > hid + 0.08; e -= tw) edges.push(e);
+          edges.push(hid);
+          for (let j = 0; j < edges.length - 1; j++) {
+            const o1 = edges[j], o0 = edges[j + 1], sh = (k % 2 ? 0.9 : 1) * (nt > 1 ? 0.93 + hr() * 0.12 : 1);
+            block(W, shade(tile, sh), ...Hs.at(ca, cu, (o0 + o1) / 2), L, th, o1 - o0, { b: 0.028, ry, rz: roll, tint: footTint(0.88, 1.05) });
+          }
+        }
+        // bargeboards along its front
+        const lift = (th / 2 + step / 2) / Math.cos(pitch);
+        block(W, white, ...Hs.at(sa * S * 0.5, Hr - S * Math.tan(pitch) * 0.5 + lift, front + 0.01), runD + 0.06, 0.2, 0.08, { b: 0.025, ry, rz: -sa * pitch });
+      }
+      const r0 = roofO(Hr) - 0.1;
+      putL(W, GEO.cyl(low ? 8 : 12), shade(tile, 0.82), ...Hs.at(0, Hr + th / Math.cos(pitch) - 0.03, (r0 + front + 0.04) / 2), { sx: 0.11, sy: front + 0.04 - r0, sz: 0.11, ry, rx: Math.PI / 2 });
+    }
+    // a cupola astride the ridge: louvred on all four sides, white posts at its corners, a pyramid roof; on it the
+    // weathercock, a gold rooster over an arrow and the four points
+    {
+      const c0 = 4.55, cH = 1.05, cw = 0.86, top = c0 + cH, lv = 5.36;
+      bit(red, Hs.at(0, c0 + cH / 2, 0), cw, cH, cw, 0, 0.03);
+      for (const sa of [-1, 1]) for (const so of [-1, 1]) bit(white, Hs.at(sa * (cw / 2 - 0.02), c0 + cH / 2, so * (cw / 2 - 0.02)), 0.1, cH, 0.1, 0, 0.025);
+      for (const [fa, fo, turn] of [[0, 1, 0], [0, -1, 0], [1, 0, 1], [-1, 0, 1]]) {
+        const r2 = ry + turn * Math.PI / 2, n = cw / 2;
+        put(W, GEO.box(), 0x2a1c1c, ...Hs.at(fa * (n + 0.005), lv, fo * (n + 0.005)), { sx: 0.5, sy: 0.36, sz: 0.03, ry: r2 });
+        for (let i = 0; i < (low ? 2 : 3); i++) {
+          const up = lv - 0.12 + i * (low ? 0.24 : 0.12);
+          putL(W, GEO.box(), white, ...Hs.at(fa * (n + 0.02), up, fo * (n + 0.02)), { sx: 0.52, sy: 0.05, sz: 0.04, ry: r2, rx: fo || fa ? -0.5 : 0 });
+        }
+      }
+      bit(white, Hs.at(0, top + 0.03, 0), cw + 0.12, 0.08, cw + 0.12, 0, 0.025);
+      put(W, GEO.cone(4), tile, ...Hs.at(0, top + 0.36, 0), { sx: 0.8, sy: 0.6, sz: 0.8, ry: ry + Math.PI / 4, tint: footTint(0.85, 1.08) });
+      put(W, GEO.ico(), 0xffd23f, ...Hs.at(0, top + 0.67, 0), { sx: 0.07, sy: 0.07, sz: 0.07 });
+      put(W, GEO.cyl(6), iron, ...Hs.at(0, top + 0.98, 0), { sx: 0.025, sy: 0.7, sz: 0.025 });
+      put(W, GEO.box(), iron, ...Hs.at(0, top + 0.86, 0), { sx: 0.56, sy: 0.025, sz: 0.025, ry });
+      put(W, GEO.box(), iron, ...Hs.at(0, top + 0.86, 0), { sx: 0.025, sy: 0.025, sz: 0.56, ry });
+      // the arrow, and the rooster standing on it, both facing along the ridge
+      const ar = top + 1.12;
+      put(W, GEO.box(), iron, ...Hs.at(0, ar, 0), { sx: 0.72, sy: 0.03, sz: 0.03, ry });
+      putL(W, GEO.cone(4), 0xffd23f, ...Hs.at(0.4, ar, 0), { sx: 0.07, sy: 0.14, sz: 0.025, ry, rz: -Math.PI / 2 });
+      putL(W, GEO.box(), 0xffd23f, ...Hs.at(-0.36, ar, 0), { sx: 0.12, sy: 0.12, sz: 0.02, ry, rz: Math.PI / 4 });
+      const rs = 1.25, bd = low ? 0 : 1, gold = 0xffd23f, rx0 = 0, ry0 = ar + 0.15;
+      put(W, GEO.ball(bd), gold, ...Hs.at(rx0, ry0, 0), { sx: 0.15 * rs, sy: 0.11 * rs, sz: 0.06 * rs, ry, tint: footTint(0.85, 1.05) });
+      putL(W, GEO.ball(bd), gold, ...Hs.at(rx0 + 0.11 * rs, ry0 + 0.08 * rs, 0), { sx: 0.06 * rs, sy: 0.1 * rs, sz: 0.05 * rs, ry, rz: -0.4 });
+      put(W, GEO.ball(bd), gold, ...Hs.at(rx0 + 0.15 * rs, ry0 + 0.17 * rs, 0), { sx: 0.055 * rs, sy: 0.055 * rs, sz: 0.045 * rs, ry });
+      putL(W, GEO.cone(4), 0xffb02e, ...Hs.at(rx0 + 0.215 * rs, ry0 + 0.16 * rs, 0), { sx: 0.025 * rs, sy: 0.06 * rs, sz: 0.02 * rs, ry, rz: -Math.PI / 2 });
+      putL(W, GEO.box(), 0xd9443b, ...Hs.at(rx0 + 0.14 * rs, ry0 + 0.235 * rs, 0), { sx: 0.08 * rs, sy: 0.05 * rs, sz: 0.02 * rs, ry, rz: -0.2 });
+      for (let i = 0; i < 3; i++) {
+        const a = 0.35 + i * 0.4, L = (0.2 - i * 0.03) * rs;
+        putL(W, GEO.ball(bd), i === 1 ? 0xf5c02c : gold, ...Hs.at(rx0 - 0.09 * rs - Math.sin(a) * L * 0.5, ry0 + 0.03 * rs + Math.cos(a) * L * 0.5, 0), { sx: 0.035 * rs, sy: L * 0.55, sz: 0.022 * rs, ry, rz: a });
+      }
+      put(W, GEO.box(), iron, ...Hs.at(rx0, ar + 0.06, 0), { sx: 0.03, sy: 0.1, sz: 0.03, ry });
+    }
     const sx = x + side[0] * 3.3, sz = z + side[1] * 3.3;
     if (!W.blocked(sx, sz, 1.1, 0, 3)) {
       // the silo: staves between hoops, a ribbed dome with a finial, a ladder up its side, a hatch at the foot

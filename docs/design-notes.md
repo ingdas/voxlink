@@ -925,6 +925,17 @@ islands against the build before each change.
   with sprigs of leaflets. The decoration source is drawn exactly as before (no crop grows where the scarecrow
   stands, but its draws are still made), the new detail from a source of its own, and nothing has a collider: same
   layout on all 50 islands. Phones get the scarecrow and the rows, the old wheat and cabbages, sparser carrot tops.
+- **The farm's barn** (its own parts; the body is `house()`): a hay hood stands out of the roof over the doors, a
+  gable of its own a little proud of the eave, boarded, white-trimmed and on two brackets, its roof three courses of
+  tiles a side laid as the house's are, each course running back until the barn's roof covers it. In it the loft's
+  hay door stands open, its two leaves folded back flat with a white X on each, hay heaped in the doorway and
+  spilling over the sill with straws sticking out, and a hoist beam juts from its peak with a pulley, a rope and an
+  iron hook. A louvred cupola sits astride the ridge under a pyramid roof, and on it the weathercock: a gold rooster
+  (comb, beak, a fan of tail feathers) on an arrow over the four points. The big doors are two leaves edged in white
+  with a white X across each, iron straps and handles and a dark gap between them, narrow enough to clear the
+  windows; loose straws lie at their foot. Nothing has a collider and nothing draws from a layout or decoration
+  source (a seeded source of the barn's own): same layout on all 50 islands. Phones get one board a side on the
+  hood, plain small parts, a coarser rooster and less hay.
 
 ### Places, Kubo, the sky and the sea
 
