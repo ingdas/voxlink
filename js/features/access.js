@@ -151,9 +151,11 @@ export function init(ctx) {
   }
   function applyUi() {
     const m = Math.min(innerWidth, innerHeight);
-    // never grow past what small phones can fit (390px-tall landscape / 390px-wide portrait)
-    const hud = Math.min(st.uiScale, clamp(Math.min(innerWidth / 360, innerHeight / 340), 1, 1.3));
-    const menu = Math.min(st.uiScale, clamp(m / 480, 1, 1.3));
+    // big screens: the UI grows with the window, keeping the share of the screen it has on a 1366×768 laptop
+    const auto = clamp(Math.min(innerWidth / 1366, innerHeight / 768), 1, 2.5);
+    // the UI size setting multiplies that; never grow past what small phones can fit (390px-tall landscape / 390px-wide portrait)
+    const hud = Math.min(st.uiScale * auto, Math.max(1, Math.min(innerWidth / 360, innerHeight / 340)));
+    const menu = Math.min(st.uiScale * auto, Math.max(1, m / 480));
     root.style.setProperty('--ui-hud', hud);
     root.style.setProperty('--ui-menu', menu);
     body.classList.toggle('ui-scaled', hud !== 1 || menu !== 1);

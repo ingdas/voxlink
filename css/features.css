@@ -69,6 +69,11 @@ body.ui-scaled .coach { max-width: min(calc(88vw / var(--ui-hud, 1)), 520px); }
 body.ui-scaled .kubo-bark { max-width: min(320px, calc(60vw / var(--ui-hud, 1))); }
 body.ui-scaled .kubo-speech .ks-box { max-width: min(360px, calc(84vw / var(--ui-hud, 1))); }
 body.ui-scaled .toast { max-width: min(calc(90vw / var(--ui-hud, 1)), 460px); }
+/* the Garden's and the Portal Plaza's card and key legend */
+body.ui-scaled #hud :is(.garden-card, .garden-keys) { zoom: var(--ui-hud, 1); }
+body.ui-scaled .garden-card { max-width: min(380px, calc(70vw / var(--ui-hud, 1))); }
+body.ui-scaled .garden-keys { max-width: min(360px, calc(40vw / var(--ui-hud, 1))); }
+@media (max-width: 520px) { body.ui-scaled .garden-card { max-width: calc(88vw / var(--ui-hud, 1)); } }
 
 /* reduced motion: decorative animations jump straight to their end state */
 body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after {
