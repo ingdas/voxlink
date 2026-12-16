@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox, snowMoundGeo, clintGeo, pompomGeo, cushionGeo } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox, snowMoundGeo, clintGeo, pompomGeo, cushionGeo, smoothNormals } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -2128,32 +2128,18 @@ function cliffs(W) {
   W.landmark(); // before the trees and rocks, which grow around it
   scatterProps(W, W.more('trees', Math.round(R * 0.4)), (x, z) => okTree(W, x, z) && !onHill(x, z, 0.5), (x, z) => tree(W, 'bent', x, z, 0.7 + rng() * 0.4, 0));
   scatterProps(W, W.more('rocks', Math.round(R * 0.35)), (x, z) => okTree(W, x, z, 1), (x, z) => rock(W, x, z, 0.3 + rng() * 0.45, W.floorAt(x, z)));
-  // kites dancing high above the island
+  // kites dancing high above the island, each one mesh in colours of its own (kiteGeo)
   W.extras.push(() => {
     const kites = [];
     for (let i = 0; i < 3; i++) {
       const g = new THREE.Group();
       const c = [[0xff6b6b, 0xffd23f], [0x4cc9f0, 0xfff8ec], [0x3ddc97, 0xff8fc7]][i];
-      const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0).scale(0.8, 1.1, 0.06), toon(c[0]));
-      const half = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0).scale(0.8, 1.1, 0.06), toon(c[1]));
-      half.scale.set(0.5, 0.5, 1.2);
-      g.add(diamond, half);
-      // cross spars, and a tail of bows that trails below
-      const spar = toon(0x8a5a3c), sv = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.95, 0.04), spar), sh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.04), spar);
-      sv.position.z = sh.position.z = 0.07;
-      g.add(sv, sh);
-      const bowGeo = new THREE.OctahedronGeometry(0.16, 0).scale(1.5, 0.6, 0.2), bowA = toon(c[1]), bowB = toon(c[0]);
-      for (let k = 0; k < 5; k++) {
-        const bow = new THREE.Mesh(bowGeo, k % 2 ? bowA : bowB);
-        bow.position.set(Math.sin(k * 1.3) * 0.18, -1.25 - k * 0.42, 0);
-        bow.rotation.z = (k % 2 ? 1 : -1) * 0.5;
-        g.add(bow);
-      }
+      g.add(new THREE.Mesh(kiteGeo(c[0], c[1], i), toon(0xffffff, { vertexColors: true })));
       const a = rng() * Math.PI * 2, d = 8 + rng() * (R * 0.6);
       const anchor = new THREE.Vector3(Math.cos(a) * d * 0.6, 0, Math.sin(a) * d * 0.6);
       const home = new THREE.Vector3(Math.cos(a) * d, 11 + rng() * 5, Math.sin(a) * d);
       const sg = new THREE.BufferGeometry().setFromPoints([anchor, home]);
-      const line = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
+      const line = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xfffaf0, transparent: true, opacity: 0.75 }));
       line.layers.set(LAYER_FX);
       W.group.add(g, line);
       kites.push({ g, home, line, ph: rng() * 6 });
@@ -2174,6 +2160,71 @@ function cliffs(W) {
   gusts(W, { first: 6 + rng() * 3, len: 2.6, peak: 0.9, calm: [9, 7] });
   Object.assign(W, SKIES.cliffs);
   W.extras.push(() => leaves(W));
+}
+
+// A diamond kite, one shape in colours of its own: a sail of four panels in two colours, each filled a little by the
+// wind between its spars and hemmed in a darker band, swept back from its spine to its sides (the cross-spar bowed);
+// a spine and a bowed cross-spar of wood on its face, lashed where they cross; and from its foot a tail of string
+// curving away in an S with five bows tied along it, the two colours in turn. Both sides of the sail are drawn.
+// Centred as the old diamond was (its string ties on 0.9 below the middle). k: which kite (the bows' twist).
+function kiteGeo(c0, c1, k = 0) {
+  const pos = [], col = [], C = new THREE.Color(), hem = mix(c0, 0x2a2438, 0.4), wood = 0x7a4e34, cord = 0x4a3a34;
+  const tri = (a, b, c, hex, s = 1) => { pos.push(...a, ...b, ...c); C.set(hex).multiplyScalar(s); for (let q = 0; q < 3; q++) col.push(C.r, C.g, C.b); };
+  const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  // the sail: top, right, foot, left round the crossing; the sides swept back, each panel's middle filled back
+  const X = [0, 0.3, 0.035], T = [0, 1.02, 0], Rt = [0.76, 0.3, -0.2], B = [0, -1.18, 0], Lf = [-0.76, 0.3, -0.2];
+  const panels = [[T, Rt, c1], [Rt, B, c0], [B, Lf, c1], [Lf, T, c0]], front = [];
+  for (const [P1, P2, hex] of panels) {
+    const I1 = lerp(P1, X, 0.09), I2 = lerp(P2, X, 0.09), G = [(X[0] + P1[0] + P2[0]) / 3, (X[1] + P1[1] + P2[1]) / 3, (X[2] + P1[2] + P2[2]) / 3 - 0.06];
+    front.push([X, I1, G, hex], [I1, I2, G, hex], [I2, X, G, hex], [P1, P2, I2, hem], [P1, I2, I1, hem]);
+  }
+  // (winding: towards +z, the face the spars are on)
+  for (const [a, b, c, hex] of front) tri(a, c, b, hex);
+  const sail = new THREE.BufferGeometry();
+  sail.setAttribute('position', new THREE.Float32BufferAttribute(pos.splice(0), 3));
+  sail.setAttribute('color', new THREE.Float32BufferAttribute(col.splice(0), 3));
+  smoothNormals(sail, 60);
+  // the back of the sail: the same triangles the other way round, a little darker
+  const sp = sail.attributes.position.array, sn = sail.attributes.normal.array, sc = sail.attributes.color.array, bp = [], bn = [], bc = [];
+  for (let i = 0; i < sp.length; i += 9) for (const v of [0, 2, 1]) {
+    bp.push(sp[i + v * 3], sp[i + v * 3 + 1], sp[i + v * 3 + 2] - 0.006); bn.push(-sn[i + v * 3], -sn[i + v * 3 + 1], -sn[i + v * 3 + 2]);
+    bc.push(sc[i + v * 3] * 0.86, sc[i + v * 3 + 1] * 0.86, sc[i + v * 3 + 2] * 0.86);
+  }
+  // rods (spars, the tail's string): n-sided tubes from a to b, flat-shaded
+  const rod = (a, b, r, hex, n = 5) => {
+    const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), d = Bv.clone().sub(A).normalize();
+    const u = new THREE.Vector3(Math.abs(d.y) < 0.9 ? 0 : 1, Math.abs(d.y) < 0.9 ? 1 : 0, 0).cross(d).normalize(), v = d.clone().cross(u);
+    const ring = (P, j) => { const t = (j / n) * Math.PI * 2; return P.clone().addScaledVector(u, Math.cos(t) * r).addScaledVector(v, Math.sin(t) * r).toArray(); };
+    for (let j = 0; j < n; j++) { const a0 = ring(A, j), a1 = ring(A, j + 1), b0 = ring(Bv, j), b1 = ring(Bv, j + 1); tri(a0, a1, b1, hex); tri(a0, b1, b0, hex); }
+  };
+  const lift = p => [p[0], p[1], p[2] + 0.035];
+  rod(lift(T), lift(B), 0.022, wood);
+  rod(lift(Lf), lift(X), 0.02, wood); rod(lift(X), lift(Rt), 0.02, wood);
+  // the lashing where they cross: a little dark knot
+  for (let j = 0; j < 4; j++) { const t = j * Math.PI / 2, t1 = t + Math.PI / 2, q = [X[0], X[1], X[2] + 0.07]; tri(q, [Math.cos(t) * 0.055, X[1] + Math.sin(t) * 0.055, X[2] + 0.03], [Math.cos(t1) * 0.055, X[1] + Math.sin(t1) * 0.055, X[2] + 0.03], cord); }
+  // the tail: string curving away in an S, bows tied along it
+  const tail = s => [0.24 * Math.sin(s * Math.PI * 1.6), B[1] + 0.02 - s * 2.5, -0.06 - 0.35 * s * s];
+  for (let j = 0; j < 8; j++) rod(tail(j / 8), tail((j + 1) / 8), 0.011, cord, 3);
+  for (let j = 0; j < 5; j++) {
+    const s = 0.16 + j * 0.19, p = tail(s), q = tail(s + 0.01), ang = Math.atan2(q[0] - p[0], p[1] - q[1]), w = 0.26 - j * 0.015, h = 0.13 - j * 0.008;
+    const tw = (j % 2 ? 0.45 : -0.45) + k * 0.2, hex = j % 2 ? c0 : c1, cs = Math.cos(ang), sn2 = Math.sin(ang), ct = Math.cos(tw), st = Math.sin(tw);
+    // a bow-tie: two wings either side of a knot, turned with the string and twisted a little out of the sail's plane
+    const P = (x, y) => { const xr = x * cs - y * sn2, yr = x * sn2 + y * cs; return [p[0] + xr * ct, p[1] + yr, p[2] + xr * st]; };
+    for (const e of [-1, 1]) {
+      const a = P(e * 0.03, 0), b = P(e * w, h), c = P(e * (w - 0.05), 0), d = P(e * w, -h);
+      for (const [u1, u2, u3] of [[a, b, c], [a, c, d]]) { if (e > 0) { tri(u1, u2, u3, hex); tri(u1, u3, u2, hex, 0.86); } else { tri(u1, u3, u2, hex); tri(u1, u2, u3, hex, 0.86); } }
+    }
+    for (const [x, y] of [[-0.04, 0.04], [0.04, -0.04]]) { tri(P(-0.04, -0.04), P(0.04, 0.04), P(x, y), cord); tri(P(-0.04, -0.04), P(x, y), P(0.04, 0.04), cord); }
+  }
+  const rest = new THREE.BufferGeometry();
+  rest.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  rest.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  rest.computeVertexNormals();
+  const out = new THREE.BufferGeometry(), parts = [sail, { attributes: { position: { array: bp }, normal: { array: bn }, color: { array: bc } } }, rest];
+  for (const key of ['position', 'normal', 'color']) out.setAttribute(key, new THREE.Float32BufferAttribute(parts.flatMap(q => Array.from(q.attributes[key].array)), 3));
+  sail.dispose(); rest.dispose();
+  out.computeBoundingSphere();
+  return out;
 }
 
 // A terrace step's face in chalk (Gale Cliffs): blocks of bedded chalk of uneven length (clintGeo) stood side by side

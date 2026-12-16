@@ -1188,3 +1188,11 @@ islands against the build before each change.
   walk on round the rim is where it was and at the same height, and the lip is cut finer round bigger craters, so its
   shading curves with it (`craterRim`, `streak` in `js/world-layouts.js`). Phones get a coarser rim and fewer
   boulders.
+- **The Gale Cliffs' kites.** Each kite is a diamond with a sail of four panels in its two colours, quartered
+  crosswise so the colours sit opposite each other, each panel filled a little by the wind between its spars and
+  hemmed in a darker band; the sail sweeps back from its spine to its sides over a bowed cross-spar, the spine and
+  spar are wood on its face, lashed where they cross, and the back of the sail is drawn too, a shade darker. From its
+  foot a tail of string curves away in an S with five bows tied along it in the two colours by turns, each a little
+  smaller than the last and twisted its own way. Where a kite was a diamond with a smaller one laid on it, two sticks
+  and five loose diamonds hanging under it (nine meshes), it is one mesh in colours of its own (`kiteGeo` in
+  `js/world-layouts.js`); its flying line is a touch warmer and stronger. They fly exactly as before.
