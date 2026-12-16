@@ -1673,3 +1673,11 @@ sake, and cheap enough for phones.
   every few phrases. None of it costs more than before: Starfall's twinkles are paid for by stopping its glass notes
   once they are 48 dB down and by one sine fewer in its wide pad, and the flute on the Keeper's Isle by the pad's
   octave it replaces.
+- **A frame drum on the cliffs, a tense pulse in the storm.** The cliffs' brisk folk pluck now has a soft frame drum
+  under it from the second phrase, a bodhrán played gently: a low round stroke that falls a little in pitch as the
+  skin settles, on the first and fifth beats with lighter strokes on the fourth and seventh, so the tune is pushed
+  along like a reel. In the storm the bass's pulse now leans instead of ticking: its first beat strongest, then the
+  fifth, the offbeats softest, and it swells a little over each phrase towards the E chord, where the tension is,
+  before falling back as the next phrase begins; from the second phrase a low drum marks the bar's first and fifth
+  beats, the second softer, like a slow heartbeat under the rain. The cliffs' pulse leans the same way. Both drums
+  are felt more than heard: under a fiftieth of their worlds' music as the ear weighs it.

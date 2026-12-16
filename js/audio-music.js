@@ -9,7 +9,8 @@ export const PENTA = [0, 2, 4, 7, 9];
 // simply every note of the chords, perc: hand percussion, a pattern per instrument (see percBar), arp: a music box's
 // accompaniment and counter: a flute's slow counter-line, each at its level (see arpBar and counterBar; counterLo:
 // the bottom of the flute's octave), spread: how far to each side the glass notes alternate, and twinkle and deep:
-// the levels of Starfall's twinkles and the moon's deep tones (see updateMusic).
+// the levels of Starfall's twinkles and the moon's deep tones (see updateMusic), and swell: the pulse growing over
+// each phrase.
 export const MUSIC = {
   // C G Am F: bright plucks
   meadow: { chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], beat: 0.4, voice: 'pluck', density: 0.55, up: 12, answer: true, perc: { shaker: '.o.x.o.x' } },
@@ -28,10 +29,10 @@ export const MUSIC = {
   // Fmaj7 G6 Em7 Am: very slow, sparse glass in the void, wide to both sides over only the pad's airy octave, and
   // a deep glass tone on the chord's root every two bars
   moon: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [52, 55, 59, 62], [57, 60, 64, 67]], beat: 0.75, voice: 'glass', density: 0.24, up: 12, pad: 'air', spread: 0.5, deep: 0.05 },
-  // D A Bm G: a brisk folk pluck over a pulse
-  cliffs: { chords: [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]], beat: 0.33, voice: 'pluck', density: 0.55, up: 12, bass: 'pulse', answer: true },
-  // Am F Dm E: a steady pulse under minor plucks
-  storm: { chords: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]], beat: 0.36, voice: 'pluck', density: 0.5, up: 14, bass: 'pulse', scale: [9, 11, 0, 2, 4, 5, 7] },
+  // D A Bm G: a brisk folk pluck over a pulse, a soft frame drum from the second phrase
+  cliffs: { chords: [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]], beat: 0.33, voice: 'pluck', density: 0.55, up: 12, bass: 'pulse', answer: true, perc: { frame: 'x..ox.o.' } },
+  // Am F Dm E: a steady pulse under minor plucks, swelling over each phrase towards its E, a low drum on 1 and 5
+  storm: { chords: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]], beat: 0.36, voice: 'pluck', density: 0.5, up: 14, bass: 'pulse', scale: [9, 11, 0, 2, 4, 5, 7], swell: true, perc: { frame: 'x...o...' } },
   // Fmaj7 G6 Am7 Em7: warm, unhurried bells on the Keeper's Isle over a warm pad and a low flute's slow line
   nexus: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [57, 60, 64, 67], [52, 55, 59, 62]], beat: 0.5, voice: 'bell', density: 0.4, up: 12, answer: true, counter: 0.016, counterLo: 57 },
 };
@@ -276,7 +277,9 @@ function shakerBuf(a) {
   for (let i = 0; i < sr; i++) d[i] *= g;
   return (a.musicShaker = buf);
 }
-const PERC = { shaker: { pan: 0.3, verb: 0.12 }, wood: { pan: -0.25, verb: 0.2 }, drum: { pan: -0.2, verb: 0.15 } };
+const PERC = {
+  shaker: { pan: 0.3, verb: 0.12 }, wood: { pan: -0.25, verb: 0.2 }, drum: { pan: -0.2, verb: 0.15 }, frame: { pan: 0.15, verb: 0.2 },
+};
 function percBus(a, k) {
   const m = a.musicPerc || (a.musicPerc = {});
   if (!m[k]) {
@@ -315,6 +318,16 @@ function drum(a, f, t0, vol, hi) {
   o.connect(g).connect(percBus(a, 'drum'));
   run(t0, t1, o);
 }
+// a frame drum's stroke (a bodhrán's, softly): a low round tone falling from a third above its note over 40 ms, with
+// more body than the hand drum and a little longer, gone in about a fifth of a second
+function frame(a, f, t0, vol) {
+  const c = a.ctx, o = osc(a, 'round', f * 1.25), g = c.createGain();
+  o.frequency.setValueAtTime(f * 1.25, t0);
+  o.frequency.exponentialRampToValueAtTime(f, t0 + 0.04);
+  const t1 = shape(g, t0, vol, 0.003, 0.07);
+  o.connect(g).connect(percBus(a, 'frame'));
+  run(t0, t1, o);
+}
 // this bar's percussion (bar: 0…3 in the phrase). The first phrase in a world has none, so the music starts gently;
 // after it, now and then a phrase goes without (never two running), and in each phrase's last bar it stops after its
 // first half, resting with the melody.
@@ -324,11 +337,13 @@ function percBar(a, P, bar, at) {
   if (M.percRest) return;
   const key = P.chords[0][0] % 12, lo = 72 + key; // the low block on the key's root, the high one a fifth above
   const dr = 57 + (key - 9 + 12) % 12; // the low drum on the key's root from A3 up, the high one a fifth above
+  const fr = 50 + (key - 2 + 12) % 12; // the frame drum on the key's root from D3 up
   for (const [k, pat] of Object.entries(P.perc)) for (let i = 0; i < 8; i++) {
     const ch = pat[i];
     if (ch === '.' || (bar === 3 && i >= 4)) continue;
     const v = 0.84 + R() * 0.32; // ±1.5 dB
     if (k === 'shaker') shaker(a, at(i), 0.03 * v * (ch === 'x' ? 1 : 0.5), ch === 'x');
+    else if (k === 'frame') frame(a, a.midi(fr) * (0.99 + R() * 0.02), at(i), 0.045 * v * (ch === 'x' ? 1 : 0.6));
     else if (k === 'drum') drum(a, a.midi(ch === 'x' ? dr + 7 : dr) * (0.99 + R() * 0.02), at(i), 0.05 * v, ch === 'x');
     else wood(a, a.midi(ch === 'x' ? lo + 7 : lo) * (0.99 + R() * 0.02), at(i), 0.04 * v);
   }
@@ -511,6 +526,10 @@ function phraseBar(a, P, ch, bar) {
   return out;
 }
 
+// the pulse bass's accents over the bar's eight beats: strongest on the first, then the fifth, then the third and
+// seventh, the offbeats softest, so the pulse leans forward rather than ticking
+const PULSE = [1, 0.62, 0.8, 0.62, 0.92, 0.62, 0.8, 0.62];
+
 export class Music {
   // --- ambient music: soft notes over slow chords, flavoured per world ---
   updateMusic() {
@@ -526,17 +545,17 @@ export class Music {
     const P = MUSIC[this.world] || MUSIC.meadow;
     const beat = P.beat;
     const ch = P.chords[this.chordIdx % P.chords.length];
-    const notes = phraseBar(this, P, ch, this.chordIdx % 4);
+    const notes = phraseBar(this, P, ch, this.chordIdx % 4), bar = this.chordIdx % 4;
     const at = i => this.nextNote + i * beat + (i % 2 ? (P.swing || 0) * beat : 0);
     pad(this, ch, at(0), beat * 8, P, Math.min(1, Math.max(0, notes.length - 2) / 4));
     for (let i = 0; i < 8; i++) {
-      if (P.bass === 'pulse') bass(this, this.midi(ch[0] - 12), at(i), beat * 0.7, 0.03);
+      if (P.bass === 'pulse') bass(this, this.midi(ch[0] - 12), at(i), beat * 0.7, 0.03 * PULSE[i] * (P.swell ? 0.8 + bar * 0.07 : 1));
       else if (P.bass === 'offbeat' && i % 2 === 0) bass(this, this.midi(ch[i % 4 === 0 ? 0 : 2] - 12), at(i), beat * 0.8, 0.04);
     }
     if (P.perc) percBar(this, P, this.chordIdx % 4, at);
     if (P.arp) arpBar(this, P, ch, this.chordIdx % 4, at);
     if (P.counter) counterBar(this, P, ch, P.chords[(this.chordIdx + 1) % P.chords.length], this.chordIdx % 4, at, beat);
-    const bar = this.chordIdx % 4, M = this.melody, side = () => (M.side = -(M.side || -1)) * (P.spread || 0);
+    const M = this.melody, side = () => (M.side = -(M.side || -1)) * (P.spread || 0);
     // Starfall: when a phrase lands on its first beat, a few soft tines twinkle up the chord in the rest after it
     if (P.twinkle && bar === 3 && notes.every(([i]) => i === 0)) {
       const up = []; for (let n = notes[0][1] + 1; up.length < 4; n++) if (ch.some(x => x % 12 === n % 12)) up.push(n);
