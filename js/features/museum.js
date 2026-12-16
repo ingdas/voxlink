@@ -9,6 +9,9 @@ import { setLookTheme, LK } from '../looks.js';
 import { makePortal, paintView } from '../portal.js';
 import { makeLife, idleHop } from '../life.js';
 import { kuboModel } from './companion.js';
+import { Batch, bevelBox, prismGeo, mergeColored, GEO } from '../world-kit.js';
+import { portalRing } from '../world-layouts.js';
+import { block, footTint, mix } from '../world-props.js';
 
 const gardenName = () => t('museum.name');
 export const FONTS = "Fredoka, 'M PLUS Rounded 1c', Jua, Mitr, 'Baloo Bhaijaan 2', sans-serif";
@@ -245,18 +248,18 @@ class Garden {
     this.disposables.push(vmat, silMat);
     const mats = new Map();
     const mat = c => { if (!mats.has(c)) { const m = toon(c); mats.set(c, m); this.disposables.push(m); } return mats.get(c); };
-    const octa = new Map();
-    const octGeo = (r, h) => {
-      const k = `${r.toFixed(2)}:${h}`;
-      if (!octa.has(k)) { const g = new THREE.CylinderGeometry(r, r, h, 8); g.rotateY(Math.PI / 8); octa.set(k, g); this.disposables.push(g); }
-      return octa.get(k);
-    };
+    const lo = !!renderer.mobile;
     const qTex = badgeTexture('?');
     this.disposables.push(qTex);
 
+    const stoneMat = toon(0xffffff, { vertexColors: true });
+    this.disposables.push(stoneMat);
     CHAPTERS.forEach((ch, c) => {
       const T = THEMES[ch.theme];
       const { items, R: RING, start: a } = galleries[c];
+      // (the gallery's pedestals: one mesh for close by and one for far off, swapped by how far the camera is)
+      const near = { pos: [], nor: [], col: [] }, far = { pos: [], nor: [], col: [] };
+      let gx = 0, gz = 0;
       let cum = 0;
       items.forEach(it => {
         const th = a + (cum + it.r) / RING;
@@ -264,16 +267,13 @@ class Garden {
         const px = Math.cos(th) * RING, pz = Math.sin(th) * RING;
         const done = !!save.stars[it.level.id]?.done;
         const gold = done && save.stars[it.level.id].fast && save.stars[it.level.id].clean;
-        // pedestal: two octagonal tiers in the chapter's colours (gold for all three stars)
-        const base = new THREE.Mesh(octGeo(it.r, 0.36), mat(gold ? 0xe0a21a : T.pedestal[0]));
-        base.position.set(px, 0.18, pz);
-        const topR = it.r - 0.16;
-        const top = new THREE.Mesh(octGeo(topR, 0.24), mat(gold ? 0xffc93c : done ? T.pedestal[1] : 0xd8ccb6));
-        top.position.set(px, 0.36 + 0.12, pz);
-        const trim = new THREE.Mesh(octGeo(topR * 0.35, 0.06), mat(done ? T.pedestal[2] : 0xbfb29b));
-        trim.position.set(px, PED_H + 0.03, pz);
-        this.group.add(base, top);
-        if (!done) this.group.add(trim);
+        // pedestal: a round turned plinth in two tiers in the chapter's colours (gold for all three stars), with a
+        // little disc on top where the figure is still to come
+        const ped = [px, pz, it.r, gold ? 0xe0a21a : T.pedestal[0], gold ? 0xffc93c : done ? T.pedestal[1] : 0xd8ccb6, done ? null : 0xbfb29b,
+          gold ? 0xd08a16 : done ? mix(T.pedestal[1], T.pedestal[2], 0.55) : 0xc9bda8];
+        pedestal(near, ...ped, true, lo);
+        pedestal(far, ...ped, false, lo);
+        gx += px / items.length; gz += pz / items.length;
         // the figure, merged into one mesh (one draw call)
         const geo = mergeFigure(it.cells);
         this.disposables.push(geo);
@@ -302,6 +302,20 @@ class Garden {
         }
         this.items.push({ kind: 'figure', ...it, done, th, x: px, z: pz, figH, center: new THREE.Vector3(px, PED_H + figH * 0.5, pz), fig, k: K, hop: {} });
       });
+      const lod = new THREE.LOD();
+      lod.position.set(gx, 0, gz);
+      for (const [buf, d] of [[near, 0], [far, galleries[c].L / 2 + 6]]) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(buf.nor, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3));
+        g.translate(-gx, 0, -gz);
+        this.disposables.push(g);
+        const m = new THREE.Mesh(g, stoneMat);
+        m.userData.noShadow = d > 0; // (far off, its shadow is too small to see: the far ones cast none)
+        lod.addLevel(m, d, 0.1);
+      }
+      this.group.add(lod);
       // a little sign in front of each chapter gallery
       const nDone = ch.levels.filter(l => save.stars[l.id]?.done).length;
       this.addSign(ch, c, nDone, T, mat, galleries[c]);
@@ -309,7 +323,7 @@ class Garden {
 
     this.addKubo();
     this.addExit(mat);
-    this.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.group.traverse(o => { if (o.isMesh) { o.castShadow = !o.userData.noShadow; o.receiveShadow = true; } });
     this.allColliders = this.world.colliders.concat(this.colliders);
 
     // player starts on the south path, looking at Kubo in the middle of the plaza
@@ -336,20 +350,27 @@ class Garden {
     renderer.gl.compile(scene, camera);
   }
 
+  // a chapter's sign: a bevelled board in the chapter's cliff colour with a wooden frame round its face, on two
+  // chamfered posts behind it with pointed caps (the wood one mesh in vertex colours, the face its own)
   addSign(ch, c, nDone, T, mat, gallery) {
     const th = gallery.mid, r = gallery.R - 4.6;
     const x = Math.cos(th) * r, z = Math.sin(th) * r;
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = Math.atan2(-Math.cos(th), -Math.sin(th));
-    const wood = mat(0x9a6b4f);
-    const postGeo = new THREE.BoxGeometry(0.14, 0.62, 0.14);
-    const boardGeo = new THREE.BoxGeometry(2.3, 0.95, 0.12);
-    this.disposables.push(postGeo, boardGeo);
-    for (const sx of [-0.8, 0.8]) { const p = new THREE.Mesh(postGeo, wood); p.position.set(sx, 0.31, 0); g.add(p); }
-    const board = new THREE.Mesh(boardGeo, mat(T.cliff));
-    board.position.y = 1.0;
-    g.add(board);
+    const P = (px, py, pz, sx = 1, sy = 1, sz = 1, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(px, py, pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
+    const board = bevelBox(2.44, 1.1, 0.12, 0.035), wood = 0x9a6b4f, frame = 0x8a5e44;
+    const parts = [[board, T.cliff, P(0, 1.0, 0)]];
+    for (const y of [-0.435, 0.435]) parts.push([GEO.box(), frame, P(0, 1.0 + y, 0.06, 2.3, 0.08, 0.05)]);
+    for (const sx of [-1.11, 1.11]) parts.push([GEO.box(), frame, P(sx, 1.0, 0.06, 0.08, 0.79, 0.05)]);
+    for (const sx of [-0.8, 0.8]) {
+      parts.push([prismGeo(0.2, 'post'), wood, P(sx, 0.8, -0.13, 0.15, 1.6, 0.15)]);
+      parts.push([GEO.cone(4), 0x7f563e, P(sx, 1.68, -0.13, 0.115, 0.16, 0.115, Math.PI / 4)]);
+    }
+    const geo = mergeColored(parts), woodMat = toon(0xffffff, { vertexColors: true });
+    board.dispose();
+    this.disposables.push(geo, woodMat);
+    g.add(new THREE.Mesh(geo, woodMat));
     const tex = signTexture(c + 1, ch.name, nDone, ch.levels.length, T);
     const faceGeo = new THREE.PlaneGeometry(2.14, 0.8);
     const faceMat = new THREE.MeshBasicMaterial({ map: tex, color: 0xf4f0ea });
@@ -367,23 +388,15 @@ class Garden {
   addExit(mat) {
     const g = new THREE.Group();
     g.position.set(0, 0, EXIT_Z);
-    const box = new THREE.BoxGeometry(1, 1, 1), octa = new THREE.OctahedronGeometry(1, 0);
-    this.disposables.push(box, octa);
-    const stones = [mat(0xd9c49c), mat(0xf0e2c4)], gem = new THREE.MeshBasicMaterial({ color: 0xffd23f });
-    this.disposables.push(gem);
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2, m = new THREE.Mesh(box, stones[k % 2]);
-      m.scale.set(0.62, 0.62, 0.5);
-      m.position.set(Math.cos(a) * 1.55, 1.85 + Math.sin(a) * 1.55, 0);
-      m.rotation.z = a;
-      g.add(m);
-    }
-    const key = new THREE.Mesh(box, stones[1]);
-    key.scale.set(0.82, 0.7, 0.62); key.position.set(0, 3.47, 0);
-    const slab = new THREE.Mesh(box, stones[0]);
-    slab.scale.set(3.6, 0.24, 1.3); slab.position.y = 0.12;
-    g.add(key, slab);
-    for (const f of [-1, 1]) { const m = new THREE.Mesh(octa, gem); m.scale.set(0.2, 0.3, 0.1); m.position.set(0, 3.47, f * 0.33); g.add(m); }
+    // the ring of stones on its stepped slab, as every portal's (portalRing in js/world-layouts.js), merged
+    const W = { B: new Batch(), quality: ctx.renderer?.mobile ? 'low' : 'high' };
+    portalRing(W, 0, 0, 0, [0xd9c49c, 0xf0e2c4], 0xffd23f);
+    block(W, 0xd9c49c, 0, 0.12, 0, 3.6, 0.24, 1.3, { b: 0.04, tint: footTint(0.88, 1.03) });
+    for (const f of [-1, 1]) block(W, mix(0xd9c49c, 0xf0e2c4, 0.45), 0, 0.06, f * 0.95, 2.6, 0.12, 0.7, { b: 0.035, kind: 'ground', tint: footTint(0.84, 1.04) });
+    // two iron brackets up from the keystone to the sign
+    const iron = 0x4a4350;
+    for (const sx of [-0.62, 0.62]) block(W, iron, sx, 3.86, 0, 0.07, 0.24, 0.07, { b: 0.015 });
+    for (const m of W.B.build(g, [])) this.disposables.push(m.geometry, m.material);
     // the sign over it: where it goes
     const cv = document.createElement('canvas');
     cv.width = 512; cv.height = 128;
@@ -393,7 +406,7 @@ class Garden {
     fitText(c2, t('nexus.name'), 256, 66, 64, 470);
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const boardGeo = new THREE.BoxGeometry(2.4, 0.66, 0.1), faceGeo = new THREE.PlaneGeometry(2.28, 0.57);
+    const boardGeo = bevelBox(2.4, 0.66, 0.1, 0.03), faceGeo = new THREE.PlaneGeometry(2.28, 0.57);
     const faceMat = new THREE.MeshBasicMaterial({ map: tex });
     this.disposables.push(tex, boardGeo, faceGeo, faceMat);
     const board = new THREE.Mesh(boardGeo, mat(0x9a6b4f));
@@ -529,6 +542,52 @@ class Garden {
 }
 
 // ---------- helpers ----------
+// a turned shape round (x, z) in n sides: runs of points [r, y] up its profile, each { p, c, k }: a run is smooth
+// (its normals follow the curve through its points, so it shades round with no ink inside it), and crisp where it
+// meets the next. Each band between two points is one colour: c (a colour, or one for each band) times k (a shade, or
+// one for each band). Smooth round the axis. Into { pos, nor, col }, as triangles.
+function lathe(into, x, z, n, runs) {
+  const C = new THREE.Color(), { pos, nor, col } = into, cs = [], sn = [];
+  for (let i = 0; i <= n; i++) { cs.push(Math.cos((i / n) * Math.PI * 2)); sn.push(Math.sin((i / n) * Math.PI * 2)); }
+  const nrm = (a, b) => { const dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1; return [dy / l, -dr / l]; };
+  for (const { p, c, k = 1 } of runs) {
+    const m = p.length, at = j => nrm(p[Math.max(0, j - 1)], p[Math.min(m - 1, j + 1)]);
+    for (let j = 0; j < m - 1; j++) {
+      const [r0, y0] = p[j], [r1, y1] = p[j + 1], [nr0, ny0] = at(j), [nr1, ny1] = at(j + 1);
+      const cc = C.set(Array.isArray(c) ? c[j] : c).multiplyScalar(Array.isArray(k) ? k[j] : k).toArray();
+      const v = (rr, y, s, nr, ny) => { pos.push(x + cs[s] * rr, y, z + sn[s] * rr); nor.push(cs[s] * nr, ny, sn[s] * nr); col.push(...cc); };
+      for (let i = 0; i < n; i++) {
+        // this point at sides i (A) and i + 1 (B), the next point at sides i + 1 (C) and i (D)
+        const A = () => v(r0, y0, i, nr0, ny0), B = () => v(r0, y0, i + 1, nr0, ny0), Cc = () => v(r1, y1, i + 1, nr1, ny1), D = () => v(r1, y1, i, nr1, ny1);
+        if (r1 > 0.001) { A(); D(); Cc(); A(); Cc(); B(); } else { A(); D(); B(); }
+      }
+    }
+  }
+}
+
+// a gallery pedestal at (x, z), r across, its top at PED_H, turned round like stone on a lathe and smooth all over.
+// c0: its lower tier: a round torus at its foot, a body that narrows a little up to a lip that rolls over onto a
+// ledge; c1: its upper tier: a bead round its foot, a band of c3 inlaid round it and a rounded rim to the top. c2: a
+// little disc on top where the figure is still to come (null: none). Shaded darker at the foot and lighter on the
+// lips and the top. near: the detailed one (22 sides, the inlay) for galleries close by; otherwise the far one (10
+// sides, fewer points round the curves), the same outline. Into { pos, nor, col }.
+function pedestal(into, x, z, r, c0, c1, c2, c3, near, lo) {
+  const runs = near ? [
+    { p: [[r + 0.02, 0], [r + 0.035, 0.055], [r + 0.01, 0.12], [r - 0.06, 0.155], [r - 0.08, 0.29], [r - 0.012, 0.335], [r - 0.06, 0.384], [r - 0.17, 0.388]],
+      c: c0, k: [0.74, 0.86, 0.94, 0.96, 1.02, 1.06, 1.06] },
+    { p: [[r - 0.17, 0.388], [r - 0.15, 0.41], [r - 0.2, 0.445], [r - 0.2, 0.47], [r - 0.2, 0.5], [r - 0.208, 0.565], [r - 0.27, PED_H]],
+      c: [c1, c1, c1, c3, c1, c1], k: [0.9, 0.96, 0.96, 0.96, 1, 1.07] },
+    { p: [[r - 0.27, PED_H], [0, PED_H]], c: c1, k: 1.08 },
+  ] : [
+    { p: [[r + 0.03, 0], [r + 0.03, 0.12], [r - 0.07, 0.16], [r - 0.08, 0.29], [r - 0.01, 0.345], [r - 0.17, 0.388]], c: c0, k: [0.8, 0.95, 1, 1.04, 1.06] },
+    { p: [[r - 0.17, 0.388], [r - 0.2, 0.47], [r - 0.27, PED_H]], c: c1, k: [0.96, 1.06] },
+    { p: [[r - 0.27, PED_H], [0, PED_H]], c: c1, k: 1.08 },
+  ];
+  if (c2 !== null) { const t = (r - 0.16) * 0.35; runs.push({ p: [[t, PED_H], [t, PED_H + 0.06]], c: c2, k: 0.95 }, { p: [[t, PED_H + 0.06], [0, PED_H + 0.06]], c: c2, k: 1.05 }); }
+  lathe(into, x, z, near ? (lo ? 14 : 22) : (lo ? 8 : 12), runs);
+}
+
+
 function cardHtml(it) {
   if (it.kind === 'kubo') {
     return `<div class="gc-thumb kubo-thumb"><div class="kubo mini"><i class="eye l"></i><i class="eye r"></i><i class="mouth"></i></div></div>

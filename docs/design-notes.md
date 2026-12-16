@@ -913,3 +913,14 @@ islands against the build before each change.
   round the face, on chamfered posts behind it with pointed caps. A line of stepping stones leads from where each
   bridge lands to the portal's steps. Each world's plinths and its sign's wood are one mesh in vertex colours, where
   every slab, post and board was its own (`plinthGeos` in `js/nexus.js`): the isle's draw calls fall by a quarter.
+- **The Garden.** The pedestals the rebuilt figures stand on are turned round like stone on a lathe and smooth all
+  over, where each was two plain eight-sided slabs: a round torus at the foot, darker where it meets the grass, a body
+  that narrows a little up to a lip that rolls over onto a ledge, then the upper tier with a bead round its foot, a band
+  inlaid round it in the chapter's accent (deeper gold on a gold pedestal) and a rounded rim to the top, lighter on the
+  lips and the top (`lathe`, `pedestal` in `js/features/museum.js`). Each chapter's pedestals are one mesh, where each
+  pedestal was two or three: the Garden's draw calls fall by two fifths. Close to a gallery its pedestals have 22
+  sides and every curve in steps; farther off, a coarser one with the same outline, 12 sides and no inlay, casting no
+  shadow (too small to see from there). The chapters' signs have a bevelled board with a wooden frame round the face,
+  on chamfered posts with pointed caps, like the Keeper's Isle's. The way out on the south path is a true portal arch
+  now, the same ring of stones as every world's, on a slab with a step at each side, where it was a ring of boxes; its
+  sign is bevelled and hangs from two iron brackets on the keystone. Phones get fewer sides.

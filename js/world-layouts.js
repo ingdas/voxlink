@@ -1983,7 +1983,7 @@ function archFlowers(W, G, flowers) {
 // takes the portal's light. The keystone stands deeper, holding a gem of the portal's light in a setting on each face
 // (you see the portal from either side), the stones at its sides hold smaller ones, a bead of light is set into
 // each short stone, and the ring rests on a stepped plinth at each side. (Decoration only: its own random source.)
-function portalRing(W, x, z, ry, cols, light) {
+export function portalRing(W, x, z, ry, cols, light) {
   const c = Math.cos(ry), s = Math.sin(ry), CY = 1.85;
   const at = (lx, y, lz = 0) => [x + lx * c + lz * s, y, z - lx * s + lz * c];
   const d = seeded(Math.round(x * 31 + z * 17) + 5);
