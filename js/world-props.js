@@ -86,47 +86,52 @@ export function capOf(T) {
 }
 
 // ---------- the pedestal ----------
-// Two low steps of dressed stone (5.2 m and 4.2 m square, the top at 0.5 m) with a slim post at each corner. The
+// Two low steps of dressed stone (5.2 m and 4.2 m square, the top at 0.5 m) with a slim post at each corner. Each step
+// is a course of stones laid round it, every stone a shade of its own with its edges cut, over a dark core that shows
+// in the joints; the upper step's course is a border of coping round four big flagstones where the figure stands. The
 // colliders are the plain boxes they always were.
 export function pedestal(W, [c1, c2, c3]) {
-  const dark = shade(c1, 0.8), trim = shade(c2, 0.86);
-  // a course of footing stones under the lower step, the two steps, an inlaid line round the top
-  block(W, dark, 0, 0.03, 0, 5.36, 0.1, 5.36, { b: 0.03 });
-  block(W, c1, 0, 0.14, 0, 5.2, 0.22, 5.2, { b: 0.045, tint: footTint(0.9, 1.03) });
-  block(W, c2, 0, 0.375, 0, 4.2, 0.25, 4.2, { b: 0.045, tint: footTint(0.93, 1.03) });
-  for (const s of [-1, 1]) {
-    put(W, GEO.box(), trim, 0, 0.502, s * 1.82, { sx: 3.7, sy: 0.012, sz: 0.06, kind: 'ground' });
-    put(W, GEO.box(), trim, s * 1.82, 0.502, 0, { sx: 0.06, sy: 0.012, sz: 3.58, kind: 'ground' });
-  }
-  // the joints between the stones of each step, and a stud of the world's accent in the middle of each side
-  for (const [half, y, h, n] of [[2.6, 0.14, 0.2, 5], [2.1, 0.375, 0.23, 4]]) {
-    for (let k = 1; k < n; k++) {
-      const t = -half + (2 * half * k) / n;
-      for (const s of [-1, 1]) {
-        put(W, GEO.box(), dark, t, y, s * (half - 0.004), { sx: 0.035, sy: h, sz: 0.02 });
-        put(W, GEO.box(), dark, s * (half - 0.004), y, t, { sx: 0.02, sy: h, sz: 0.035 });
+  const low = W.quality === 'low', dark = shade(c1, 0.8), trim = shade(c2, 0.86), mortar = shade(c1, 0.6);
+  const t = seeded(((W.seed | 0) * 7919) ^ 0x2f1d), gap = 0.022;
+  const stone = (col, x, y0, z, w, h, d, b = 0.035) => block(W, shade(col, 0.93 + t() * 0.12), x, y0 + h / 2, z, w, h, d, { b, tint: footTint(0.88, 1.04) });
+  // a course of stones round a step: square ones at the corners, n of uneven lengths along each side between them
+  const course = (col, half, y0, h, deep, n) => {
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) stone(col, sx * (half - deep / 2), y0, sz * (half - deep / 2), deep - gap, h, deep - gap);
+    for (let side = 0; side < 4; side++) {
+      const ax = side < 2, sg = side % 2 ? 1 : -1, L = 2 * (half - deep), cuts = [0];
+      for (let k = 1; k < n; k++) cuts.push((k + (t() - 0.5) * 0.4) / n);
+      cuts.push(1);
+      for (let k = 0; k < n; k++) {
+        const a = -half + deep + cuts[k] * L, len = (cuts[k + 1] - cuts[k]) * L, m = a + len / 2, o = sg * (half - deep / 2 - gap / 4);
+        stone(col, ax ? m : o, y0, ax ? o : m, ax ? len - gap : deep - gap / 2, h, ax ? deep - gap / 2 : len - gap);
       }
     }
-  }
-  // (and across the lower step's tread)
-  for (let k = 1; k < 5; k++) {
-    const t = -2.6 + (5.2 * k) / 5;
-    if (Math.abs(t) > 2.05) continue;
-    for (const s of [-1, 1]) {
-      put(W, GEO.box(), dark, t, 0.251, s * 2.36, { sx: 0.03, sy: 0.008, sz: 0.46, kind: 'ground' });
-      put(W, GEO.box(), dark, s * 2.36, 0.251, t, { sx: 0.46, sy: 0.008, sz: 0.03, kind: 'ground' });
-    }
-  }
+  };
+  // a footing under it all, then each step's dark core and its course of stones
+  block(W, dark, 0, 0.03, 0, 5.36, 0.1, 5.36, { b: 0.03 });
+  block(W, mortar, 0, 0.13, 0, 5.16, 0.2, 5.16, { b: 0.02 });
+  course(c1, 2.6, 0.03, 0.22, 0.5, 4);
+  block(W, mortar, 0, 0.37, 0, 4.16, 0.24, 4.16, { b: 0.02 });
+  course(c2, 2.1, 0.25, 0.25, 0.42, 4);
+  // four big flagstones inside the border, a shade apart
+  const f = 2.1 - 0.42;
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) stone(shade(c2, 0.97), sx * f / 2, 0.44, sz * f / 2, f - gap, 0.06, f - gap, 0.02);
+  // in the middle of each side a little plaque of trim with a gem of the world's accent set in it
   for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    put(W, GEO.octa(), c3, ax * 2.115, 0.375, az * 2.115, { sx: az ? 0.11 : 0.035, sy: 0.075, sz: ax ? 0.11 : 0.035 });
+    block(W, trim, ax * 2.112, 0.375, az * 2.112, az ? 0.3 : 0.03, 0.15, ax ? 0.3 : 0.03, { b: 0.012 });
+    put(W, GEO.octa(), c3, ax * 2.13, 0.375, az * 2.13, { sx: az ? 0.1 : 0.035, sy: 0.07, sz: ax ? 0.1 : 0.035 });
   }
-  // slim corner posts with a ball on top: squat cubes in the accent colour read as loose blocks to grab
+  // slim turned posts with a ball on top: squat cubes in the accent colour read as loose blocks to grab
+  const shaft = low ? GEO.taper(8, 0.72) : GEO.softTaper(14, 0.72), ball = low ? GEO.blob() : GEO.ball(2), ring = low ? GEO.cyl(8) : GEO.softTaper(14, 1);
   for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
     const px = sx * 2.35, pz = sz * 2.35;
-    block(W, c2, px, 0.31, pz, 0.3, 0.14, 0.3, { b: 0.03 });
-    put(W, GEO.taper(10, 0.72), c2, px, 0.52, pz, { sx: 0.105, sy: 0.3, sz: 0.105, tint: footTint(0.88, 1.04) });
-    put(W, GEO.cyl(10), trim, px, 0.665, pz, { sx: 0.125, sy: 0.04, sz: 0.125 });
-    put(W, GEO.blob(), c3, px, 0.8, pz, { sx: 0.15, sy: 0.15, sz: 0.15 });
+    block(W, c2, px, 0.31, pz, 0.3, 0.14, 0.3, { b: 0.03, tint: footTint(0.9, 1.04) });
+    block(W, trim, px, 0.395, pz, 0.24, 0.03, 0.24, { b: 0.012 });
+    put(W, shaft, c2, px, 0.54, pz, { sx: 0.1, sy: 0.27, sz: 0.1, tint: footTint(0.86, 1.06) });
+    put(W, ring, trim, px, 0.425, pz, { sx: 0.115, sy: 0.03, sz: 0.115 });
+    block(W, trim, px, 0.69, pz, 0.24, 0.05, 0.24, { b: 0.015 });
+    put(W, ring, trim, px, 0.73, pz, { sx: 0.08, sy: 0.04, sz: 0.08 });
+    put(W, ball, c3, px, 0.8, pz, { sx: 0.15, sy: 0.15, sz: 0.15, tint: leafTint(0.8) });
     W.box(px - 0.17, 0, pz - 0.17, px + 0.17, 0.9, pz + 0.17);
   }
   W.box(-2.6, 0, -2.6, 2.6, 0.25, 2.6, { sound: 'stone' });

@@ -769,6 +769,12 @@ islands against the build before each change.
   round tree's crown is built: smooth and round, all one shape, each cluster a shade of its own (every other one
   lighter), lighter where they face the sky and darker underneath and in the folds between them, with its lumps
   round the foot and two small ones tucked in low so it sits down in the grass. Phones get fewer clusters.
+- **The pedestal.** Each of its two steps is a course of dressed stones laid round it (square ones at the corners,
+  uneven lengths along the sides), every stone a shade of its own with its edges cut and a little darker at its foot,
+  over a dark core that shows in the joints, where it was two slabs with thin dark lines drawn on for joints. The upper
+  step's course is a border of coping round four big flagstones where the figure stands; the accent gems sit in little
+  plaques of trim. The corner posts are turned: a smooth shaft between rings on a plinth, a capping slab and a collar
+  under a smooth ball. The colliders are the same boxes. Phones get plainer posts.
 
 ### Worlds and landmarks
 
