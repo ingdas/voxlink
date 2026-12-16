@@ -2,15 +2,76 @@
 // onto Audio (js/audio.js), so `this` is the game's Audio: this.tone, this.noise, this.midi, this.sfx, this.surface.
 import { PENTA } from './audio-music.js';
 
+// small per-play variation, so sounds heard often never repeat exactly: a factor within ±p, a level within ±dB
+const jit = p => 1 + (Math.random() * 2 - 1) * p;
+const lvl = dB => Math.pow(10, (Math.random() * 2 - 1) * dB / 20);
+
+// The effects' own two building blocks, like the core's tone() and noise() but rising linearly from silence over the
+// attack (an exponential rise from near silence ends in a sharp corner, which splatters a faint click across the
+// spectrum) and with a pitch or filter glide that can be shorter than the sound. Silent while there is no running context.
+function osc(a, { f, f2 = 0, glide = 0, type = 'sine', t = 0, dur = 0.2, vol = 0.1, attack = 0.004, wet = 0 }) {
+  const c = a.ctx; if (!c || c.state !== 'running') return;
+  const t0 = c.currentTime + t;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t0);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + (glide || dur));
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(a.sfx);
+  if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(a.delay); }
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function hiss(a, { t = 0, dur = 0.08, vol = 0.05, freq = 1200, f2 = 0, glide = 0, q = 1, type = 'bandpass', attack = 0.004 }) {
+  const c = a.ctx; if (!c || c.state !== 'running') return;
+  const t0 = c.currentTime + t;
+  const s = c.createBufferSource(); s.buffer = a.noiseBuf;
+  const fl = c.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+  fl.frequency.setValueAtTime(freq, t0);
+  if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + (glide || dur));
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  s.connect(fl).connect(g).connect(a.sfx);
+  s.start(t0, Math.random() * 0.3); s.stop(t0 + dur + 0.02);
+}
+
 export class Sfx {
   click() { this.tone({ f: 900, f2: 1300, type: 'triangle', dur: 0.06, vol: 0.12 }); }
   hover() { this.tone({ f: 1400, type: 'sine', dur: 0.03, vol: 0.04 }); }
+  // The blocks are wooden toys. A knock is a sine that drops a little in pitch as it dies away fast, a fainter
+  // overtone at an inharmonic ratio (the way a wooden bar rings, not a string) and a soft tap of filtered noise.
+  // grabbing a block: a low knock and a higher one a fifth above as it lifts off ("tok-tik")
   pickup() {
-    this.tone({ f: 380, f2: 760, type: 'triangle', dur: 0.12, vol: 0.25 });
-    this.tone({ f: 1100, type: 'sine', t: 0.05, dur: 0.12, vol: 0.08 });
+    const p = jit(0.03), g = lvl(1), f = 540 * p;
+    hiss(this, { dur: 0.03, vol: 0.05 * g, freq: 1500 * p, q: 1.4, attack: 0.002 });
+    osc(this, { f: f * 1.12, f2: f, glide: 0.03, dur: 0.075, vol: 0.14 * g, attack: 0.003 });
+    osc(this, { f: f * 2.63, f2: f * 2.55, dur: 0.035, vol: 0.03 * g, attack: 0.003 });
+    osc(this, { f: f * 1.5 * 1.06, f2: f * 1.5, glide: 0.03, t: 0.05, dur: 0.09, vol: 0.11 * g, attack: 0.003 });
+    osc(this, { f: f * 1.5 * 2.6, t: 0.05, dur: 0.03, vol: 0.02 * g, attack: 0.003 });
   }
-  drop() { this.tone({ f: 420, f2: 200, type: 'triangle', dur: 0.14, vol: 0.2 }); }
-  thud() { this.tone({ f: 140, f2: 60, type: 'sine', dur: 0.12, vol: 0.3 }); this.noise({ dur: 0.05, vol: 0.06, freq: 500 }); }
+  // letting go of it: a breath of air as it is tossed over a soft falling "fwoop" (the knock comes when it lands: thud)
+  drop() {
+    const p = jit(0.03), g = lvl(1);
+    hiss(this, { dur: 0.17, vol: 0.05 * g, freq: 1500 * p, f2: 450, q: 1.1, attack: 0.03 });
+    osc(this, { f: 480 * p, f2: 280 * p, dur: 0.14, vol: 0.1 * g, attack: 0.012 });
+  }
+  // a block landing: a soft thump of the ground under a wooden knock, and on firm ground a little bounce after it;
+  // on snow and sand the knock is muffled and there is no bounce
+  thud() {
+    const p = jit(0.04), g = lvl(1), f = 430 * p;
+    const soft = this.surface === 'snow' || this.surface === 'sand';
+    osc(this, { f: 200 * p, f2: 90, glide: 0.07, dur: 0.13, vol: 0.2 * g, attack: 0.003 });
+    osc(this, { f: f * 1.1, f2: f, glide: 0.03, dur: 0.085, vol: (soft ? 0.07 : 0.12) * g, attack: 0.003 });
+    osc(this, { f: f * 2.71, f2: f * 2.62, dur: 0.04, vol: (soft ? 0.012 : 0.03) * g, attack: 0.003 });
+    hiss(this, { dur: 0.05, vol: 0.07 * g, freq: soft ? 600 : 1000, q: 0.8, attack: 0.002 });
+    if (!soft) {
+      const b = 0.065 + Math.random() * 0.03;
+      osc(this, { f: f * 1.06 * 1.1, f2: f * 1.06, glide: 0.02, t: b, dur: 0.05, vol: 0.04 * g, attack: 0.003 });
+    }
+  }
   link(progress, chain = 0, big = false) {
     // rising pentatonic as the figure fills up; chains climb further
     const step = Math.floor(progress * 14) + chain * 2;

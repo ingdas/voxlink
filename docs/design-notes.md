@@ -1347,6 +1347,17 @@ sake, and cheap enough for phones.
 
 ### Sound effects
 
+- **The blocks.** Picking up, tossing and landing a numbered block sound like wooden toys. Each is built from knocks:
+  a sine that drops a little in pitch as it dies away within a tenth of a second, a fainter overtone at an
+  inharmonic ratio (the way a wooden bar rings rather than a string) and a soft tap of filtered noise. Grabbing a
+  block is a low knock and a higher one a fifth above as it lifts off ("tok-tik"); letting go is a breath of air
+  over a soft falling note; the landing is a soft thump of the ground under a wooden knock, and on firm ground a
+  little bounce a few hundredths of a second later, while on snow and sand the knock is muffled and there is no
+  bounce. Every play varies its pitch by up to 3 % (4 % for the landing), its level by up to 1 dB and the bounce's
+  timing, so a run of grabs never sounds like a machine. The landing used to be mostly a low sine around 130 Hz that
+  phones can't play; it now sits in the mids, where any speaker plays it, a little softer to the ear than the grab.
+  Each sound starts with a linear rise over a few milliseconds instead of a sharp corner.
+
 ### New sounds
 
 ### Ambience
