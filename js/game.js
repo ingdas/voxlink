@@ -728,13 +728,13 @@ export class Game {
     for (const v of near) {
       if (this.pack.length >= PACK_SIZE) break;
       if (v.state !== 'loose') continue; // already pulled in with its chunk
-      this.grab(v.i);
+      this.grab(v.i, true); // (one sound for the whole pull: audio.magnet)
       got++;
     }
     if (!got) { this.audio.wrong(); this.events.toast?.(t('magnet.none')); return; }
     this.magnetCharges--;
     this.fx.burst(new THREE.Vector3(p.x, p.y + 1, p.z), 0x9fe8ff, 30, 6);
-    this.audio.tone({ f: 300, f2: 1200, type: 'sawtooth', dur: 0.35, vol: 0.06 });
+    this.audio.magnet?.(got);
     this.events.toast?.(t(got === 1 ? 'magnet.got.one' : 'magnet.got.other', { n: got }));
     this.events.magnet?.(this.magnetCharges, false);
     this.events.saveSession?.(this.sessionData());
@@ -769,7 +769,7 @@ export class Game {
     if (!fits.length) { this.audio.wrong(); this.events.toast?.(t('express.none')); return; }
     this.expressCharges--;
     fits.forEach((i, k) => this.chainQueue.push({ i, at: this.t + 0.05 + k * 0.15, express: true }));
-    this.audio.tone({ f: 400, f2: 1600, type: 'triangle', dur: 0.45, vol: 0.1, wet: 0.4 });
+    this.audio.express?.();
     this.events.toast?.(t(fits.length === 1 ? 'express.sent.one' : 'express.sent.other', { n: fits.length }));
     this.events.express?.(this.expressCharges, false);
     this.events.saveSession?.(this.sessionData());
@@ -1090,7 +1090,7 @@ export class Game {
 
   shakeSocket(child) { const s = this.sockets.get(child); if (s) s.shake = 0.4; }
 
-  grab(i) {
+  grab(i, quiet = false) {
     const v = this.voxels[i];
     if (this.pack.length >= PACK_SIZE) {
       // swap: the active block takes the grabbed block's resting spot
@@ -1113,7 +1113,7 @@ export class Game {
       w.anim = { t: 0, dur: 0.22, from: w.mesh.position.clone(), fromQ: w.mesh.quaternion.clone() };
       if (this.fx.beamTarget === w.mesh) this.fx.clearBeam();
     }
-    this.audio.pickup();
+    if (!quiet) this.audio.pickup();
     this.events.vibrate?.(10);
     if (this.tutorial === 'grab' && this.sockets.has(i)) this.tutAdvance('link');
     if (this.pack.length === 2 && !this.packTipShown && this.levelIndex >= 0 && this.levelIndex <= 4) {
@@ -1195,7 +1195,7 @@ export class Game {
     // on the first figure the last moment of the flight runs in slow motion, so the two faces meeting land
     if (v.anim && this.firstFigure()) v.anim.slowAt = 0.72;
     this.ghost.visible = false;
-    this.audio.tone({ f: 500, f2: 900, type: 'sine', dur: 0.2, vol: 0.08 });
+    this.audio.blockFly?.(v.anim?.dur);
     if (this.tutorial === 'link') this.tutAdvance('look');
     this.emitPack();
   }
@@ -1304,7 +1304,7 @@ export class Game {
       f.landed = true;
       // (heard from nearby)
       const d = Math.hypot(this.camera.position.x, this.camera.position.z);
-      if (d < 22) this.audio.tone({ f: 150, f2: 90, type: 'sine', dur: 0.12, vol: 0.16 * (1 - d / 22) });
+      this.audio.figureHop?.(d);
       // (a ring of dust from under the pedestal)
       this.fx.puff(_dustAt.set(0, 0, 0), this.world.theme.pedestal?.[1] ?? 0xffffff, 0, 0, Math.max(this.footR, 2.6) + 1.4 + f.height * 2);
     }
@@ -1535,7 +1535,7 @@ export class Game {
       if (this.roaming && this.comfort.kick) {
         this.hopFigure(0.42, 2, 0.3);
         this.figIdle = 9 + Math.random() * 6;
-        this.audio.tone({ f: 587, f2: 880, type: 'triangle', t: 0.3, dur: 0.14, vol: 0.07 });
+        this.audio.figureHello?.(0.3);
       }
     }
     if (this.onIsland && !this.roaming && (!this.tutorial || this.tutorial === 'done')) this.elapsed += dt;

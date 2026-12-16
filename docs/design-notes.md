@@ -1397,6 +1397,19 @@ sake, and cheap enough for phones.
   waited its turn), and it is about as loud. On the talk screen (his longer speeches, typed out letter by letter) the
   same voice chatters along with the typing, a syllable every four letters wandering a step or two up and down,
   where it was a stream of short beeps at random pitches; a pause starts a new phrase.
+- **While you build, and after.** The one-off beeps written into the game's code are sounds of their own now, in the
+  same soft family as the rest. A block flying from your hand to its bubble is a soft "fwip" of air rising as it
+  leaves, with no note of its own, so the link's ring is the only pitch you hear (it was a sine sweeping up, under
+  every link). The magnet is one sound however many blocks it pulls: a soft hum rising an octave and throbbing faster
+  as it draws them in ("wowowow"), then a little wooden tick for each block landing in the backpack, climbing the
+  world's scale; it was a raw buzzing sawtooth with a full pickup sound for every block on top, all at the same
+  instant, the loudest thing in the game. Kubo Express is a little train whistle: two soft toots of a two-note chord,
+  the second higher and longer, with a breath of air in each, then each block flies off with its fwip. A finished
+  figure landing from one of its hops is a soft wooden bump you can hear on a phone (it was a 150 Hz sine that phone
+  speakers can't play), and when you come back to its island it greets you with two quick rising chirps. Each new
+  star from the results card lands in the world's star count with a small bright "ting", a step higher for each one
+  after the first. Taking a finished figure apart for a rebuild is a soft puff of air with three notes rising in the
+  world's key.
 
 ### Ambience
 

@@ -914,7 +914,7 @@ function showDoneCard(o) {
 function flyStar(from) {
   const to = document.querySelector('#count .w-stars svg');
   const a = from.getBoundingClientRect(), b = to?.getBoundingClientRect();
-  const land = () => { starsFlying = Math.max(0, starsFlying - 1); goalsKey = ''; const w = document.querySelector('#count .w-stars'); w?.classList.remove('bump'); void w?.offsetWidth; w?.classList.add('bump'); audio.tone({ f: 1320, f2: 1760, type: 'sine', dur: 0.12, vol: 0.05 }); };
+  const land = () => { starsFlying = Math.max(0, starsFlying - 1); goalsKey = ''; const w = document.querySelector('#count .w-stars'); w?.classList.remove('bump'); void w?.offsetWidth; w?.classList.add('bump'); audio.starLand?.(); };
   if (!b?.width || !a.width || document.body.classList.contains('reduce-motion')) { land(); return; }
   const fly = document.createElement('div');
   fly.className = 'star-fly';
@@ -1084,7 +1084,7 @@ function rebuild() {
   }
   rebuildArmed = -Infinity;
   startLevel(l.index, false, 'keep');
-  audio.tone({ f: 520, f2: 780, type: 'triangle', dur: 0.2, vol: 0.1 });
+  audio.rebuild?.();
   kuboSays(t('kubo.rebuildGo', { goal: missingGoal(l) }), true);
 }
 // after the results panel: back onto the island, the way to the next figure lit

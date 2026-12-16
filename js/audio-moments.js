@@ -6,12 +6,43 @@
 const KEY = { meadow: 0, farm: 7, frost: 2, frostwood: 0, reef: 5, cove: 5, starfall: 0, moon: 0, cliffs: 2, storm: 0, nexus: 0 };
 const PENT = [0, 2, 4, 7, 9];
 const pick = a => a[Math.floor(Math.random() * a.length)];
+// small per-play variation: a factor within ±p, a level within ±dB
+const jit = p => 1 + (Math.random() * 2 - 1) * p;
+const lvl = dB => Math.pow(10, (Math.random() * 2 - 1) * dB / 20);
 
-// the notes Kubo's voice moves between: the world's pentatonic from C5 to C6 (523–1047 Hz, a small bright voice)
-function kuboNotes(world) {
+// the world's pentatonic (MIDI notes) from lo to hi
+function scale(world, lo, hi) {
   const key = KEY[world] ?? 0, out = [];
-  for (let n = 72; n <= 84; n++) if (PENT.includes((n - key + 12) % 12)) out.push(n);
+  for (let n = lo; n <= hi; n++) if (PENT.includes((n - key + 12) % 12)) out.push(n);
   return out;
+}
+// the notes Kubo's voice moves between: the world's pentatonic from C5 to C6 (523–1047 Hz, a small bright voice)
+const kuboNotes = world => scale(world, 72, 84);
+
+// A struck or blown note: a sine whose pitch is wobbled by another sine `ratio` times as fast, the wobble (index)
+// dying away within idur, so it starts with overtones and mellows to a pure tone; f2: a glide over the note. It rises
+// in a straight line from silence over the attack and goes out through the core's send (pan, verb, wet).
+function note(a, { f, f2 = 0, ratio = 2, index = 0.8, idur = 0.08, t = 0, dur = 0.3, vol = 0.05, attack = 0.005, verb = 0, wet = 0, pan = 0 }) {
+  const c = a.ctx; if (!c || c.state !== 'running') return;
+  const t0 = c.currentTime + t, dev = index * f * ratio;
+  const o = c.createOscillator(), g = c.createGain();
+  o.frequency.setValueAtTime(f, t0);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+  if (index > 0) {
+    const m = c.createOscillator(), mg = c.createGain();
+    m.frequency.setValueAtTime(f * ratio, t0);
+    if (f2) m.frequency.exponentialRampToValueAtTime(f2 * ratio, t0 + dur);
+    mg.gain.setValueAtTime(dev, t0);
+    mg.gain.exponentialRampToValueAtTime(dev * 0.01, t0 + idur);
+    m.connect(mg).connect(o.frequency);
+    m.start(t0); m.stop(t0 + idur + 0.02);
+  }
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g);
+  a.send(g, { pan, verb, wet });
+  o.start(t0); o.stop(t0 + dur + 0.02);
 }
 
 // One voice for a run of syllables, [{ at, d, f, f2, i, vol }] (at: seconds from now), played by the game's Audio a:
@@ -46,6 +77,25 @@ function kuboVoice(a, syl) {
   car.connect(amp).connect(a.sfx);
   car.start(t0); mod.start(t0);
   car.stop(end); mod.stop(end);
+}
+
+// A breath of air: noise through a band that glides from freq to f2 and a lowpass a little above it (so the air has
+// no hiss on top), rising in a straight line over the attack and dying away exponentially.
+function air(a, { t = 0, dur = 0.2, vol = 0.1, freq = 600, f2 = 0, q = 1, attack = 0.02, verb = 0, pan = 0 }) {
+  const c = a.ctx; if (!c || c.state !== 'running') return;
+  const t0 = c.currentTime + t;
+  const s = c.createBufferSource(); s.buffer = a.noiseBuf;
+  const bp = c.createBiquadFilter(), lp = c.createBiquadFilter();
+  bp.type = 'bandpass'; bp.Q.value = q; lp.type = 'lowpass'; lp.Q.value = 0.5;
+  bp.frequency.setValueAtTime(freq, t0); lp.frequency.setValueAtTime(freq * 2, t0);
+  if (f2) { bp.frequency.exponentialRampToValueAtTime(f2, t0 + dur); lp.frequency.exponentialRampToValueAtTime(f2 * 2, t0 + dur); }
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  s.connect(bp).connect(lp).connect(g);
+  a.send(g, { pan, verb });
+  s.start(t0, Math.random() * 0.3); s.stop(t0 + dur + 0.02);
 }
 
 export class Moments {
@@ -86,5 +136,112 @@ export class Moments {
     s.at = now;
     const f = this.midi(notes[s.k]) * (1 + (Math.random() - 0.5) * 0.02), d = 0.05 + Math.random() * 0.025;
     kuboVoice(this, [{ at: 0, d, f, f2: f * Math.pow(2, pick([-1, 0.5, 1]) / 12), i: 0.45 + Math.random() * 0.5, vol: 0.02 * (0.85 + Math.random() * 0.15) }]);
+  }
+
+  // ---- while you build ----
+  // A block flies from your hand to its bubble (the link rings when it gets there): a soft airy "fwip" of air
+  // rising in pitch as it leaves, swelling and gone within a quarter of a second, a little longer for a long throw.
+  // No note of its own, so it sits under the link's. dur: the flight's length (s).
+  blockFly(dur = 0.45) {
+    const p = jit(0.06), len = Math.min(0.3, 0.15 + dur * 0.12);
+    air(this, { dur: len, vol: 0.16 * lvl(1), freq: 480 * p, f2: 1600 * p, q: 1.1, attack: len * 0.45, verb: 0.05 });
+  }
+
+  // The magnet pulls n blocks into the backpack: a soft hum rising an octave and throbbing faster as it draws them in
+  // ("wowowow"), then a little wooden tick for each block as it arrives, climbing the world's scale. One sound
+  // however many blocks (grab() is told to keep its own pickup sound to itself).
+  magnet(n = 1) {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const t0 = c.currentTime + 0.005, D = 0.42, g0 = lvl(1);
+    const car = c.createOscillator(), lfo = c.createOscillator(), depth = c.createGain(), trem = c.createGain(), amp = c.createGain();
+    car.type = 'triangle';
+    car.frequency.setValueAtTime(262, t0);
+    car.frequency.exponentialRampToValueAtTime(523, t0 + D * 0.8);
+    lfo.frequency.setValueAtTime(9, t0);
+    lfo.frequency.exponentialRampToValueAtTime(22, t0 + D);
+    trem.gain.value = 0.62; depth.gain.value = 0.38; // the throb: the level swings between a quarter and all of it
+    lfo.connect(depth).connect(trem.gain);
+    amp.gain.setValueAtTime(0, t0);
+    amp.gain.linearRampToValueAtTime(0.13 * g0, t0 + 0.12);
+    amp.gain.setValueAtTime(0.13 * g0, t0 + 0.24);
+    amp.gain.exponentialRampToValueAtTime(0.0001, t0 + D);
+    car.connect(trem).connect(amp);
+    this.send(amp, { verb: 0.08 });
+    car.start(t0); lfo.start(t0); car.stop(t0 + D + 0.02); lfo.stop(t0 + D + 0.02);
+    // the blocks landing in the backpack: one oscillator, a knock (a quick drop in pitch, dying in 60 ms) per block
+    const notes = scale(this.world, 74, 88), tick = c.createOscillator(), tg = c.createGain();
+    tg.gain.setValueAtTime(0, t0);
+    for (let k = 0; k < Math.min(n, 6); k++) {
+      const t = t0 + 0.2 + k * 0.075, f = this.midi(notes[Math.min(notes.length - 1, 1 + k)]) * jit(0.01);
+      tick.frequency.setValueAtTime(f * 1.1, t);
+      tick.frequency.exponentialRampToValueAtTime(f, t + 0.02);
+      tg.gain.setValueAtTime(0, t);
+      tg.gain.linearRampToValueAtTime(0.085 * g0, t + 0.003);
+      tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    }
+    tick.connect(tg);
+    this.send(tg, { verb: 0.1 });
+    tick.start(t0); tick.stop(t0 + 0.2 + Math.min(n, 6) * 0.075 + 0.05);
+  }
+
+  // Kubo Express sends your blocks off: a little train whistle, two soft "toots" of a two-note chord in the world's
+  // key, the second higher and longer ("toot-toooot"), with a breath of air in each. (Each block then flies with
+  // its own fwip.)
+  express() {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const t0 = c.currentTime + 0.005, n = kuboNotes(this.world), g0 = lvl(1);
+    const o1 = c.createOscillator(), o2 = c.createOscillator(), amp = c.createGain();
+    const toots = [[0, 0.1, n[1], n[3]], [0.14, 0.26, n[2], n[4]]];
+    amp.gain.setValueAtTime(0, t0);
+    for (const [at, d, a, b] of toots) {
+      const t = t0 + at;
+      for (const [o, m] of [[o1, a], [o2, b]]) {
+        const f = this.midi(m);
+        o.frequency.setValueAtTime(f * 0.97, t);
+        o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
+      }
+      amp.gain.setValueAtTime(0, t);
+      amp.gain.linearRampToValueAtTime(0.022 * g0, t + 0.025);
+      amp.gain.setValueAtTime(0.022 * g0, t + d - 0.05);
+      amp.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      this.noise({ t: at, dur: d, vol: 0.012 * g0, freq: 2600, q: 1.5, attack: 0.02, lin: true });
+    }
+    o1.connect(amp); o2.connect(amp);
+    this.send(amp, { verb: 0.15 });
+    o1.start(t0); o2.start(t0); o1.stop(t0 + 0.42); o2.stop(t0 + 0.42);
+  }
+
+  // ---- after a figure ----
+  // a new star from the results card lands in the world's star count: a small bright "ting", a step higher for each
+  // that lands close after the one before
+  starLand() {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const now = c.currentTime, n = scale(this.world, 86, 98);
+    this.starLandK = now - (this.starLandT ?? -9) < 0.8 ? Math.min(n.length - 1, this.starLandK + 1) : 1;
+    this.starLandT = now;
+    note(this, { f: this.midi(n[this.starLandK]), ratio: 3.5, index: 0.6, idur: 0.06, dur: 0.45, vol: 0.037, attack: 0.003, verb: 0.15 });
+  }
+  // a finished figure taken apart for a fresh run (Rebuild): a soft puff of air as its blocks scatter, and three
+  // notes rising in the world's key ("here we go")
+  rebuild() {
+    const n = kuboNotes(this.world);
+    this.noise({ dur: 0.4, vol: 0.06, freq: 1600, f2: 450, q: 0.8, type: 'lowpass', attack: 0.02, lin: true });
+    [n[0], n[2], n[4]].forEach((m, i) => note(this, { f: this.midi(m), index: 0, t: 0.06 + i * 0.075, dur: i === 2 ? 0.45 : 0.22, vol: 0.06, verb: 0.12 }));
+  }
+  // a finished figure landing from one of its hops, d metres away (heard within 22 m): a soft wooden "bump", a low
+  // thump under a hollow knock, fainter with distance. (It was a 150 Hz sine that phones can't play.)
+  figureHop(d = 10) {
+    const k = 1 - d / 22;
+    if (k <= 0) return;
+    const p = jit(0.04), g = 0.72 * k * lvl(1);
+    this.tone({ f: 230 * p, f2: 120, dur: 0.15, vol: 0.13 * g, attack: 0.003, lin: true });
+    this.tone({ f: 390 * p, f2: 355 * p, dur: 0.07, vol: 0.05 * g, attack: 0.003, lin: true });
+    this.noise({ dur: 0.07, vol: 0.05 * g, freq: 520, q: 0.7, type: 'lowpass', attack: 0.003, lin: true });
+  }
+  // back on a finished figure's island: it is glad to see you (and hops twice): two quick rising chirps, t from now
+  figureHello(t = 0) {
+    const n = kuboNotes(this.world);
+    note(this, { f: this.midi(n[2]) * 0.94, f2: this.midi(n[2]), ratio: 2, index: 0.6, idur: 0.06, t, dur: 0.1, vol: 0.045 });
+    note(this, { f: this.midi(n[4]) * 0.94, f2: this.midi(n[4]), ratio: 2, index: 0.6, idur: 0.06, t: t + 0.1, dur: 0.16, vol: 0.05 });
   }
 }
