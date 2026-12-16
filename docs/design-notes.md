@@ -851,6 +851,14 @@ islands against the build before each change.
   pyramid. The iron is a touch warmer. The glow stays in the glow batch, and the colliders are the layouts' and
   unchanged. The plaza's flagstones are as they were: boardwalk planks and the compass rose lie on them, so they
   stay flush.
+- **Sheep.** The farm's sheep (`sheep`) have a fleece of soft puffs merged into one smooth skin (Lumps), where it
+  was a handful of faceted lumps. Puffs are set half into the body in a ring round its shoulders and another lower
+  down, with two along its spine, so the outline is scalloped and the folds between them are shallow. The fleece is
+  cream, lighter and a touch warmer on top, only a little darker underneath, with a tail and a tuft on the head. The
+  face is a rounded dark head, nose down, with a paler muzzle, floppy ears hanging out and down, and round eyes,
+  each a dark pupil with a white glint. The legs are dark and round on little hooves. Each sheep is gathered into
+  one part of the batch, so the meshes are as many as before. The collider is the layout's, and the decoration
+  source is drawn as before.
 
 - **The igloo** (the Seal's island, and the igloo landmark on the Igloo's and the Snowman's islands) is
   built of pillowy snow blocks now, where it was a dome with flat bevelled boxes stuck round it. Each block is

@@ -996,20 +996,95 @@ export function lampPost(W, x, z, h, light, { metal = 0x5c5c6a, y = 0 } = {}) {
   put(W, GEO.ball(1), iron, x, y + h + 0.72, z, { sx: 0.05, sy: 0.05, sz: 0.05 });
 }
 
-// a sheep: a woolly body of lumps, a dark face with ears and a tuft of wool, four legs, a stub of a tail
-export function sheep(W, x, z, ry, y = 0) {
-  const d = W.drng, wool = 0xfff8ec, face = 0x3a3352, fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry);
-  const at = (a, up, f) => [x + sx * a + fx * f, y + up, z + sz * a + fz * f];
-  put(W, GEO.lump(0), wool, ...at(0, 0.56, 0), { sx: 0.56, sy: 0.43, sz: 0.7, ry, tint: footTint(0.86, 1.03) });
-  for (const [a, up, f, r] of [[0.22, 0.72, 0.3, 0.27], [-0.24, 0.7, -0.28, 0.28], [0.2, 0.66, -0.36, 0.25], [-0.2, 0.7, 0.34, 0.26], [0, 0.82, 0, 0.3]]) put(W, GEO.lump(1 + Math.floor(d() * 3)), wool, ...at(a, up, f), { sx: r, sy: r * 0.85, sz: r, ry: d() * 6 });
-  put(W, GEO.bevel(0.12), face, ...at(0, 0.64, 0.7), { sx: 0.27, sy: 0.3, sz: 0.3, ry });
-  put(W, GEO.lump(2), wool, ...at(0, 0.83, 0.62), { sx: 0.17, sy: 0.12, sz: 0.15, ry });
-  for (const e of [-1, 1]) {
-    putL(W, GEO.box(), face, ...at(e * 0.2, 0.7, 0.62), { sx: 0.16, sy: 0.05, sz: 0.09, ry, rz: -e * 0.5 });
-    put(W, GEO.ico(), 0xffffff, ...at(e * 0.09, 0.69, 0.855), { sx: 0.035, sy: 0.035, sz: 0.02 });
+// several shapes gathered into one (vertex-coloured, each with its own colour and tint as Batch.add paints them), to
+// go into the batch as a single part: a small figure stays in one tile's mesh however its parts fall
+class Gather {
+  constructor() { this.parts = []; }
+  // as put (order 'XYZ') or putL (order 'YXZ')
+  put(geo, color, x, y, z, { sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, tint = null } = {}, order = 'XYZ') {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, order)), new THREE.Vector3(sx, sy, sz));
+    return this.add(geo, color, m, tint);
   }
-  for (const [a, b] of [[0.25, 0.35], [-0.25, 0.35], [0.25, -0.35], [-0.25, -0.35]]) put(W, GEO.box(), face, ...at(a, 0.15, b), { sx: 0.09, sy: 0.3, sz: 0.09, ry });
-  put(W, GEO.lump(3), wool, ...at(0, 0.6, -0.72), { sx: 0.1, sy: 0.1, sz: 0.1 });
+  add(geo, color, m = null, tint = null) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (m) g.applyMatrix4(m);
+    g.computeBoundingBox();
+    const pa = g.attributes.position, na = g.attributes.normal, own = g.attributes.color || null, base = new THREE.Color(color), cc = new THREE.Color(), p = new THREE.Vector3(), n = new THREE.Vector3();
+    const col = new Float32Array(pa.count * 3);
+    for (let i = 0; i < pa.count; i++) {
+      cc.copy(base);
+      if (own) { cc.r *= own.getX(i); cc.g *= own.getY(i); cc.b *= own.getZ(i); }
+      if (tint) tint(p.fromBufferAttribute(pa, i), n.fromBufferAttribute(na, i), cc, g.boundingBox);
+      col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
+    }
+    this.parts.push({ pos: pa.array, nor: na.array, col });
+    g.dispose();
+    return this;
+  }
+  geometry() {
+    let n = 0;
+    for (const q of this.parts) n += q.pos.length;
+    const pos = new Float32Array(n), nor = new Float32Array(n), col = new Float32Array(n);
+    let o = 0;
+    for (const q of this.parts) { pos.set(q.pos, o); nor.set(q.nor, o); col.set(q.col, o); o += q.pos.length; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  }
+}
+// wool in the sun: what faces the sky lighter and a touch warmer, what faces down only a little darker (so the fleece
+// stays cream all round); cy: the height of the fleece's middle
+const woolTint = cy => (p, n, c) => {
+  const t = n.y * 0.7 + (p.y - cy) * 1.2;
+  if (t > 0) c.offsetHSL(0.004 * t, 0.02 * t, 0.05 * Math.min(1, t));
+  else c.multiplyScalar(1 + 0.12 * Math.max(-1, t));
+};
+// a sheep: a fleece of soft puffs (Lumps: merged into one smooth skin, darker in the folds between them, lighter on
+// top), a tail of it and a tuft on its head; a dark face with a paler muzzle, floppy ears and round eyes with a glint;
+// dark legs on little hooves. The decoration source is drawn as it always was (the puffs' shapes and turns)
+export function sheep(W, x, z, ry, y = 0) {
+  const d = W.drng, wool = 0xfff3df, face = 0x3d3236, hoof = 0x261e22, low = W.quality === 'low';
+  const fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry);
+  const at = (a, up, f) => [x + sx * a + fx * f, y + up, z + sz * a + fz * f];
+  const G = new Gather(), gput = (geo, color, p, o) => G.put(geo, color, ...p, o), gputL = (geo, color, p, o) => G.put(geo, color, ...p, o, 'YXZ');
+  const ks = []; for (let k = 0; k < 5; k++) ks.push([1 + Math.floor(d() * 3), d() * 6]);
+  const L = new Lumps(0.35), C = new THREE.Vector3(...at(0, 0.62, -0.02));
+  const puff = (k, a, up, f, r, turn, sq = 0.88, detail = 1, tone = 0) => {
+    M.compose(V.set(...at(a, up, f)), Q.setFromEuler(E.set(0, ry + turn, 0)), new THREE.Vector3(r, r * sq, r));
+    L.add(k, M, C1.set(wool).offsetHSL(0, 0, tone).getHex(), detail);
+  };
+  // the body, and puffs set half into it all round its back and sides (so its outline is scalloped and its folds
+  // shallow), in rings: one round its shoulders and one lower down, and two along its spine
+  M.compose(V.set(...at(0, 0.58, -0.02)), Q.setFromEuler(E.set(0, ry, 0)), new THREE.Vector3(0.38, 0.3, 0.5));
+  L.add(0, M, wool, low ? 1 : 2);
+  let i = 0;
+  for (const [el, n, r] of [[0.95, 7, 0.19], [0.3, low ? 6 : 9, 0.17]]) for (let j = 0; j < n; j++, i++) {
+    const [k, t] = ks[i % 5], az = (j / n) * Math.PI * 2 + t * 0.05 + el;
+    puff(k + i, Math.sin(az) * Math.cos(el) * 0.36, 0.58 + Math.sin(el) * 0.27, -0.02 + Math.cos(az) * Math.cos(el) * 0.47, r * (0.92 + (t % 1) * 0.16), t + i, 0.85, 1, ((i * 37) % 5 - 2) * 0.01);
+  }
+  for (const f of [0.14, -0.2]) { const [k, t] = ks[i++ % 5]; puff(k + i, 0, 0.86, f, 0.2, t, 0.8); }
+  puff(3, 0, 0.64, -0.7, 0.1, 0.4); // the tail
+  puff(1, 0, 0.88, 0.66, 0.12, 1.1, 0.8); // the tuft on its head
+  { const fl = L.geometry(0.14); G.add(fl, 0xffffff, null, woolTint(C.y)); fl.dispose(); }
+  // the face: a dark head, nose down, a paler muzzle
+  gputL(GEO.softLump(2, low ? 1 : 2, 0.5), face, at(0, 0.7, 0.7), { sx: 0.16, sy: 0.18, sz: 0.23, ry, rx: 0.4 });
+  gputL(GEO.softLump(1, 1, 0.5), shade(face, 1.35), at(0, 0.6, 0.86), { sx: 0.1, sy: 0.08, sz: 0.08, ry, rx: 0.4 });
+  for (const e of [-1, 1]) {
+    // floppy ears, hanging out and down
+    gputL(GEO.softLump(e > 0 ? 0 : 3, 1, 0.5), shade(face, 1.12), at(e * 0.19, 0.76, 0.64), { sx: 0.13, sy: 0.04, sz: 0.07, ry: ry - e * 0.35, rz: -e * 0.55 });
+    // round eyes, dark with a glint
+    gput(GEO.ball(low ? 0 : 1), 0xfdfaf2, at(e * 0.095, 0.75, 0.82), { sx: 0.042, sy: 0.046, sz: 0.042 });
+    gput(GEO.ball(low ? 0 : 1), 0x1c1418, at(e * 0.1, 0.75, 0.848), { sx: 0.03, sy: 0.034, sz: 0.024 });
+    if (!low) gput(GEO.ball(0), 0xffffff, at(e * 0.092, 0.764, 0.866), { sx: 0.011, sy: 0.011, sz: 0.008 });
+  }
+  // dark legs on little hooves
+  for (const [a, b] of [[0.22, 0.3], [-0.22, 0.3], [0.22, -0.32], [-0.22, -0.32]]) {
+    gput(GEO.softTaper(8, 1.15), face, at(a, 0.2, b), { sx: 0.052, sy: 0.28, sz: 0.052, tint: footTint(0.85, 1.05) });
+    gput(GEO.cyl(8), hoof, at(a, 0.04, b + 0.01), { sx: 0.062, sy: 0.08, sz: 0.066 });
+  }
+  W.B.own(G.geometry(), 0xffffff, null, 'solid');
   W.skirts.push({ x, z, y, r: 0.5 });
 }
 
