@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox, snowMoundGeo } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -551,20 +551,35 @@ function butterflies(W) {
   }
 }
 
-// a mark on the ice at (x, z): a crack that zigzags and forks, or a streak of shine with a shorter one beside it
+// a mark on the ice at (x, z): a crack that zigzags and forks, white with its blue depth showing along one side, or a
+// streak of shine with a shorter one beside it; and near it a cluster of bubbles frozen in the ice (from a seeded
+// source of its own)
 function iceMark(W, x, z, y, len, ry) {
-  const d = W.drng, c = Math.cos(ry), s = Math.sin(ry);
+  const d = W.drng, c = Math.cos(ry), s = Math.sin(ry), deep = 0x7cc4e8;
   if (d() < 0.55) {
     let px = x - c * len / 2, pz = z + s * len / 2, a = ry;
     for (let k = 0; k < 3; k++) {
-      const l = len / 3, na = ry + (d() - 0.5) * 0.9, ex = px + Math.cos(na) * l, ez = pz - Math.sin(na) * l;
-      put(W, GEO.box(), 0xf0fbff, (px + ex) / 2, y, (pz + ez) / 2, { sx: l + 0.03, sy: 0.01, sz: 0.045, ry: na, kind: 'fx' });
-      if (k === 1) put(W, GEO.box(), 0xf0fbff, px + Math.cos(na + 0.9) * l * 0.3, y, pz - Math.sin(na + 0.9) * l * 0.3, { sx: l * 0.6, sy: 0.01, sz: 0.035, ry: na + 0.9, kind: 'fx' });
+      const l = len / 3, na = ry + (d() - 0.5) * 0.9, ex = px + Math.cos(na) * l, ez = pz - Math.sin(na) * l, ox = Math.sin(na) * 0.04, oz = Math.cos(na) * 0.04;
+      put(W, GEO.box(), deep, (px + ex) / 2 + ox, y - 0.002, (pz + ez) / 2 + oz, { sx: l + 0.03, sy: 0.01, sz: 0.05, ry: na, kind: 'fx' });
+      put(W, GEO.box(), 0xf4fcff, (px + ex) / 2, y, (pz + ez) / 2, { sx: l + 0.03, sy: 0.01, sz: 0.055, ry: na, kind: 'fx' });
+      if (k === 1) {
+        const bx = px + Math.cos(na + 0.9) * l * 0.3, bz = pz - Math.sin(na + 0.9) * l * 0.3;
+        put(W, GEO.box(), deep, bx + Math.sin(na + 0.9) * 0.03, y - 0.002, bz + Math.cos(na + 0.9) * 0.03, { sx: l * 0.6, sy: 0.01, sz: 0.04, ry: na + 0.9, kind: 'fx' });
+        put(W, GEO.box(), 0xf4fcff, bx, y, bz, { sx: l * 0.6, sy: 0.01, sz: 0.04, ry: na + 0.9, kind: 'fx' });
+      }
       px = ex; pz = ez; a = na;
     }
   } else {
     put(W, GEO.box(), 0xdff4ff, x, y, z, { sx: len, sy: 0.01, sz: 0.13, ry, kind: 'fx' });
     put(W, GEO.box(), 0xdff4ff, x + s * 0.3 + c * 0.2, y, z + c * 0.3 - s * 0.2, { sx: len * 0.45, sy: 0.01, sz: 0.07, ry, kind: 'fx' });
+  }
+  if (W.quality === 'low') return;
+  const e = seeded((Math.round(x * 97) * 131) ^ (Math.round(z * 89) * 7919) ^ 0xb0b);
+  const bx = x + (e() - 0.5) * 1.2, bz = z + (e() - 0.5) * 1.2;
+  for (let k = 0, n = 3 + Math.floor(e() * 4); k < n; k++) {
+    const r = 0.035 + e() * 0.07, px = bx + (e() - 0.5) * 0.5, pz = bz + (e() - 0.5) * 0.5;
+    put(W, GEO.cyl(10), 0xf4fcff, px, y - 0.001, pz, { sx: r, sy: 0.008, sz: r, kind: 'fx' });
+    put(W, GEO.cyl(10), 0xc8ecfa, px + r * 0.2, y + 0.001, pz - r * 0.2, { sx: r * 0.55, sy: 0.008, sz: r * 0.55, kind: 'fx' });
   }
 }
 
@@ -590,12 +605,12 @@ function frost(W) {
     else links.push(sdCapsule(dx * (e - 1.5), dz * (e - 1.5), s.cx - dx * (rs - 1.5), s.cz - dz * (rs - 1.5), 1.45));
   }
   // a little skating rink on the main island, so the slippery ice shows up early
-  let rink = null;
+  let rink = null, rinkC = null;
   for (let i = 0; i < 20 && !rink; i++) {
     const a = rng() * Math.PI * 2, rr = 2.6, d = clearR + 2.2 + rr + rng() * 2;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (W.spawnPath(x, z, rr + 0.5) || main(x, z) > -(rr + 2)) continue;
-    rink = sdBlob(x, z, rr, seed + 31, 0.6);
+    rink = sdBlob(x, z, rr, seed + 31, 0.6); rinkC = [x, z];
   }
   const islands = sdUnion(main, ...sats.map(s => s.sd));
   const ice = rink ? sdUnion(...links, rink) : sdUnion(...links);
@@ -610,14 +625,69 @@ function frost(W) {
 
   W.ground(islands, { top: T.grass, side: T.cliff, depth: 5, hole: rink, holeDepth: 0 });
   W.ground(ice, { y: -0.05, top: T.ice, side: T.iceSide, depth: 0.9, lip: 0 });
+  // the frozen lake's clear depths: a few large, faint pools under its surface, darkest at their middles and fading
+  // into the ice at their edges; a rim of frost along the ice's border, white at the edge (and a touch over it) and
+  // fading inwards, wandering wider and narrower, a squat heap of snow at a corner or two; and the curling trails
+  // of skates across the lake, a figure of eight (and a loop round the rink); from seeded sources of the lake's own
+  {
+    const lk = seeded(((seed | 0) * 7919) ^ 0x1ce), dx = Math.cos(mid.a), dz = Math.sin(mid.a), e0 = main.radiusAt(mid.a);
+    const onLake = (x, z) => ice(x, z) < -0.5 && islands(x, z) > 0.3, low = W.quality === 'low';
+    const iceC = new THREE.Color(T.ice);
+    const fade = (cx, cz, r) => (p, n, c) => { const k = Math.min(1, Math.hypot(p.x - cx, p.z - cz) / r); c.lerp(iceC, k * k * (3 - 2 * k)); };
+    for (let k = 0; k < 5; k++) {
+      const t = e0 + 0.6 + lk() * 2.0, w = (lk() - 0.5) * 6, x = dx * t - dz * w, z = dz * t + dx * w, r = 1.5 + lk() * 0.9, sq = 0.6 + lk() * 0.3, ry = lk() * 3;
+      if (!onLake(x, z) || ice(x, z) > -r * 0.45) continue;
+      put(W, GEO.cyl(24), mix(T.ice, 0x3f9fd8, 0.32), x, -0.049, z, { sx: r, sy: 0.004, sz: r * sq, ry, kind: 'fx', tint: fade(x, z, r * sq) });
+    }
+    {
+      const wand = (x, z) => 0.55 + 0.25 * Math.sin(x * 1.3 + z * 0.7) * Math.cos(z * 1.1 - x * 0.45);
+      const band = (x, z) => { const v = ice(x, z); return Math.max(v - 0.06, -(v + wand(x, z))); };
+      const B = W.bound, frost = new THREE.Color(0xffffff);
+      const g = topGeometry(contours(band, -B, -B, B, B, low ? 0.4 : 0.25), -0.046);
+      W.B.add(g, 0xffffff, null, 'fx', (p, n, c) => { const k = Math.min(1, Math.max(0, -ice(p.x, p.z) / wand(p.x, p.z))); c.copy(frost).lerp(iceC, Math.pow(k, 2.2)); });
+      g.dispose();
+      // (a heap or two of snow at the lake's corners, where its long sides meet the shore: each its own size, squat,
+      // half sunk into the snow)
+      const corners = [];
+      for (const sd of [-1, 1]) {
+        const w = sd * 3.9;
+        for (let i = 1, prev = null; i <= 60; i++) {
+          const t = e0 - 1.5 + i * 0.1, x = dx * t - dz * w, z = dz * t + dx * w, inside = islands(x, z) < 0;
+          if (prev !== null && inside !== prev) corners.push([x, z, inside ? 1 : -1]);
+          prev = inside;
+        }
+      }
+      const skip = Math.floor(lk() * corners.length);
+      corners.forEach(([x, z, into], i) => {
+        if (i === skip || i > 3) return;
+        const ss = 0.3 + lk() * 0.35, ry = lk() * 3, px = x + dx * into * 0.25, pz = z + dz * into * 0.25;
+        put(W, snowMoundGeo(low), 0xffffff, px, -0.12, pz, { sx: ss * 1.6, sy: ss * 0.42, sz: ss * 1.1, ry, kind: 'fx', tint: footTint(0.86, 1.04) });
+      });
+    }
+    const trail = (pts) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
+        if (!onLake(x0, z0) && !(rink && rink(x0, z0) < -0.2)) continue;
+        put(W, GEO.box(), 0xf4fcff, (x0 + x1) / 2, -0.043, (z0 + z1) / 2, { sx: Math.hypot(x1 - x0, z1 - z0) + 0.02, sy: 0.006, sz: 0.035, ry: -Math.atan2(z1 - z0, x1 - x0), kind: 'fx' });
+      }
+    };
+    const cx = dx * (e0 + 1.6), cz = dz * (e0 + 1.6), pts = [];
+    for (let i = 0; i <= 40; i++) { const t = (i / 40) * Math.PI * 2, w = Math.sin(t) * 2.6, u = Math.sin(2 * t) * 0.7; pts.push([cx - dz * w + dx * u, cz + dx * w + dz * u]); }
+    trail(pts);
+    if (rink) {
+      const rc = rinkC, rp = [];
+      for (let i = 0; i <= 28; i++) { const t = (i / 28) * Math.PI * 2.2; rp.push([rc[0] + Math.cos(t) * (1.5 - i * 0.012), rc[1] + Math.sin(t) * (1.2 - i * 0.01)]); }
+      trail(rp);
+    }
+  }
   // cracks and frosty streaks on the ice
   scatterProps(W, 26, (x, z) => ice(x, z) < -0.8 && (islands(x, z) > 0.3 || (rink && rink(x, z) < -0.3)), (x, z) => iceMark(W, x, z, -0.045, 0.8 + rng() * 1.4, rng() * 3));
-  // snow lies in little heaps where the ice meets the shore
+  // snow lies in little heaps where the ice meets the shore, smooth and soft-footed
   for (let i = 0, k = 0; i < 400 && k < 36; i++) {
     const a = W.drng() * 6.283, r = Math.sqrt(W.drng()) * W.bound, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (ice(x, z) > -0.1 || islands(x, z) < 0.05 || islands(x, z) > 0.4) continue;
     const ss = 0.3 + W.drng() * 0.35;
-    put(W, GEO.mound(), 0xffffff, x, -0.06, z, { sx: ss * 1.3, sy: ss * 0.4, sz: ss, ry: W.drng() * 3, kind: 'fx' });
+    put(W, snowMoundGeo(W.quality === 'low'), 0xffffff, x, -0.06, z, { sx: ss * 1.3, sy: ss * 0.42, sz: ss, ry: W.drng() * 3, kind: 'fx', tint: footTint(0.88, 1.04) });
     k++;
   }
 

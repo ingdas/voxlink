@@ -1272,6 +1272,21 @@ export function pumpkinLeafGeo() {
   return pleaf;
 }
 
+// A heap of snow: a smooth, low dome a unit round on y = 0, a little fuller at its shoulders than a half ball, its
+// foot flaring out softly into the ground; smooth-shaded. Phones: fewer segments. Cached.
+const mounds = {};
+export function snowMoundGeo(low = false) {
+  const key = low ? 'low' : 'hi';
+  if (mounds[key]) return mounds[key];
+  const pts = [];
+  for (let i = 0; i <= 7; i++) { const t = i / 7, a = t * Math.PI / 2; pts.push(new THREE.Vector2(i === 7 ? 0 : Math.cos(a) * (1 + 0.12 * Math.pow(1 - t, 3)), Math.pow(Math.sin(a), 0.85))); }
+  const g = new THREE.LatheGeometry(pts, low ? 9 : 18);
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  g.userData.shared = true;
+  return (mounds[key] = g);
+}
+
 // A cattail's head: a velvety sausage, 1 across and 2 long round its middle, rounded at both ends. Cached.
 let cattail = null;
 export function cattailGeo() {

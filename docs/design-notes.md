@@ -997,6 +997,16 @@ islands against the build before each change.
   come from the layout source and turns from the decoration source, in the order they always did; the new detail
   has a seeded source of its own and nothing has a collider: same layout on all 50 islands. The scarecrow is as it
   was. Phones get coarser pumpkins, two leaves each and no tendrils.
+- **The frost islands' ice:** a rim of frost runs along the ice's border, white at the edge (and a touch over it)
+  and fading inwards, wandering wider and narrower, and a squat heap of snow sits half sunk at a corner or two of the
+  frozen lake, where its long sides meet the shore, so the lake no longer reads as a hard-cornered sheet. Under its surface a few large, faint pools darken towards
+  their middles and fade into the ice at their edges, and the curling trail of skates crosses it in a figure of
+  eight (and a loop round the rink where there is one). Its cracks are bolder, white with their blue depth showing
+  along one side, and near each mark a cluster of bubbles lies frozen in the ice. The little heaps of snow where the
+  ice meets the shore are smooth domes that flare softly into the ground (`snowMoundGeo`), where they were faceted.
+  All of it is flat or knee high, without a collider, in the no-ink kind the marks already used; the walkable ice
+  and its ground are untouched, the decoration source is drawn exactly as before and the new detail has seeded
+  sources of its own: same layout on all 50 islands. Phones get no bubbles, a coarser rim and coarser heaps.
 
 ### Places, Kubo, the sky and the sea
 
