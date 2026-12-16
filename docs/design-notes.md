@@ -1042,6 +1042,16 @@ islands against the build before each change.
   island's batches. Same colliders, and the decoration source is drawn exactly as before (the rest from a seeded
   source of its own): same layout on all 50 islands. Phones get coarser logs and flames, fewer stones, sticks and
   embers, and no bedroll, pennant, chips or lantern frame.
+- **The frost islands' snow drifts:** each drift is a heap shaped by the wind (`driftGeo`), where it was a dome
+  with two smaller mounds riding on it: a long, full, rounded slope rises from its windward toe to a low crest set
+  back from its lee edge, and the crest rolls over into a soft, rounded lip that overhangs a little; under it a short
+  lee face, faintly blue and only gently tucked in, drops to a pale blue shadow on the snow at its foot that fades
+  out at its edges. It is oval in plan and wider across than before, its ends bent a touch downwind and rounding
+  down to nothing. One wind blows across each island (give or take a little per drift), so the drifts lie the same
+  way without lining up; each has its own length, width and height, and now and then a smaller one lies beside it,
+  set back. The drift is one smooth surface, so the ink traces a smooth, rounded crest; knee high, as before, and the
+  obstacle round it is unchanged. The layout and decoration sources are drawn as before (the shapes from a seeded
+  source of their own): same layout on all 50 islands. Phones get a coarser drift.
 
 ### Places, Kubo, the sky and the sea
 

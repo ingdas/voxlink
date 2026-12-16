@@ -1609,6 +1609,43 @@ export function snowMoundGeo(low = false) {
   return (mounds[key] = g);
 }
 
+// A snow drift shaped by the wind, which blows along +x: a heap with a long, full, rounded slope up from the windward
+// toe (-x) to a low crest set back from its lee edge, the crest rolling over into a soft, rounded lip that overhangs
+// a little; under it a short lee face, gently tucked in, drops to the lee toe. Oval in plan, its ends bent a touch
+// downwind and rounding down to nothing. About 1.9 long, 2 across and 0.9 high, on y = 0, open underneath.
+// Smooth-shaded all over (the lip is rounded, not a crease); the lip's underside and the lee face a faint blue
+// (shades multiply its colour). Phones: fewer stations and section points. Cached.
+const drifts = {};
+export function driftGeo(low = false) {
+  const key = low ? 'low' : 'hi';
+  if (drifts[key]) return drifts[key];
+  // the section along the wind, windward toe to lee toe: [x, y, shade]
+  const P0 = [[-1.0, 0, 0.96], [-0.78, 0.1, 0.98], [-0.55, 0.27, 1], [-0.32, 0.46, 1], [-0.1, 0.63, 1], [0.1, 0.76, 1],
+    [0.28, 0.85, 1], [0.42, 0.89, 1], [0.52, 0.885, 1], [0.59, 0.86, 1], [0.63, 0.82, 0.97], [0.645, 0.77, 0.94],
+    [0.635, 0.72, 0.92], [0.64, 0.6, 0.9], [0.68, 0.4, 0.91], [0.74, 0.2, 0.94], [0.82, 0.05, 0.96], [0.86, 0, 0.97]];
+  const sec = low ? P0.filter((_, i) => [0, 2, 4, 6, 8, 10, 11, 13, 15, 17].includes(i)) : P0, n = sec.length, M = low ? 7 : 15;
+  const pos = [], col = [], idx = [];
+  for (let j = 0; j < M; j++) {
+    const v = (j / (M - 1)) * 2 - 1, k = Math.sqrt(Math.max(0, 1 - v * v));
+    for (const [px, py, sh] of sec) {
+      pos.push(Math.pow(k, 0.5) * px + 0.3 * v * v, Math.pow(k, 0.7) * py, v);
+      // (the lee's shade is bluer: less red and green than blue)
+      col.push(sh * (sh < 1 ? 0.9 : 1), sh * (sh < 1 ? 0.95 : 1), 1);
+    }
+  }
+  for (let j = 0; j < M - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.userData.shared = true;
+  return (drifts[key] = g);
+}
+
 // A cattail's head: a velvety sausage, 1 across and 2 long round its middle, rounded at both ends. Cached.
 let cattail = null;
 export function cattailGeo() {

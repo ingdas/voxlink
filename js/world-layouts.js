@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox, snowMoundGeo, clintGeo, pompomGeo, cushionGeo, smoothNormals } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox, snowMoundGeo, clintGeo, pompomGeo, cushionGeo, smoothNormals, driftGeo } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -712,14 +712,28 @@ function frost(W) {
   W.landmark(); // before the trees and rocks, which grow around it
   scatterProps(W, W.more('trees', Math.round(R * 0.95)), (x, z) => islands(x, z) < -1.4 && islands(x, z) > -5 && ice(x, z) > 1.5 && okTree(W, x, z, 1.2),
     (x, z) => tree(W, 'pine', x, z, 0.8 + rng() * 0.55, 0), 10);
-  // snow drifts and ice spikes
+  // snow drifts, shaped by the wind off the sea (it blows the same way across the whole island, give or take): a
+  // heap with a long, full, rounded windward slope up to a low crest that rolls over into a soft lip, the short lee
+  // face under it faintly blue, a pale blue shadow on the snow at its foot; each its own length, width and height,
+  // now and then a smaller one beside it (from a seeded source of the drift's own; the layout and decoration sources
+  // are drawn as they always were)
+  const wind = ((((seed | 0) % 628) + 628) % 628) / 100, iceC = new THREE.Color(0xbfe0f4), snowC = new THREE.Color(0xf4f9ff);
   scatterProps(W, Math.round(R * 0.6), (x, z) => islands(x, z) < -0.8 && ice(x, z) > 1 && okTree(W, x, z, 0.8), (x, z) => {
-    const s = 0.8 + rng() * 1.2, hh = 0.3 + rng() * 0.2, ry = rng() * 3, d = W.drng;
-    // a drift: one long mound with a couple of smaller ones riding on it
-    put(W, GEO.dome(), 0xfafcff, x, -0.05, z, { sx: s * 1.4, sy: hh, sz: s, ry, kind: 'solid' });
-    for (let k = 0; k < 2; k++) {
-      const a = d() * 6.283, ss = s * (0.4 + d() * 0.25);
-      put(W, GEO.mound(), k ? 0xffffff : 0xf0f6ff, x + Math.cos(a) * s * 0.6, -0.04, z + Math.sin(a) * s * 0.5, { sx: ss * 1.3, sy: hh * (0.7 + d() * 0.5), sz: ss, ry: d() * 3 });
+    const s = 0.8 + rng() * 1.2, hh = 0.3 + rng() * 0.2, ry0 = rng() * 3, d = W.drng, low = W.quality === 'low';
+    for (let k = 0; k < 8; k++) d();
+    const e = seeded((Math.round(x * 97) * 131) ^ (Math.round(z * 89) * 7919) ^ 0xd21f);
+    const drift = (px, pz, len, wid, ht, ry) => {
+      put(W, driftGeo(low), 0xfafcff, px, -0.05, pz, { sx: len, sy: ht, sz: wid, ry, kind: 'solid' });
+      // (its shadow: a pale blue patch on the snow along the lee foot, fading out at its edges)
+      const fx = Math.cos(ry), fz = -Math.sin(ry), cx = px + fx * len * 0.82, cz = pz + fz * len * 0.82, r = wid * 0.85;
+      put(W, GEO.cyl(16), 0xbfe0f4, cx, 0.006, cz, { sx: len * 0.3, sy: 0.004, sz: r, ry, kind: 'fx',
+        tint: (p, n, c) => { const q = Math.min(1, Math.hypot(((p.x - cx) * fx + (p.z - cz) * fz) / (len * 0.3), ((p.x - cx) * Math.sin(ry) + (p.z - cz) * Math.cos(ry)) / r)); c.copy(iceC).lerp(snowC, q * q); } });
+    };
+    const ry = wind + (e() - 0.5) * 0.9, len = s * (1.1 + e() * 0.35), wid = s * (0.95 + e() * 0.3), ht = hh * (0.95 + e() * 0.25);
+    drift(x, z, len, wid, ht, ry);
+    if (e() < 0.6) {
+      const side = e() < 0.5 ? -1 : 1, off = wid * (0.9 + e() * 0.3), back = -len * (0.3 + e() * 0.4), r2 = ry + (e() - 0.5) * 0.6, k2 = 0.4 + e() * 0.25;
+      drift(x + Math.cos(ry) * back + Math.sin(ry) * off * side, z - Math.sin(ry) * back + Math.cos(ry) * off * side, len * k2, wid * k2, ht * (k2 + 0.15), r2);
     }
     W.obstacles.push({ x, z, r: s + 0.3 });
   });
