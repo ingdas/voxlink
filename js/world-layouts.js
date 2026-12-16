@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -129,13 +129,51 @@ function meadow(W) {
   W.surfaceAt = (x, z, y) => (bridge && Math.abs(z - bridge.z) < 0.9 && x > bridge.x0 && x < bridge.x1 && y > 0.1 ? { friction: 1, slow: 1, sound: 'wood' } : null);
 
   W.ground(isl, { top: T.grass, side: T.cliff, hole: pond?.sd, holeDepth: 0.65, holeColor: T.dirt });
-  // terraces: nested rings, each one step higher
+  // terraces: nested rings, each one step higher, each step faced with a dry-stone wall under the turf's lip: two
+  // courses of honey stones of uneven length (a few grey, some mossy), every one a shade of its own; no ink on the
+  // stones, the dark joints part them and the wall's outline is the step's own
   const terraceTops = [0x9fe27a, 0xaee98a, 0xbcef98];
+  const lowQ = W.quality === 'low', te = seeded(((seed | 0) * 7919) ^ 0x7e1a);
+  const stoneC = mix(T.pedestal[0], 0xe0b878, 0.25), greyC = mix(T.rock, T.pedestal[1], 0.5), mossC = mix(T.pedestal[0], T.tuft, 0.5);
   for (const h of hills) {
     const rect = [h.cx - h.rh * 1.4, h.cz - h.rh * 1.4, h.cx + h.rh * 1.4, h.cz + h.rh * 1.4];
     for (let k = 1; k <= h.levels; k++) {
       const sdk = (x, z) => h.sd(x, z) + (k - 1) * RING;
-      W.ground(sdk, { y: k * STEP_H, top: terraceTops[k - 1], side: k % 2 ? T.dirt : 0xd79a6a, depth: STEP_H + 0.02, lip: 0.1, lipDepth: 0.12, rect, cliffKind: 'solid', step: 0.4 });
+      W.ground(sdk, { y: k * STEP_H, top: terraceTops[k - 1], side: shade(k % 2 ? T.dirt : 0xd79a6a, 0.5), depth: STEP_H + 0.02, lip: 0.1, lipDepth: 0.12, rect, cliffKind: 'solid', step: 0.4 });
+      const base = (k - 1) * STEP_H, courses = lowQ ? 1 : 2, ch = (k * STEP_H - 0.1 - base) / courses;
+      for (const loop of contours((x, z) => sdk(x, z) + 0.05, ...rect, 0.3)) {
+        const n = loop.length, cum = [0];
+        for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + loop[i % n].distanceTo(loop[i - 1]));
+        const total = cum[n];
+        const at = s => {
+          s = ((s % total) + total) % total;
+          let i = 1;
+          while (cum[i] < s) i++;
+          const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), a = loop[i - 1], b = loop[i % n];
+          return [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
+        };
+        for (let c = 0; c < courses; c++) {
+          let s = c * (0.22 + te() * 0.1);
+          const end = s + total;
+          while (s < end - 0.15) {
+            let len = lowQ ? 0.6 + te() * 0.4 : (c ? 0.34 : 0.42) + te() * 0.32;
+            if (end - s - len < 0.25) len = end - s;
+            const [ax, az] = at(s), [bx, bz] = at(s + len);
+            s += len;
+            const tx = bx - ax, tz = bz - az, chord = Math.hypot(tx, tz);
+            if (chord < 0.12) continue;
+            // set out from the wall a little: its face just proud of the earth, still under the lip
+            let mx = (ax + bx) / 2, mz = (az + bz) / 2;
+            const gx = sdk(mx + 0.05, mz) - sdk(mx - 0.05, mz), gz = sdk(mx, mz + 0.05) - sdk(mx, mz - 0.05), gl = Math.hypot(gx, gz) || 1;
+            const dz = 0.2 + te() * 0.06, push = 0.03 - dz / 2 - sdk(mx, mz);
+            mx += (gx / gl) * push; mz += (gz / gl) * push;
+            const sh = 0.84 + te() * 0.24, r = te(), col = shade(r < 0.14 ? mossC : r < 0.3 ? greyC : stoneC, sh);
+            putL(W, stoneGeo(), col, mx, base + ch * (c + 0.5) + (te() - 0.5) * 0.015, mz, {
+              sx: chord - 0.035, sy: ch - 0.025 - te() * 0.02, sz: dz, ry: Math.atan2(gx, gz) + (te() - 0.5) * 0.08, rz: (te() - 0.5) * 0.06, kind: 'fx', tint: footTint(0.86, 1.04),
+            });
+          }
+        }
+      }
     }
   }
   if (pond) {

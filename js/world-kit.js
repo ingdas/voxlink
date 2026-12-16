@@ -836,6 +836,29 @@ export function bladeGeo() {
   return blade;
 }
 
+// A dressed stone for walling: a unit box whose face (+z) is chamfered all round, so its edges catch the light and
+// the joints between stones read; no back (it lies against earth). 18 triangles, flat-shaded. Cached.
+let wallStone = null;
+export function stoneGeo() {
+  if (wallStone) return wallStone;
+  const b = 0.16, pos = [];
+  const quad = (a, c, d, e) => pos.push(...a, ...c, ...d, ...a, ...d, ...e);
+  // the face, pulled in by b; the outer rim a step back; the back edge
+  const F = (x, y) => [x * (0.5 - b), y * (0.5 - b), 0.5], O = (x, y) => [x * 0.5, y * 0.5, 0.5 - b], K = (x, y) => [x * 0.5, y * 0.5, -0.5];
+  quad(F(-1, -1), F(1, -1), F(1, 1), F(-1, 1));
+  const rim = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = rim[i], [cx, cy] = rim[(i + 1) % 4];
+    quad(O(ax, ay), O(cx, cy), F(cx, cy), F(ax, ay));
+    quad(K(ax, ay), K(cx, cy), O(cx, cy), O(ax, ay));
+  }
+  wallStone = new THREE.BufferGeometry();
+  wallStone.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  wallStone.computeVertexNormals();
+  wallStone.userData.shared = true;
+  return wallStone;
+}
+
 // A cattail's head: a velvety sausage, 1 across and 2 long round its middle, rounded at both ends. Cached.
 let cattail = null;
 export function cattailGeo() {

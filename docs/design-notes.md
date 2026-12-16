@@ -862,6 +862,14 @@ islands against the build before each change.
   turned knob, which changes its outline. The lily pads, reeds and rim stones draw from the layout and decoration
   sources exactly as before; what's new draws from a source of its own. Colliders as they were. Phones get three
   bands of water and no rings, extra pads, buds, second cattails, inner petals, rushes or pebbles.
+- **The meadow's terraces** are faced with dry-stone walls: every step of a terraced hill is two courses of
+  dressed stones of uneven length laid round it under the turf's lip (`stoneGeo`: a block whose face is chamfered
+  all round, 18 triangles), the joints broken between the courses, in the pedestal's honey stone, every stone a
+  shade of its own, a few cooler grey ones and some green with moss, set just proud of the earth, which is darker
+  now so the joints read; where the step was a band of plain earth. The stones carry no ink of their own (they're
+  in the batch without an outline): the dark joints part them, and the wall's outline is the step's own, so it
+  reads as one wall rather than a band of bricks. They follow the step's outline, draw from a source of their own
+  and cover no collider: same layout on all 50 islands. Phones get one course of longer stones.
 
 ### Places, Kubo, the sky and the sea
 
