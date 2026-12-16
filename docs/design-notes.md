@@ -1603,3 +1603,13 @@ sake, and cheap enough for phones.
   in level (and the woodblock in pitch); now and then a phrase goes without, never two in a row, and in each
   phrase's last bar the percussion stops halfway and rests with the melody. It is a twenty-fifth of the meadow's
   music and a tenth of the farm's.
+- **A music box on the Frost islands, a flute in Frostwood.** The Frost islands' music is now a music box: its tune is
+  played on a comb's tines, near-pure tones plucked by a pin, each with a bright little "ping" (the tine's high
+  overtone) that is gone in a few hundredths of a second, the low tines ringing longer than the high ones; under the
+  tune the box plays its own accompaniment, the chord broken over the bar's four beats an octave above the chords
+  (one of a few figures each phrase, the last bar holding), and the chord pad is gone, as a music box has none, so
+  the ice's big room is filled by the tines' ringing alone. In Frostwood the soft bells still drift over the wide
+  pad, and from the second phrase a wooden flute plays a slow line under them between E4 and E5: each bar the
+  chord's note nearest its last, now and then stepping towards the next chord halfway through the bar, each note a
+  breath that swells in and fades, with a gentle vibrato that comes in late; it rests now and then for a phrase. The
+  flute is about a twelfth of Frostwood's music, and the Frost islands' accompaniment is about 6 dB softer than its tune.

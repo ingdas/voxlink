@@ -4,18 +4,19 @@ export const PENTA = [0, 2, 4, 7, 9];
 
 // Each world: its four chords (a bar each, MIDI notes), the length of a beat (s; eight to a bar), the melody's voice,
 // how busy it is (density: about that share of the beats has a note), how far above the chords it sings (up), the
-// swing of its offbeats, a bass (offbeat or pulse), a wide pad, answer: a quiet broken chord in the gap after a
-// phrase lands, scale: the melody's pitch classes, if not simply every note of the chords, and perc: hand percussion,
-// a pattern per instrument (see percBar).
+// swing of its offbeats, a bass (offbeat or pulse), a wide pad (or none), answer: a quiet broken chord in the gap
+// after a phrase lands, scale: the melody's pitch classes, if not simply every note of the chords, perc: hand
+// percussion, a pattern per instrument (see percBar), arp: a music box's accompaniment and counter: a flute's slow
+// counter-line, each at its level (see arpBar and counterBar).
 export const MUSIC = {
   // C G Am F: bright plucks
   meadow: { chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], beat: 0.4, voice: 'pluck', density: 0.55, up: 12, answer: true, perc: { shaker: '.o.x.o.x' } },
   // G D Em C: a bouncy country pluck with a swing
   farm: { chords: [[55, 59, 62], [62, 66, 69], [52, 55, 59], [60, 64, 67]], beat: 0.34, voice: 'pluck', density: 0.6, up: 12, swing: 0.12, bass: 'offbeat', perc: { shaker: 'oxoxoxox', wood: '..x...x.' } },
-  // Dmaj7 Bm7 Gmaj7 A: slow music-box bells
-  frost: { chords: [[62, 66, 69, 73], [59, 62, 66, 69], [55, 59, 62, 66], [57, 61, 64, 69]], beat: 0.56, voice: 'bell', density: 0.38, up: 24 },
-  // Am F C G: soft bells drifting through a quiet forest
-  frostwood: { chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], beat: 0.6, voice: 'bell', density: 0.32, up: 24, pad: 'wide' },
+  // Dmaj7 Bm7 Gmaj7 A: a slow music box, its tune over its own rolling accompaniment and no pad
+  frost: { chords: [[62, 66, 69, 73], [59, 62, 66, 69], [55, 59, 62, 66], [57, 61, 64, 69]], beat: 0.56, voice: 'box', density: 0.38, up: 24, pad: 'none', arp: 0.025 },
+  // Am F C G: soft bells drifting through a quiet forest, a wooden flute's slow line under them
+  frostwood: { chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], beat: 0.6, voice: 'bell', density: 0.32, up: 24, pad: 'wide', counter: 0.016 },
   // F Bb C Dm: bouncy marimba with a swing and a little bass line
   reef: { chords: [[53, 57, 60], [58, 62, 65], [60, 64, 67], [62, 65, 69]], beat: 0.33, voice: 'marimba', density: 0.62, up: 12, swing: 0.1, bass: 'offbeat', answer: true },
   // Dm Bb F C: a swaying sea shanty
@@ -68,6 +69,8 @@ const WAVES = {
   warm: [1, 0.25, 0.12, 0.05, 0.02],
   glass: { raw: [0.35, 0.2] }, // beside a sine of strength 1: a gentle shimmer, not a wobble
   wood: [1, 0, 0.12],
+  box: [1, 0.06, 0.02],
+  flute: [1, 0.12, 0.06, 0.02],
 };
 function osc(a, type, f) {
   const o = a.ctx.createOscillator();
@@ -105,6 +108,37 @@ function bell(a, f, t0, vol) {
   const t1 = shape(g, t0, vol, 0.003, Math.max(0.22, Math.min(0.55, 0.45 * Math.sqrt(800 / f))));
   car.connect(g); voiceOut(a, g, 0.4, 0.15);
   mod.start(t0); mod.stop(t0 + 0.8); run(t0, t1, car);
+}
+
+// a music box's tine: a near-pure tone plucked by a pin, with the tine's bright inharmonic overtone (about 5.4 times
+// the note) gone within a few hundredths of a second, the "ping"; lower tines ring longer
+function box(a, f, t0, vol) {
+  const c = a.ctx, o1 = osc(a, 'box', f), g1 = c.createGain();
+  const t1 = shape(g1, t0, vol, 0.002, Math.max(0.3, Math.min(0.8, 0.55 * Math.sqrt(1000 / f))));
+  o1.connect(g1); voiceOut(a, g1, 0.4, 0.12);
+  if (f * 5.4 < 9000) {
+    const o2 = osc(a, 'sine', f * 5.4), g2 = c.createGain();
+    shape(g2, t0, vol * 0.3, 0.001, 0.014);
+    o2.connect(g2); voiceOut(a, g2, 0.2);
+    o2.start(t0); o2.stop(t0 + 0.12);
+  }
+  run(t0, t1, o1);
+}
+
+// a soft wooden flute for slow counter-lines: a near-sine breathed in over a fifth of a second, fading to a third as
+// it is held and let go over a few tenths, so each note is a breath; a gentle vibrato comes in after half a second
+function flute(a, f, t0, len, vol) {
+  const c = a.ctx, o = osc(a, 'flute', f), g = c.createGain(), lfo = osc(a, 'sine', 4.6), d = c.createGain();
+  g.gain.value = 0;
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + 0.2);
+  g.gain.setTargetAtTime(vol * 0.35, t0 + 0.2, len * 0.5);
+  g.gain.setTargetAtTime(0, t0 + len, 0.15);
+  d.gain.value = 0;
+  d.gain.setValueAtTime(0, t0 + 0.4);
+  d.gain.linearRampToValueAtTime(f * 0.005, t0 + 1.2);
+  lfo.connect(d).connect(o.frequency); o.connect(g); voiceOut(a, g, 0.4, 0.1);
+  run(t0, t0 + len + 1, o, lfo);
 }
 
 // a marimba: a round sine bar with its tuned overtone two octaves up dying in a few hundredths of a second and the
@@ -146,6 +180,7 @@ function bass(a, f, t0, len, vol) {
 // octave up in sines a few cents off, swelling more slowly and sent further into the reverb, which spreads them to
 // both sides. It is meant to be felt more than heard. (Few nodes: a pad sounds all the time.)
 function pad(a, ch, t0, bar, P, busy) {
+  if (P.pad === 'none') return;
   const c = a.ctx, t1 = t0 + bar * 0.96, g = c.createGain(), os = [], pk = 0.014 * (1 - 0.35 * busy);
   g.gain.setValueAtTime(0, t0);
   g.gain.linearRampToValueAtTime(pk, t0 + bar * 0.25);
@@ -220,7 +255,7 @@ function wood(a, f, t0, vol) {
 // first half, resting with the melody.
 function percBar(a, P, bar, at) {
   const M = a.melody;
-  if (bar === 0) { M.phrases = (M.phrases || 0) + 1; M.percRest = M.phrases < 2 || (!M.percRest && R() < 0.22); }
+  if (bar === 0) M.percRest = M.phrases < 2 || (!M.percRest && R() < 0.22);
   if (M.percRest) return;
   const lo = 72 + P.chords[0][0] % 12; // the low block on the key's root, the high one a fifth above
   for (const [k, pat] of Object.entries(P.perc)) for (let i = 0; i < 8; i++) {
@@ -230,6 +265,48 @@ function percBar(a, P, bar, at) {
     if (k === 'shaker') shaker(a, at(i), 0.03 * v * (ch === 'x' ? 1 : 0.5), ch === 'x');
     else wood(a, a.midi(ch === 'x' ? lo + 7 : lo) * (0.99 + R() * 0.02), at(i), 0.04 * v);
   }
+}
+
+// a music box's accompaniment (P.arp: its level): the chord broken over the bar's four quarter beats an octave above
+// the chords, under the melody; each phrase picks one of a few figures, and the phrase's last bar holds its first note
+const ARPS = [[0, 1, 2, 3], [0, 2, 1, 2], [0, 2, 3, 2], [0, 1, 2, 1]];
+function arpBar(a, P, ch, bar, at) {
+  const M = a.melody;
+  if (bar === 0 || !M.arp) M.arp = ARPS[Math.floor(R() * ARPS.length)];
+  M.arp.forEach((k, j) => {
+    if (bar === 3 && j > 1) return;
+    box(a, a.midi(ch[Math.min(k, ch.length - 1)] + 12), at(j * 2), P.arp * (j ? 0.8 : 1));
+  });
+}
+
+// a slow counter-line (P.counter: its voice's level) between E4 and E5, under the melody: each bar the chord's note
+// nearest the one before (the third when there is a choice, not the same note three bars running, and at the start
+// of a phrase as often the next nearest, so the line wanders), held, and in some bars a step after half the bar
+// towards the next chord's; the phrase's last bar holds one note. It comes in with the second phrase and now and then
+// rests a phrase.
+function counterBar(a, P, ch, next, bar, at, beat) {
+  const M = a.melody;
+  if (bar === 0) M.clRest = M.phrases < 2 || (!M.clRest && R() < 0.25);
+  if (M.clRest) return;
+  const pick = (c, prev) => {
+    const ns = [];
+    for (let n = 64; n <= 76; n++) if (c.some(x => x % 12 === n % 12)) ns.push(n);
+    const third = c[1] % 12;
+    ns.sort((x, y) => Math.abs(x - prev) - Math.abs(y - prev) || (y % 12 === third) - (x % 12 === third));
+    return ns;
+  };
+  const prev = M.cl ?? 69, ns = pick(ch, prev);
+  let n = ns[0];
+  if (ns[1] && ((n === prev && M.clSame) || (bar === 0 && R() < 0.5))) n = ns[1]; // or, starting a phrase, the next nearest
+  M.clSame = n === prev;
+  M.cl = n;
+  const to = pick(next, n)[0];
+  if (bar !== 3 && to !== n && R() < 0.45) {
+    const S = scale(P, ch), step = S[nearest(S, n) + Math.sign(to - n)];
+    flute(a, a.midi(n), at(0), beat * 3, P.counter);
+    flute(a, a.midi(step), at(4), beat * 3, P.counter * 0.85);
+    M.cl = step; M.clSame = false;
+  } else flute(a, a.midi(n), at(0), beat * 5.5, P.counter);
 }
 
 // --- the melody: phrases of four bars, one per turn of the chords. A motif (a rhythm over the bar's eight beats and
@@ -335,6 +412,7 @@ function phraseBar(a, P, ch, bar) {
       out.push([b, S[M.pos], accent(b)]);
     });
   };
+  if (bar === 0) M.phrases = (M.phrases || 0) + 1;
   if (bar === 0 || !M.m) {
     M.age++;
     M.m = !M.m || M.age > 3 || R() < 0.3 ? (M.age = 1, motif(P)) : vary(M.m);
@@ -388,9 +466,12 @@ export class Music {
       else if (P.bass === 'offbeat' && i % 2 === 0) bass(this, this.midi(ch[i % 4 === 0 ? 0 : 2] - 12), at(i), beat * 0.8, 0.04);
     }
     if (P.perc) percBar(this, P, this.chordIdx % 4, at);
+    if (P.arp) arpBar(this, P, ch, this.chordIdx % 4, at);
+    if (P.counter) counterBar(this, P, ch, P.chords[(this.chordIdx + 1) % P.chords.length], this.chordIdx % 4, at, beat);
     for (const [i, n, v] of notes) {
       const f = this.midi(n), t0 = at(i);
       if (P.voice === 'bell') bell(this, f, t0, 0.046 * v);
+      else if (P.voice === 'box') box(this, f, t0, 0.034 * v);
       else if (P.voice === 'marimba') marimba(this, f, t0, 0.065 * v);
       else if (P.voice === 'glass') glass(this, f, t0, 0.1 * v);
       else pluck(this, f, t0, 0.038 * v);
