@@ -6,25 +6,30 @@ import { PENTA, MUSIC } from './audio-music.js';
 const jit = p => 1 + (Math.random() * 2 - 1) * p;
 const lvl = dB => Math.pow(10, (Math.random() * 2 - 1) * dB / 20);
 
-// The effects' own two building blocks, like the core's tone() and noise() but rising linearly from silence over the
+// The effects' own building blocks, like the core's tone() and noise() but rising linearly from silence over the
 // attack (an exponential rise from near silence ends in a sharp corner, which splatters a faint click across the
-// spectrum) and with a pitch or filter glide that can be shorter than the sound. Silent while there is no running context.
-function osc(a, { f, f2 = 0, glide = 0, type = 'sine', t = 0, dur = 0.2, vol = 0.1, attack = 0.004, wet = 0, send = null }) {
+// spectrum) and with a pitch or filter glide that can be shorter than the sound. Each ends in the core's send(): to
+// `out` if given (a bus shared by a sound's voices, see bus), else to the effects with its own pan, echo (wet) and
+// reverb (verb). Silent while there is no running context.
+function finish(a, g, { out, pan, wet, verb }) {
+  if (out) g.connect(out); else a.send(g, { pan, wet, verb, lifted: true });
+}
+function osc(a, { f, f2 = 0, glide = 0, type = 'sine', t = 0, dur = 0.2, vol = 0.1, attack = 0.004, out = null, pan = 0, wet = 0, verb = 0 }) {
   const c = a.ctx; if (!c || c.state !== 'running') return;
   const t0 = c.currentTime + t;
   const o = c.createOscillator(), g = c.createGain();
+  if (!out) vol *= a.panLift(pan);
   o.type = type;
   o.frequency.setValueAtTime(f, t0);
   if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + (glide || dur));
   g.gain.setValueAtTime(0, t0);
   g.gain.linearRampToValueAtTime(vol, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g).connect(a.sfx);
-  if (send) g.connect(send);
-  else if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(a.delay); }
+  o.connect(g);
+  finish(a, g, { out, pan, wet, verb });
   o.start(t0); o.stop(t0 + dur + 0.02);
 }
-function hiss(a, { t = 0, dur = 0.08, vol = 0.05, freq = 1200, f2 = 0, glide = 0, q = 1, type = 'bandpass', attack = 0.004 }) {
+function hiss(a, { t = 0, dur = 0.08, vol = 0.05, freq = 1200, f2 = 0, glide = 0, q = 1, type = 'bandpass', attack = 0.004, out = null, pan = 0, wet = 0, verb = 0 }) {
   const c = a.ctx; if (!c || c.state !== 'running') return;
   const t0 = c.currentTime + t;
   const s = c.createBufferSource(); s.buffer = a.noiseBuf;
@@ -32,18 +37,21 @@ function hiss(a, { t = 0, dur = 0.08, vol = 0.05, freq = 1200, f2 = 0, glide = 0
   fl.frequency.setValueAtTime(freq, t0);
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + (glide || dur));
   const g = c.createGain();
+  if (!out) vol *= a.panLift(pan);
   g.gain.setValueAtTime(0, t0);
   g.gain.linearRampToValueAtTime(vol, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  s.connect(fl).connect(g).connect(a.sfx);
+  s.connect(fl).connect(g);
+  finish(a, g, { out, pan, wet, verb });
   s.start(t0, Math.random() * 0.3); s.stop(t0 + dur + 0.02);
 }
 // A struck tone: a sine whose pitch is wobbled by another sine `ratio` times as fast, the wobble (its depth, `index`)
 // dying away within `idur`, so the note starts bright with overtones and mellows to a pure tone: a pluck or a bell.
-function fm(a, { f, ratio = 3, index = 1, idur = 0.15, t = 0, dur = 0.5, vol = 0.1, attack = 0.004, send = null }) {
+function fm(a, { f, ratio = 3, index = 1, idur = 0.15, t = 0, dur = 0.5, vol = 0.1, attack = 0.004, out = null, pan = 0, wet = 0, verb = 0 }) {
   const c = a.ctx; if (!c || c.state !== 'running') return;
   const t0 = c.currentTime + t, dev = index * f * ratio;
   const o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), g = c.createGain();
+  if (!out) vol *= a.panLift(pan);
   o.frequency.value = f; m.frequency.value = f * ratio;
   mg.gain.setValueAtTime(dev, t0);
   mg.gain.exponentialRampToValueAtTime(dev * 0.001, t0 + idur);
@@ -51,16 +59,20 @@ function fm(a, { f, ratio = 3, index = 1, idur = 0.15, t = 0, dur = 0.5, vol = 0
   g.gain.setValueAtTime(0, t0);
   g.gain.linearRampToValueAtTime(vol, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g).connect(a.sfx);
-  if (send) g.connect(send);
+  o.connect(g);
+  finish(a, g, { out, pan, wet, verb });
   m.start(t0); o.start(t0); m.stop(t0 + idur + 0.02); o.stop(t0 + dur + 0.02);
 }
-// one send into the echo shared by a sound's voices (one node, not one per voice)
-function echo(a, level) {
+// one bus for a sound's voices, so they share one pan and one set of sends (a node or three, not that per voice)
+function bus(a, { pan = 0, wet = 0, verb = 0 } = {}) {
   const c = a.ctx; if (!c || c.state !== 'running') return null;
-  const w = c.createGain(); w.gain.value = level; w.connect(a.delay);
-  return w;
+  const g = c.createGain(); g.gain.value = a.panLift(pan);
+  a.send(g, { pan, wet, verb, lifted: true });
+  return g;
 }
+
+// how much of the effects is heard in the world's room (the shared reverb) and in its echo
+const LINK_WET = 0.1, LINK_VERB = 0.22, BLOCK_VERB = 0.08;
 
 // The links play the major pentatonic that sits best over the world's chords (the one with the fewest of its notes a
 // semitone from a chord note), from the note of it nearest G4 among its root, third and fifth. degree(i) is the MIDI
@@ -89,12 +101,13 @@ export class Sfx {
   click() { this.tone({ f: 900, f2: 1300, type: 'triangle', dur: 0.06, vol: 0.12 }); }
   hover() { this.tone({ f: 1400, type: 'sine', dur: 0.03, vol: 0.04 }); }
   // The blocks are wooden toys. A knock is a sine that drops a little in pitch as it dies away fast, a fainter
-  // overtone at an inharmonic ratio (the way a wooden bar rings, not a string) and a soft tap of filtered noise.
+  // overtone at an inharmonic ratio (the way a wooden bar rings, not a string) and a soft tap of filtered noise. The
+  // main knock of each (and the toss's air) is heard faintly in the room too.
   // grabbing a block: a low knock and a higher one a fifth above as it lifts off ("tok-tik")
   pickup() {
     const p = jit(0.03), g = lvl(1), f = 540 * p;
     hiss(this, { dur: 0.03, vol: 0.05 * g, freq: 1500 * p, q: 1.4, attack: 0.002 });
-    osc(this, { f: f * 1.12, f2: f, glide: 0.03, dur: 0.075, vol: 0.14 * g, attack: 0.003 });
+    osc(this, { f: f * 1.12, f2: f, glide: 0.03, dur: 0.075, vol: 0.14 * g, attack: 0.003, verb: BLOCK_VERB });
     osc(this, { f: f * 2.63, f2: f * 2.55, dur: 0.035, vol: 0.03 * g, attack: 0.003 });
     osc(this, { f: f * 1.5 * 1.06, f2: f * 1.5, glide: 0.03, t: 0.05, dur: 0.09, vol: 0.11 * g, attack: 0.003 });
     osc(this, { f: f * 1.5 * 2.6, t: 0.05, dur: 0.03, vol: 0.02 * g, attack: 0.003 });
@@ -102,7 +115,7 @@ export class Sfx {
   // letting go of it: a breath of air as it is tossed over a soft falling "fwoop" (the knock comes when it lands: thud)
   drop() {
     const p = jit(0.03), g = lvl(1);
-    hiss(this, { dur: 0.17, vol: 0.05 * g, freq: 1500 * p, f2: 450, q: 1.1, attack: 0.03 });
+    hiss(this, { dur: 0.17, vol: 0.05 * g, freq: 1500 * p, f2: 450, q: 1.1, attack: 0.03, verb: BLOCK_VERB });
     osc(this, { f: 480 * p, f2: 280 * p, dur: 0.14, vol: 0.1 * g, attack: 0.012 });
   }
   // a block landing: a soft thump of the ground under a wooden knock, and on firm ground a little bounce after it;
@@ -111,7 +124,7 @@ export class Sfx {
     const p = jit(0.04), g = lvl(1), f = 430 * p;
     const soft = this.surface === 'snow' || this.surface === 'sand';
     osc(this, { f: 200 * p, f2: 90, glide: 0.07, dur: 0.13, vol: 0.2 * g, attack: 0.003 });
-    osc(this, { f: f * 1.1, f2: f, glide: 0.03, dur: 0.085, vol: (soft ? 0.07 : 0.12) * g, attack: 0.003 });
+    osc(this, { f: f * 1.1, f2: f, glide: 0.03, dur: 0.085, vol: (soft ? 0.07 : 0.12) * g, attack: 0.003, verb: BLOCK_VERB });
     osc(this, { f: f * 2.71, f2: f * 2.62, dur: 0.04, vol: (soft ? 0.012 : 0.03) * g, attack: 0.003 });
     hiss(this, { dur: 0.05, vol: 0.07 * g, freq: soft ? 600 : 1000, q: 0.8, attack: 0.002 });
     if (!soft) {
@@ -120,27 +133,29 @@ export class Sfx {
     }
   }
   // A link: the block seats with a soft tap and a small thump, and a struck note rings, bright at first and mellowing
-  // (an FM pluck), with a softer second note a third to a fifth above it in the same scale; both echo a little. The
+  // (an FM pluck), with a softer second note a third to a fifth above it in the same scale; both ring into the room
+  // and echo a little, so their tail blooms a little in the big rooms (frost, starfall, the moon). The
   // note climbs the world's pentatonic as the figure fills (ten steps over the figure, from about G4), a chain climbs
   // further, and links coming quick on each other (a chain flying in) always step up from the one before. High notes
-  // are played softer and less bright, so the top of a long chain sparkles without piercing. On the first figure a
-  // bell an octave up rings out as the numbers merge.
+  // are played softer and less bright, so the top of a long chain sparkles without piercing; a chain's notes step from
+  // one side to the other. On the first figure a bell an octave up rings out as the numbers merge.
   link(progress, chain = 0, big = false) {
     const c = this.ctx; if (!c || c.state !== 'running') return;
     const deg = linkScale(this.world), now = c.currentTime;
     let i = Math.floor(Math.min(1, Math.max(0, progress)) * 9.99) + chain;
-    if (now - (this.sfxLinkT ?? -9) < 0.6) i = Math.max(i, this.sfxLinkI + 1);
+    const run = now - (this.sfxLinkT ?? -9) < 0.6;
+    if (run) i = Math.max(i, this.sfxLinkI + 1);
     i = Math.min(i, 12);
     this.sfxLinkT = now; this.sfxLinkI = i;
     const f = this.midi(deg(i)), g = lvl(1);
     const soft = x => Math.min(1, Math.pow(520 / x, 0.25)), bright = Math.min(1, Math.pow(600 / f, 0.8));
     hiss(this, { dur: 0.025, vol: 0.04 * g, freq: 1700 * jit(0.06), q: 1.5, attack: 0.002 });
     osc(this, { f: 170 * jit(0.03), f2: 110, glide: 0.05, dur: 0.09, vol: 0.12 * g, attack: 0.003 });
-    const send = echo(this, 0.32);
-    fm(this, { f, ratio: 3, index: 1.1 * bright * jit(0.1), idur: 0.16, t: 0.008, dur: 0.6, vol: 0.16 * g * soft(f), send });
+    const out = bus(this, { pan: run ? (i % 2 ? 0.2 : -0.2) : 0, wet: LINK_WET, verb: LINK_VERB });
+    fm(this, { f, ratio: 3, index: 1.1 * bright * jit(0.1), idur: 0.16, t: 0.008, dur: 0.6, vol: 0.16 * g * soft(f), out });
     const f2 = this.midi(deg(i + (Math.random() < 0.5 ? 2 : 3)));
-    osc(this, { f: f2, t: 0.06, dur: 0.45, vol: 0.065 * g * soft(f2), attack: 0.006, send });
-    if (big) fm(this, { f: f * 2, ratio: 3.5, index: 0.8 * bright, idur: 0.35, t: 0.16, dur: 1.5, vol: 0.075 * soft(f * 2), attack: 0.006, send });
+    osc(this, { f: f2, t: 0.06, dur: 0.45, vol: 0.065 * g * soft(f2), attack: 0.006, out });
+    if (big) fm(this, { f: f * 2, ratio: 3.5, index: 0.8 * bright, idur: 0.35, t: 0.16, dur: 1.5, vol: 0.075 * soft(f * 2), attack: 0.006, out });
   }
   wrong() {
     this.tone({ f: 220, f2: 150, type: 'square', dur: 0.12, vol: 0.07 });

@@ -1370,6 +1370,13 @@ sake, and cheap enough for phones.
   long chain sparkle without piercing (the old top notes reached nearly 5 kHz); the figure now builds only gently in
   loudness as it fills. On the first figure a soft bell an octave up rings out as the numbers merge.
 
+- **The blocks and links in the room.** Both now sit in the world's shared reverb. A link's notes ring into the
+  room with a lighter echo than before, so in the big rooms (the Frost Isles, the starfall, the moon, the Keeper's
+  Isle) their tail blooms a little and fades before the next link, while in the close ones (the farm, the cove) it
+  stays short; a chain's notes step a little from one side to the other as they climb. The blocks' main knock and
+  the toss's air are heard only faintly in the room, enough to place them, not to make them ring. The links' echo
+  now follows the effects' volume (it went straight into the echo, so at a low effects volume it stayed as loud).
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a
