@@ -976,12 +976,14 @@ export class Game {
         this.expressLinks = 0;
         this.expressCharges++;
         this.events.express?.(this.expressCharges, true);
+        this.audio.charge?.('express');
         if (!this.expressTold) { this.expressTold = true; this.events.kubo?.(t(this.input.mobile ? 'kubo.express.touch' : 'kubo.express.desk')); }
       }
       if (this.stageCount > 1 && this.magnetCharges < TOOLS.magnet.max && ++this.magnetLinks >= TOOLS.magnet.every) {
         this.magnetLinks = 0;
         this.magnetCharges++;
         this.events.magnet?.(this.magnetCharges, true);
+        this.audio.charge?.('magnet');
         if (!this.magnetTold) { this.magnetTold = true; this.events.kubo?.(t(this.input.mobile ? 'kubo.magnet.touch' : 'kubo.magnet.desk')); }
       }
       const fr = this.placedCount / this.voxels.length;
@@ -1502,8 +1504,9 @@ export class Game {
     const ring = lift ? null : this.rings.find(z => Math.hypot(this.player.pos.x - z.x, this.player.pos.z - z.z) < z.r);
     if (ring) lift = { maxY: ring.top };
     if (this.liftR && !this.liftTold && !this.roaming && this.onIsland && (lift || this.islandT > 8)) { this.liftTold = true; this.events.tipOnce?.('lift', t(this.input.mobile ? 'kubo.lift.touch' : 'kubo.lift')); }
-    const px = this.player.pos.x, pz = this.player.pos.z;
+    const px = this.player.pos.x, pz = this.player.pos.z, floated = this.player.floating;
     this.player.update(dt, this.input, look, this.colliders, this.world, lift);
+    if (this.player.floating && !floated) this.audio.updraft?.();
     if (this.tutorial) this.updateTutorial(dt, look, Math.hypot(this.player.pos.x - px, this.player.pos.z - pz));
     if (this.liftFx) this.liftFx.update(dt, this.t, !!lift && !ring, this.player.floating && !ring);
     for (const z of this.rings) z.fx.update(dt, this.t, z === ring, z === ring && this.player.floating);

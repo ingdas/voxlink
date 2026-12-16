@@ -372,4 +372,30 @@ export class Moments {
     [0, 4, 7].forEach((d, i) => note(this, { f: this.midi(r + d), index: 0, t: 0.05 + i * 0.035, attack: 0.06, dur: 1.3 - i * 0.1, vol: 0.027 * g, out }));
     note(this, { f: this.midi(r + 12), ratio: 2, index: 0.5, idur: 0.25, t: 0.17, attack: 0.05, dur: 1.2, vol: 0.021 * g, out });
   }
+
+  // ---- floating up, and tools charged ----
+  // floating up in an updraft (the Keeper's beside a tall figure, a breeze ring beside a tall thing): a soft breath
+  // of warm air rising under you, and two faint glints climbing with the sparkles; at most once a second or so (a
+  // float is often several presses of jump), and soft, since a tall figure is built floating
+  updraft() {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const now = c.currentTime;
+    if (now - (this.updraftT ?? -9) < 1.2) return;
+    this.updraftT = now;
+    const p = jit(0.06), g = lvl(1), n = scale(this.world, 86, 100);
+    air(this, { dur: 1.1, vol: 0.1 * g, freq: 320 * p, f2: 1000 * p, q: 1.4, attack: 0.3 });
+    const i = 1 + Math.floor(Math.random() * 2);
+    note(this, { f: this.midi(n[i]), index: 0, t: 0.15, dur: 0.4, vol: 0.018 * g, attack: 0.01 });
+    note(this, { f: this.midi(n[i + 2]), index: 0, t: 0.3, dur: 0.5, vol: 0.015 * g, attack: 0.01 });
+  }
+  // a tool charge earned by building (every so many links: kind 'magnet' or 'express'), as its button pops: a tiny
+  // bright "ting-ting" just after the link, in the world's key round C6: up a fourth onto its root for the magnet, up
+  // a fifth from it for Kubo Express
+  charge(kind = 'magnet') {
+    const key = KEY[this.world] ?? 0, r = 84 + ((key + 6) % 12) - 6, [x, y] = kind === 'express' ? [0, 7] : [-5, 0], g = lvl(1);
+    const out = bus(this, { verb: 0.1 });
+    if (!out) return;
+    note(this, { f: this.midi(r + x), ratio: 2, index: 0.5, idur: 0.04, t: 0.2, dur: 0.25, vol: 0.026 * g, attack: 0.003, out });
+    note(this, { f: this.midi(r + y), ratio: 2, index: 0.5, idur: 0.05, t: 0.28, dur: 0.4, vol: 0.026 * g, attack: 0.003, out });
+  }
 }

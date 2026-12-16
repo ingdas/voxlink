@@ -1503,6 +1503,13 @@ sake, and cheap enough for phones.
   Keeper's Isle has no room to spare. Stepping onto a figure's island got no phrase of its own after all: Kubo
   usually has something to say there (the island's story the first time, what's left to earn on a finished one),
   and a finished figure already greets you.
+- **Floating up, and tools earned.** Floating up in an updraft (the Keeper's beside a tall figure, or a breeze
+  ring beside a tall thing) is a soft breath of warm air rising under you, with two faint glints climbing in the
+  world's key as the sparkles do; it was silent. It is soft, about as loud as a spark's breeze, and comes at most
+  once a second or so, because a tall figure is built floating and a float is often several presses of jump. A
+  Magnet or Kubo Express charge earned by building (every 12 and 20 links) is a tiny bright "ting-ting" just after
+  the link as its button pops, up a fourth onto the key's root for the magnet and up a fifth from it for Express;
+  it was silent too. A charge from a spark has none, since the spark has its own.
 
 ### Ambience
 
