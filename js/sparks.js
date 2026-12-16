@@ -110,18 +110,55 @@ export function sparkSpots(world, seed, footR) {
   return spots;
 }
 
-// a little star with six points: three stretched octahedra
-let starGeo = null;
-function starGeometry() {
-  if (starGeo) return starGeo;
+// a little star with six points (three stretched octahedra), pale and warm at its middle and deepening to each tip
+// (body: the tips, light: the middle), one geometry per colour, cached
+const starGeos = new Map();
+function starGeometry(body, light) {
+  const key = body + ':' + light;
+  if (starGeos.has(key)) return starGeos.get(key);
   const arms = [[0.1, 0.4, 0.1], [0.3, 0.1, 0.1], [0.1, 0.1, 0.3]].map(s => new THREE.OctahedronGeometry(1).scale(...s));
-  const pos = new Float32Array(arms.reduce((n, g) => n + g.attributes.position.array.length, 0));
+  const pos = new Float32Array(arms.reduce((n, g) => n + g.attributes.position.array.length, 0)), col = new Float32Array(pos.length);
   let o = 0;
   for (const g of arms) { pos.set(g.attributes.position.array, o); o += g.attributes.position.array.length; g.dispose(); }
-  starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  starGeo.computeVertexNormals();
-  return starGeo;
+  const mid = new THREE.Color(light).lerp(new THREE.Color(0xffffff), 0.25), tip = new THREE.Color(body), C = new THREE.Color();
+  for (let i = 0; i < pos.length; i += 3) {
+    const t = Math.min(1, Math.hypot(pos[i], pos[i + 1], pos[i + 2]) / 0.3);
+    C.copy(mid).lerp(tip, t * t * (3 - 2 * t)).toArray(col, i);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  starGeos.set(key, g);
+  return g;
+}
+// a glint: four thin rays of light crossing over the spark (a canvas, cached)
+let flareTex = null;
+function flareTexture() {
+  if (flareTex) return flareTex;
+  const N = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d');
+  g.translate(N / 2, N / 2);
+  for (const [a, l] of [[0, 1], [Math.PI / 2, 1], [Math.PI / 4, 0.55], [-Math.PI / 4, 0.55]]) {
+    g.save(); g.rotate(a);
+    const gr = g.createLinearGradient(-N / 2, 0, N / 2, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, `rgba(255,255,255,${l})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(-N / 2 * l, 0); g.lineTo(0, -2.2); g.lineTo(N / 2 * l, 0); g.lineTo(0, 2.2); g.closePath(); g.fill();
+    g.restore();
+  }
+  flareTex = new THREE.CanvasTexture(cv);
+  return flareTex;
+}
+
+// motes of light circling a spark: on a tilted ring each at its own radius and height (the ring turns in update)
+function moteGeometry() {
+  const n = 6, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + (i % 2) * 0.4, r = 0.46 + (i % 3) * 0.06; pos.set([Math.cos(a) * r, Math.sin(a * 2) * 0.08 + (i % 2 ? 0.05 : -0.05), Math.sin(a) * r], i * 3); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return g;
 }
 
 const easeBack = t => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
@@ -137,17 +174,29 @@ export class Sparks {
     this.items = spots.map((s, k) => {
       const old = !!(pale & (1 << k)), green = !!(mint & (1 << k));
       const [body, glow, light] = green ? (old ? [0xd4f2e4, 0x6fbf9c, 0xc4f0dc] : [0x4be3a0, 0x12a86a, 0x9ff2cc]) : old ? [0xcfe6ff, 0x6f9fd8, 0xbfe0ff] : [0xffd23f, 0xff9d00, 0xffdf80];
-      const star = new THREE.Mesh(starGeometry(), toon(body, { emissive: glow, emissiveIntensity: 0.55 }));
+      const star = new THREE.Mesh(starGeometry(body, light), toon(0xffffff, { vertexColors: true, emissive: glow, emissiveIntensity: 0.55 }));
       glows(star);
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: sharedDot(), color: light, transparent: true, opacity: 0.26, depthWrite: false, blending: THREE.AdditiveBlending }));
+      // a wide soft halo and a tighter brighter one round the core
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: sharedDot(), color: light, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
       halo.layers.set(LAYER_OVERLAY);
       halo.scale.setScalar(1.5);
+      const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: sharedDot(), color: light, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }));
+      core.layers.set(LAYER_OVERLAY);
+      core.scale.setScalar(0.5);
+      const flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: light, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      flare.layers.set(LAYER_OVERLAY);
+      flare.scale.setScalar(1.25);
+      const motes = new THREE.Points(moteGeometry(), new THREE.PointsMaterial({ map: sharedDot(), color: light, size: 0.11, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+      motes.layers.set(LAYER_OVERLAY);
+      motes.rotation.x = 0.35 + k * 0.3;
+      const spin = new THREE.Group();
+      spin.add(motes);
       const g = new THREE.Group();
-      g.add(star, halo);
+      g.add(star, halo, core, flare, spin);
       g.position.set(s.x, s.y, s.z);
       g.visible = !(gone & (1 << k));
       this.group.add(g);
-      return { k, g, star, halo, live: g.visible, born: 0.35 + k * 0.22, caught: -1, from: new THREE.Vector3(), ph: k * 2.1, twinkle: Math.random() };
+      return { k, g, star, halo, core, flare, motes, spin, live: g.visible, born: 0.35 + k * 0.22, caught: -1, from: new THREE.Vector3(), ph: k * 2.1, twinkle: Math.random() };
     });
     scene.add(this.group);
   }
@@ -165,6 +214,11 @@ export class Sparks {
       it.star.rotation.y = t * 1.6 + it.ph;
       it.star.rotation.z = Math.sin(t * 1.1 + it.ph) * 0.25;
       const pulse = 1 + Math.sin(t * 3.2 + it.ph) * 0.08;
+      it.spin.rotation.y = -t * 1.3 - it.ph;
+      // the glint turns slowly and swells and fades in its own time
+      it.flare.material.rotation = t * 0.35 + it.ph;
+      it.flare.material.opacity = 0.3 + 0.3 * Math.max(0, Math.sin(t * 1.7 + it.ph * 1.3));
+      it.motes.rotation.z = Math.sin(t * 0.7 + it.ph) * 0.2;
       if (it.caught >= 0) {
         // caught: it darts into your hands and is gone
         it.caught += dt / 0.2;
@@ -172,12 +226,18 @@ export class Sparks {
         if (player) it.g.position.lerpVectors(it.from, player.pos, k * k).setY(THREE.MathUtils.lerp(it.from.y, player.pos.y + 1.1, k * k));
         it.star.scale.setScalar((1 - k * 0.7) * 1.25);
         it.halo.scale.setScalar(1.5 + k * 2);
+        it.core.scale.setScalar(0.5 * (1 - k * 0.5));
+        it.flare.scale.setScalar(1.25 * (1 + k));
+        it.spin.scale.setScalar(1 + k * 1.5);
         if (k >= 1) { it.g.visible = false; onCatch?.(it.k); }
         continue;
       }
       it.g.position.set(s.x, s.y + Math.sin(t * 1.9 + it.ph) * 0.12, s.z);
       it.star.scale.setScalar(grow * pulse);
       it.halo.scale.setScalar(grow * (1.5 + Math.sin(t * 3.2 + it.ph) * 0.2));
+      it.core.scale.setScalar(grow * (0.5 + Math.sin(t * 3.2 + it.ph) * 0.05));
+      it.spin.scale.setScalar(grow);
+      it.flare.scale.setScalar(grow * 1.25);
       if ((it.twinkle -= dt) <= 0 && grow > 0.5) { it.twinkle = 0.25 + Math.random() * 0.45; sparkle?.(it.g.position); }
       if (!player || !it.live || it.born > -0.3) continue;
       const p = player.pos, y = it.g.position.y;
@@ -188,6 +248,6 @@ export class Sparks {
 
   dispose() {
     this.scene.remove(this.group);
-    for (const it of this.items) { it.star.material.dispose(); it.halo.material.dispose(); }
+    for (const it of this.items) { it.star.material.dispose(); it.halo.material.dispose(); it.core.material.dispose(); it.flare.material.dispose(); it.motes.material.dispose(); it.motes.geometry.dispose(); }
   }
 }

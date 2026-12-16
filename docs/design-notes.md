@@ -972,3 +972,8 @@ islands against the build before each change.
   gold within and pale blue at the rim. The moon has soft dark seas and craters of every size, each with a dark floor
   and a rim lit on one side (`buildSky`, `planetBands`, `ringBands`, `craterTexture` in `js/world-sky.js`). The
   stars lie where they did.
+- **The sparks.** Each spark's star is pale and warm at its middle and deepens to each of its six points, lit from
+  within as before. A tighter, brighter glow sits round its middle inside the wide halo, and a glint of four thin rays
+  crosses over it, turning slowly and swelling and fading in its own time. Six motes of light circle it on a tilted
+  ring, and they fly apart with it when you catch it (`starGeometry`, `flareTexture`, `moteGeometry` in
+  `js/sparks.js`). Found-before, pale and mint sparks keep their colours.
