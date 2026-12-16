@@ -3,8 +3,8 @@
 // mushrooms, an ancient oak, a wreck…). A world's islands get its moods in campaign order, so no two match.
 // The layout calls W.landmark() before its trees and rocks, so they grow around the landmark.
 import * as THREE from 'three';
-import { GEO, bevelBox, wedgeGeo, torusGeo, menhirGeo, ivyLeaf, wave3, seeded, smoothNormals } from './world-kit.js';
-import { shade, mix, footTint, capTint, leafTint, capOf, igloo as buildIgloo, shipwreck, barrel } from './world-props.js';
+import { GEO, bevelBox, wedgeGeo, torusGeo, menhirGeo, ivyLeaf, wave3, seeded, smoothNormals, Lumps } from './world-kit.js';
+import { shade, mix, footTint, capTint, leafTint, crownTint, capOf, igloo as buildIgloo, shipwreck, barrel } from './world-props.js';
 
 // tint: theme colour overrides; trees / rocks: multipliers on the layout's counts; fruit: colour of fruit in
 // round trees; o: options for the landmark
@@ -287,6 +287,46 @@ function skirtGeo(r0, cr, seg, ph) {
   }
   g.deleteAttribute('uv'); g.deleteAttribute('normal');
   return outward(g, 60);
+}
+// ----- the ancient oak's parts -----
+// a tube along the points that narrows from r0 to r1 (a root, a bough, a twig), smooth-shaded
+function limbGeo(pts, r0, r1, nr = 7, nt = 10) {
+  const curve = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(curve, nt, 1, nr, false), p = g.attributes.position;
+  const c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i <= nt; i++) {
+    curve.getPointAt(i / nt, c);
+    const r = r0 + (r1 - r0) * (i / nt) ** 0.85;
+    for (let j = 0; j <= nr; j++) { const q = i * (nr + 1) + j; v.fromBufferAttribute(p, q).sub(c).multiplyScalar(r).add(c); p.setXYZ(q, v.x, v.y, v.z); }
+  }
+  g.deleteAttribute('uv'); g.deleteAttribute('normal');
+  return outward(g, 70);
+}
+// the oak's trunk, H high: buttresses swelling out at its foot towards each root (angles `roots`), a little
+// gnarled and twisting on its way up, rounding off at the top where the boughs leave it
+function trunkGeo(s, H, roots, nr, nt) {
+  const pos = [], rows = [];
+  for (let i = 0; i <= nt; i++) {
+    const t = (i / nt) ** 1.3, y = t * H - (i === 0 ? 0.05 : 0);
+    const R = s * (0.6 - 0.2 * t) * (t > 0.86 ? Math.sqrt(Math.max(0.02, 1 - ((t - 0.86) / 0.14) ** 2)) : 1);
+    const B = t < 0.3 ? s * 0.62 * (1 - t / 0.3) ** 2.2 : 0, tw = t * 0.5;
+    const row = [];
+    for (let j = 0; j <= nr; j++) {
+      const a = (j / nr) * Math.PI * 2;
+      let r = R * (1 + 0.06 * Math.sin(3 * a + t * 5) + 0.04 * Math.sin(7 * a - t * 3));
+      for (const ra of roots) r += B * Math.max(0, Math.cos(a - ra - tw)) ** 6;
+      row.push([Math.sin(a) * r + s * 0.1 * t * t, y, Math.cos(a) * r]);
+    }
+    rows.push(row);
+  }
+  for (let i = 0; i < nt; i++) for (let j = 0; j < nr; j++) {
+    const a = rows[i][j], b = rows[i][j + 1], c = rows[i + 1][j + 1], d = rows[i + 1][j];
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  const top = [s * 0.1, H + 0.02, 0];
+  for (let j = 0; j < nr; j++) pos.push(...rows[nt][j], ...rows[nt][j + 1], ...top);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return outward(g, 65);
 }
 const stoneOf = (W, o) => o.stone ?? W.T.rock;
 // a standing stone's weathering: its stone a shade lighter and darker in broad patches, darker at the foot, moss
@@ -597,51 +637,130 @@ const BUILD = {
     }
   },
 
-  // an ancient tree: a thick trunk with a hollow, big roots, boughs reaching into a huge crown of leafy lumps
-  // (bare: winter boughs with snow on them; fruit from the mood); on a green island a swing hangs from a bough
+  // an ancient tree: a thick, gnarled trunk swelling into buttresses at its foot, roots snaking off into the grass,
+  // a hollow with a lip of bark and a few burls; boughs curving up and out into a huge round crown of leafy puffs,
+  // one shape darker in its folds, sprays of leaves lying on it (bare: boughs forking into twigs, snow lying along
+  // them where it snows; fruit from the mood, hanging on stalks); on a green island a swing hangs from a low bough
+  // on knotted ropes, fallen leaves in the grass
   oak(W, L, o) {
-    const T = W.T, s = 1.35, d = W.drng, bark = footTint(0.72, 1.05);
-    L.p(GEO.taper(10, 0.6), T.trunk, 0, 1.95 * s, 0, { sx: 0.66 * s, sy: 3.9 * s, sz: 0.66 * s, tint: bark });
-    for (let k = 0; k < 5; k++) {
-      const a = k * 1.256 + W.rng() * 0.4;
-      L.p(GEO.cone(6), shade(T.trunk, 0.82), Math.sin(a) * 0.72 * s, 0.34, Math.cos(a) * 0.72 * s, { sx: 0.3 * s, sy: 1.5, sz: 0.3 * s, ry: a, rx: 2.0 });
+    const T = W.T, s = 1.35, d = W.drng, low = W.quality === 'low', H = 4.7 * s;
+    const e = seeded(((W.seed | 0) * 7919) ^ (Math.round(L.x * 97) * 131) ^ Math.round(L.z * 89) ^ 0x0a4c);
+    const [cx, cz] = L.at(0, 0), up = new THREE.Vector3(), snowy = T.step === 'snow', moss = new THREE.Color(capOf(T).color), white = new THREE.Color(0xffffff);
+    const green = T.step === 'grass';
+    // bark: darker towards the foot, in furrows that twist up the trunk, moss on its shady side near the ground, snow
+    // on what faces up where it snows
+    const bark = (p, n, c) => {
+      const y = (p.y - L.y) / L.k, ph = Math.atan2(p.x - cx, p.z - cz);
+      c.multiplyScalar((0.7 + 0.34 * Math.min(1, Math.max(0, y) / 4)) * (0.9 + 0.1 * Math.sin(ph * 5 + y * 0.9)));
+      if (green && y < 1.6) { const m = (1.6 - y) / 1.6 * Math.max(0, -Math.cos(ph - 0.6)) - 0.25; if (m > 0) c.lerp(moss, Math.min(0.55, m * 1.4)); }
+      if (snowy && n.y > 0.42) c.lerp(white, Math.min(1, (n.y - 0.42) / 0.15));
+    };
+    const roots = [];
+    for (let k = 0; k < 5; k++) roots.push(k * 1.256 + W.rng() * 0.4);
+    L.own(trunkGeo(s, H, roots, low ? 12 : 22, low ? 8 : 16), T.trunk, 0, 0, 0, { tint: bark });
+    // roots snaking off from each buttress, down into the ground
+    for (const a of roots) {
+      const sx = Math.sin(a), sz = Math.cos(a), len = (1.25 + e() * 0.5) * s, wob = (e() - 0.5) * 0.5;
+      const pts = [0.45, 0.75, 1.05, 1.4].map((f, i) => {
+        const r = s * 0.55 + (len - s * 0.55) * (i / 3), aa = a + wob * (i / 3) ** 2;
+        return new THREE.Vector3(Math.sin(aa) * r, [0.55, 0.32, 0.16, -0.06][i] * s, Math.cos(aa) * r);
+      });
+      L.own(limbGeo(pts, 0.3 * s, 0.06 * s, low ? 5 : 8, low ? 5 : 9), shade(T.trunk, 0.92), 0, 0, 0, { tint: bark });
     }
-    // a hollow facing the pedestal, and a knot or two
-    L.p(GEO.ico(), 0x3a2a24, 0, 1.5 * s, 0.56 * s, { sx: 0.2 * s, sy: 0.3 * s, sz: 0.08 });
-    L.p(GEO.ico(), shade(T.trunk, 0.8), 0.42 * s, 2.3 * s, 0.36 * s, { sx: 0.1 * s, sy: 0.12 * s, sz: 0.06 });
-    // boughs
+    // a hollow facing the pedestal, with a lip of bark round it, and a few burls
+    L.p(GEO.ball(1), 0x2a1d18, 0, 1.5 * s, 0.5 * s, { sx: 0.2 * s, sy: 0.32 * s, sz: 0.1 * s });
+    L.p(torusGeo(1, 0.22, low ? 4 : 6, low ? 10 : 16), shade(T.trunk, 1.08), 0, 1.5 * s, 0.54 * s, { sx: 0.23 * s, sy: 0.35 * s, sz: 0.3 * s, rx: -0.12, tint: bark });
+    for (const [ba, by, bs] of [[0.85, 2.3, 0.1], [-1.9, 1.1, 0.13], [2.6, 3.0, 0.09]]) {
+      const r = s * (0.6 - 0.2 * (by * s) / H) * 0.98;
+      L.p(GEO.bead(), shade(T.trunk, 0.9), Math.sin(ba) * r, by * s, Math.cos(ba) * r, { sx: bs * s, sy: bs * 1.2 * s, sz: bs * 0.6 * s, ry: ba, tint: bark });
+      if (!low) L.p(torusGeo(1, 0.3, 4, 10), shade(T.trunk, 0.75), Math.sin(ba) * (r + bs * 0.35 * s), by * s, Math.cos(ba) * (r + bs * 0.35 * s), { sx: bs * 0.55 * s, sy: bs * 0.7 * s, sz: bs * 0.6 * s, ry: ba });
+    }
+    // boughs, curving up and out, each forking once (twice more, into twigs, when bare)
+    const tips = [];
+    const fork = (from, dir, len, r0, depth) => {
+      const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar((e() - 0.5) * 0.5);
+      const a = from.clone().addScaledVector(dir, len * 0.5).add(side).add(up.set(0, len * 0.08, 0));
+      const b = from.clone().addScaledVector(dir, len).add(side.multiplyScalar(0.6)).add(up.set(0, len * 0.18, 0));
+      L.own(limbGeo([from, a, b], r0, r0 * 0.55, low ? 5 : depth ? 5 : 8, low ? 4 : depth ? 5 : 9), shade(T.trunk, 0.96), 0, 0, 0, { tint: bark });
+      tips.push(b);
+      if (depth >= (o.bare ? (low ? 2 : 3) : 0)) return;
+      const nd = b.clone().sub(a).normalize();
+      for (const turn of [-0.55, 0.5]) {
+        const dd = nd.clone().applyAxisAngle(up.set(0, 1, 0), turn + (e() - 0.5) * 0.3); dd.y += 0.25; dd.normalize();
+        fork(b, dd, len * (0.6 + e() * 0.12), r0 * 0.5, depth + 1);
+      }
+    };
     for (let k = 0; k < 4; k++) {
-      const a = k * 1.57 + 0.4;
-      L.p(GEO.taper(6, 0.5), shade(T.trunk, 0.94), Math.sin(a) * 1.0 * s, 3.85 * s, Math.cos(a) * 1.0 * s, { sx: 0.2 * s, sy: 2.4 * s, sz: 0.2 * s, ry: a, rx: 0.85 });
+      const a = k * 1.57 + 0.4, dir = new THREE.Vector3(Math.sin(a) * 0.72, 0.7, Math.cos(a) * 0.72).normalize();
+      fork(new THREE.Vector3(Math.sin(a) * 0.25 * s, (3.55 + k * 0.12) * s, Math.cos(a) * 0.25 * s), dir, 2.2 * s, 0.24 * s, 0);
     }
     if (o.bare) {
-      for (let k = 0; k < 4; k++) {
-        const a = k * 1.57 + 0.4;
-        // twigs off each bough, and snow lying along it
-        for (let j = 0; j < 2; j++) L.p(GEO.taper(5, 0.4), shade(T.trunk, 0.94), Math.sin(a) * (1.3 + j * 0.5) * s, (4.3 + j * 0.35) * s, Math.cos(a) * (1.3 + j * 0.5) * s, { sx: 0.07 * s, sy: 1.1 * s, sz: 0.07 * s, ry: a + (j ? 0.9 : -0.9), rx: 0.5 });
-        L.p(GEO.mound(), 0xffffff, Math.sin(a) * 1.5 * s, 4.52 * s, Math.cos(a) * 1.5 * s, { sx: 0.34 * s, sy: 0.13, sz: 0.24 * s, ry: a });
-        L.p(GEO.mound(), 0xffffff, Math.sin(a) * 0.95 * s, 3.98 * s, Math.cos(a) * 0.95 * s, { sx: 0.26 * s, sy: 0.1, sz: 0.2 * s, ry: a });
-      }
-      L.p(GEO.dome(), 0xffffff, 0, 3.88 * s, 0, { sx: 0.42 * s, sy: 0.14, sz: 0.42 * s });
+      if (snowy) for (const [i, p] of tips.entries()) if (i % 3 === 1 && !low) L.p(GEO.bead(), 0xffffff, p.x, p.y + 0.03, p.z, { sx: 0.12, sy: 0.05, sz: 0.1, ry: e() * 6 });
+      if (snowy) L.p(GEO.dome(), 0xffffff, s * 0.1, H - 0.08, 0, { sx: 0.34 * s, sy: 0.1, sz: 0.34 * s });
     } else {
-      const leaf = () => pick(W, T.leaves);
-      const kind = o.glowLeaves ? 'glow' : 'solid', tint = o.glowLeaves ? null : leafTint();
-      L.p(GEO.lump(0), leaf(), 0, 5.4 * s, 0, { sx: 2.45 * s, sy: 1.7 * s, sz: 2.45 * s, ry: W.rng() * 3, kind, tint });
+      // the crown: puffs where the old lumps were, smooth and round, each its own shade, darker in the folds
+      const leaf = () => pick(W, T.leaves), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
+      const kind = o.glowLeaves ? 'glow' : 'solid', crown = new Lumps(0.45), puffs = [];
+      const puff = (k, c, x, y, z, rx, ry, rr, yaw, detail) => {
+        crown.add(k, M.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, yaw, 0)), S.set(rx, ry, rr)), c, low ? 1 : detail);
+        puffs.push([new THREE.Vector3(x, y, z), Math.min(rx, ry, rr), c]);
+      };
+      const c0 = leaf();
+      puff(0, c0, 0, 5.4 * s, 0, 2.45 * s, 1.7 * s, 2.45 * s, W.rng() * 3, 3);
       for (let k = 0; k < 5; k++) {
         const a = k * 1.256 + W.rng() * 0.5;
         const c = leaf();
-        L.p(GEO.lump(k + 1), c, Math.sin(a) * 1.9 * s, (4.4 + W.rng() * 0.8) * s, Math.cos(a) * 1.9 * s, { sx: 1.45 * s, sy: 1.1 * s, sz: 1.45 * s, ry: W.rng() * 3, kind, tint });
-        if (W.mood.fruit) for (let f = 0; f < 3; f++) L.p(GEO.ico(), W.mood.fruit, Math.sin(a + f) * 2.6 * s, (3.9 + W.rng()) * s, Math.cos(a + f) * 2.6 * s, { sx: 0.16, sy: 0.16, sz: 0.16 });
-        // smaller lumps between the big ones, and tufts on top
+        puff(k + 1, c, Math.sin(a) * 1.9 * s, (4.4 + W.rng() * 0.8) * s, Math.cos(a) * 1.9 * s, 1.45 * s, 1.1 * s, 1.45 * s, W.rng() * 3, 3);
+        if (W.mood.fruit) for (let f = 0; f < 3; f++) {
+          const fx = Math.sin(a + f) * 2.6 * s, fy = (3.9 + W.rng()) * s, fz = Math.cos(a + f) * 2.6 * s;
+          L.p(GEO.cyl(4), 0x6b4a2a, fx, fy + 0.13, fz, { sx: 0.012, sy: 0.16, sz: 0.012 });
+          L.p(GEO.bead(), W.mood.fruit, fx, fy, fz, { sx: 0.16, sy: 0.15, sz: 0.16, tint: leafTint() });
+        }
+        // smaller puffs between the big ones, and tufts on top
         const b = a + 0.63, cc = new THREE.Color(c).offsetHSL(0, 0, k % 2 ? 0.04 : -0.04).getHex();
-        L.p(GEO.lump(k + 2), cc, Math.sin(b) * 2.35 * s, (4.9 + d() * 0.7) * s, Math.cos(b) * 2.35 * s, { sx: 0.9 * s, sy: 0.72 * s, sz: 0.9 * s, ry: d() * 6, kind, tint });
-        if (k < 3) L.p(GEO.lump(k), cc, Math.sin(b * 2) * 1.1 * s, (6.55 + d() * 0.3) * s, Math.cos(b * 2) * 1.1 * s, { sx: 0.95 * s, sy: 0.7 * s, sz: 0.95 * s, ry: d() * 6, kind, tint });
+        puff(k + 2, cc, Math.sin(b) * 2.35 * s, (4.9 + d() * 0.7) * s, Math.cos(b) * 2.35 * s, 0.9 * s, 0.72 * s, 0.9 * s, d() * 6, 2);
+        if (k < 3) puff(k, cc, Math.sin(b * 2) * 1.1 * s, (6.55 + d() * 0.3) * s, Math.cos(b * 2) * 1.1 * s, 0.95 * s, 0.7 * s, 0.95 * s, d() * 6, 2);
       }
-      // a swing from the bough that faces the pedestal
-      if (T.step === 'grass' && !o.glowLeaves) {
-        for (const e of [-1, 1]) L.p(GEO.cyl(5), 0xd9c49a, 1.25 + e * 0.28, 2.6, 1.75, { sx: 0.02, sy: 3.3, sz: 0.02 });
-        L.p(GEO.box(), 0xb07a50, 1.25, 0.95, 1.75, { sx: 0.74, sy: 0.06, sz: 0.26 });
+      // the underside billows in two more
+      for (let k = 0; k < 2; k++) { const a = e() * 6.283; puff(k + 3, c0, Math.sin(a) * 1.0 * s, 4.15 * s, Math.cos(a) * 1.0 * s, 1.2 * s, 0.75 * s, 1.2 * s, e() * 6, 2); }
+      // and fills out round its shoulders, so the whole reads as one great round crown
+      for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.8 + (e() - 0.5) * 0.4; puff(k, puffs[1 + (k % 5)][2], Math.sin(a) * 1.75 * s, (5.95 + e() * 0.3) * s, Math.cos(a) * 1.75 * s, 1.15 * s, 0.85 * s, 1.15 * s, e() * 6, 2); }
+      const R = 2.9 * s * L.k, C = new THREE.Vector3(cx, L.y + 5.3 * s * L.k, cz);
+      L.own(crown.geometry(), 0xffffff, 0, 0, 0, { kind, tint: o.glowLeaves ? null : crownTint(C, R) });
+      // sprays of leaves lying on the big puffs, lighter the higher they sit (no ink round them)
+      if (!low && !o.glowLeaves) for (const [pc, pr, pcol] of puffs) for (let k = 0; k < 3; k++) {
+        const la = e() * 6.283, el = 0.2 + e() * 1.2, hex = new THREE.Color(pcol).offsetHSL(-0.02, 0.06, 0.06 + el * 0.05).getHex();
+        const dir = new THREE.Vector3(Math.cos(la) * Math.cos(el), Math.sin(el), Math.sin(la) * Math.cos(el));
+        const p = crown.surface(pc, dir, 0.03);
+        if (p.distanceTo(pc) > pr * 1.5) continue;
+        for (let f = 0; f < 3; f++) {
+          const q = p.clone().addScaledVector(dir, 0.02);
+          L.p(GEO.leaf(), hex, q.x + (f - 1) * 0.12 * Math.sin(la), q.y + (f === 1 ? 0.05 : 0), q.z - (f - 1) * 0.12 * Math.cos(la),
+            { sx: 0.14 * s, sy: 0.26 * s, sz: 0.14 * s, ry: Math.atan2(dir.x, dir.z), rx: -el, rz: (f - 1) * 0.6 + e() * 0.4, kind: 'fx' });
+        }
       }
+      // a swing from a low bough that reaches out over it, on ropes knotted round the bough and under the seat
+      if (green && !o.glowLeaves) {
+        const by = 4.25, rope = 0xd9c49a, wood = 0xb07a50;
+        L.own(limbGeo([new THREE.Vector3(0.2, 3.7, 0.3), new THREE.Vector3(0.8, 4.05, 1.05), new THREE.Vector3(1.3, by + 0.1, 1.78), new THREE.Vector3(1.75, by + 0.4, 2.35)], 0.2, 0.07, low ? 5 : 8, low ? 5 : 10),
+          shade(T.trunk, 0.96), 0, 0, 0, { tint: bark });
+        // (the seat lies along the bough, the ropes at its ends)
+        const ux = 0.55, uz = 0.83, yaw = Math.atan2(ux, uz);
+        for (const sd of [-1, 1]) {
+          const x = 1.25 + sd * 0.28 * ux, z = 1.75 + sd * 0.28 * uz, top = by + sd * 0.1;
+          L.p(GEO.cyl(5), rope, x, (0.98 + top) / 2, z, { sx: 0.02, sy: top - 0.98, sz: 0.02 });
+          if (!low) {
+            L.p(torusGeo(1, 0.3, 4, 10), rope, x, top + 0.1, z, { sx: 0.13, sy: 0.13, sz: 0.13, ry: yaw, rx: -0.35 });
+            L.p(GEO.bead(), shade(rope, 0.92), x, 1.06, z, { sx: 0.04, sy: 0.05, sz: 0.04 });
+          }
+        }
+        L.block(wood, 1.25, 0.95, 1.75, 0.74, 0.06, 0.26, { b: 0.02, ry: yaw - Math.PI / 2, tint: footTint(0.85, 1.05) });
+      }
+    }
+    // fallen leaves in the grass round its foot
+    if (!low && green && !o.bare && !o.glowLeaves) for (let k = 0; k < 18; k++) {
+      const a = e() * 6.283, r = (0.9 + e() * 2.2) * s;
+      L.p(GEO.leaf(), shade(pick({ rng: e }, T.leaves), 0.85 + e() * 0.25), Math.sin(a) * r, 0.03, Math.cos(a) * r, { sx: 0.14, sy: 0.22, sz: 0.14, rx: -Math.PI / 2 + (e() - 0.5) * 0.3, rz: e() * 6, kind: 'fx' });
     }
     L.skirt(0, 0, 0.95 * s);
     L.box(0, 0, 0.6 * s, 0.6 * s, 0, 4.5 * s, { sound: 'wood' });

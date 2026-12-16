@@ -811,6 +811,18 @@ islands against the build before each change.
   `stemGeo`, `skirtGeo` in `js/world-moods.js`) are vertex-coloured, so a toadstool is still a handful of shapes
   in the island's batches. Same heights, cap sizes, colours and colliders. Phones get coarser caps and stems, no
   gills (the underside is still pale) and fewer warts.
+- **The ancient oak** (seven islands, leafy, bare or glowing) has a trunk that is one gnarled shape now
+  (`trunkGeo`): it swells into buttresses at its foot, one towards each root, twists a little and rounds off where
+  the boughs leave it, its bark darker at the foot and in furrows that wind up it, moss on its shady side. Roots
+  snake off from the buttresses into the ground (`limbGeo`, tapering tubes), the hollow facing the pedestal has a
+  thick lip of bark round it, and a few burls ring the trunk. Boughs curve up and out into the crown, which is one
+  smooth shape of round leafy puffs (agent a's `Lumps`, darker in the folds, lighter where it faces the sky) where
+  the old lumps were, filled out round its shoulders and underneath so it reads as one great round crown, sprays of
+  leaves lying on it; fruit hangs on stalks. Bare, each bough forks three times into twigs, and where it snows the
+  snow lies along the top of every bough and root (the storm's bare oak has none now). On a green island the swing
+  hangs from a low bough of its own on ropes looped round it and knotted under a bevelled seat that lies along the
+  bough, and fallen leaves lie in the grass. Same collider. Phones get coarser shapes, two forks on bare boughs and
+  no sprays, rope loops or fallen leaves.
 
 ### Places, Kubo, the sky and the sea
 
