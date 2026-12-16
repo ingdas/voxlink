@@ -1482,3 +1482,13 @@ sake, and cheap enough for phones.
   four cores get rooms of 1.2 s at most: a big room dies away and darkens just as it does on a computer for its first
   second, by when it has fallen 30 dB, and then fades out over a few tenths of a second instead of lingering. The
   closer rooms were already that short and are unchanged, and so is everything on a computer.
+- **The music's instruments.** Each is now a small instrument rather than a bare tone. The pluck of the meadow, the
+  farm, the cliffs and the storm starts bright and mellows as it rings, like a plucked string. The bells of the Frost
+  islands, Frostwood and the Keeper's Isle strike with a shimmer of inharmonic overtones that dies within a few
+  tenths of a second, leaving a pure tone that rings on, the higher ones shorter, as small bells do. The reef's and
+  the cove's marimba is a round wooden bar with the soft tock of a mallet, the low bars ringing longer. Starfall's and
+  the moon's glass rises softly and shimmers slowly as it fades. Under them the chord pad breathes: it swells in over
+  the first third of each bar and eases back, and each chord flows into the next instead of starting afresh; in the
+  wide worlds an octave above it swells more slowly into the reverb. The bass is round, with a soft thumb at the start
+  and enough of its overtones that a phone can suggest it. Everything sits in the world's room, the long-ringing
+  voices further into it, and the music is as loud as it was.
