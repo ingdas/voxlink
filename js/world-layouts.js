@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -1443,9 +1443,40 @@ function farm(W) {
       put(W, GEO.box(), timber, px, 2.52, pz, { sx: 0.06, sy: 0.5, sz: 0.06 });
       putL(W, GEO.box(), shade(timber, 1.15), x + (Math.sin(sa) + Math.sin(sb)) * 0.635, 2.76, z + (Math.cos(sa) + Math.cos(sb)) * 0.635, { sx: 0.99, sy: 0.05, sz: 0.05, ry: (sa + sb) / 2 });
     }
-    put(W, GEO.cyl(8), shade(0xb8433d, 0.8), x, 4.22, z, { sx: 0.95, sy: 0.12, sz: 0.95 });
-    put(W, GEO.cone(8), 0xb8433d, x, 4.86, z, { sx: 1.3, sy: 1.3, sz: 1.3, tint: footTint(0.88, 1.06) });
-    put(W, GEO.ico(), 0xffd23f, x, 5.56, z, { sx: 0.09, sy: 0.09, sz: 0.09 });
+    // the cap: a dome of five courses of shingles, each lipping out over the one below (a stepped lathe, eight-sided
+    // as the tower is), on a timber curb, a gold finial; a boxed windshaft juts from its front for the sails, and a
+    // fantail on a frame behind it keeps them to the wind (it turns only when the wind does). Phones: three courses
+    const low = W.quality === 'low', capC = 0xb8433d, side = [Math.cos(a), -Math.sin(a)];
+    const at = (s0, up, o) => [x + side[0] * s0 + fx * o, up, z + side[1] * s0 + fz * o];
+    put(W, GEO.cyl(8), timber, x, 4.2, z, { sx: 0.98, sy: 0.12, sz: 0.98 });
+    {
+      const N = low ? 3 : 5, H = 1.3, Rb = 1.1, lip = 0.07, R = t => Rb * Math.pow(Math.cos(t * Math.PI / 2), 0.7), pts = [new THREE.Vector2(0.6, 0)];
+      for (let k = 0; k < N; k++) {
+        const t0 = k / N, t1 = (k + 1) / N;
+        pts.push(new THREE.Vector2(R(t0) + lip, H * t0), new THREE.Vector2(Math.max(0.001, R(t1)), H * t1 - (k < N - 1 ? 0.001 : 0)));
+      }
+      own(W, new THREE.LatheGeometry(pts, 8), capC, x, 4.24, z, { tint: footTint(0.86, 1.08) });
+      put(W, GEO.cyl(8), shade(timber, 0.85), x, 4.24 + H + 0.04, z, { sx: 0.07, sy: 0.12, sz: 0.07 });
+      put(W, GEO.ball(low ? 0 : 1), 0xffd23f, x, 4.24 + H + 0.18, z, { sx: 0.11, sy: 0.11, sz: 0.11 });
+    }
+    // (the windshaft's box: red under a little roof, white-trimmed round its mouth)
+    block(W, capC, ...at(0, 4.2, 1.05), 0.56, 0.5, 0.62, { b: 0.04, ry: a, tint: footTint(0.9, 1.04) });
+    for (const e of [-1, 1]) block(W, shade(capC, 0.85), ...at(e * 0.17, 4.52, 1.1), 0.4, 0.06, 0.6, { b: 0.02, ry: a, rz: -e * 0.5 });
+    block(W, 0xfff1dc, ...at(0, 4.2, 1.36), 0.4, 0.4, 0.05, { b: 0.015, ry: a });
+    // (the fantail: two struts out from the back of the cap to a wheel of six blades turned across the sails)
+    {
+      const c = at(0, 4.75, -1.55);
+      for (const e of [-1, 1]) {
+        const p0 = at(e * 0.14, 4.4, -0.85), p1 = at(e * 0.14, c[1], -1.55), mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
+        putL(W, GEO.box(), timber, ...mid, { sx: 0.06, sy: 0.06, sz: Math.hypot(0.7, c[1] - 4.4) + 0.06, ry: a, rx: -Math.atan2(c[1] - 4.4, -0.7) + Math.PI });
+      }
+      putL(W, GEO.cyl(8), shade(timber, 0.8), ...c, { sx: 0.05, sy: 0.36, sz: 0.05, ry: a, rz: Math.PI / 2 });
+      for (let j = 0; j < 6; j++) {
+        const th = j * Math.PI / 3 + 0.2, r = 0.25, p = [c[0] + fx * Math.sin(th) * r, c[1] + Math.cos(th) * r, c[2] + fz * Math.sin(th) * r];
+        putL(W, GEO.box(), j % 2 ? 0xfff8ec : 0xf3e6cf, ...p, { sx: 0.03, sy: 0.36, sz: 0.15, ry: a, rx: th, tint: footTint(0.85, 1.05) });
+      }
+      putL(W, GEO.cyl(8), capC, ...c, { sx: 0.07, sy: 0.08, sz: 0.07, ry: a, rz: Math.PI / 2 });
+    }
     put(W, GEO.box(), 0xfff8ec, x + fx * 1.12, 0.72, z + fz * 1.12, { sx: 0.86, sy: 1.44, sz: 0.1, ry: a });
     put(W, GEO.box(), 0x7a4e3a, x + fx * 1.16, 0.68, z + fz * 1.16, { sx: 0.66, sy: 1.3, sz: 0.06, ry: a });
     put(W, GEO.ico(), 0xffd23f, x + fx * 1.2 + fz * 0.22, 0.68, z + fz * 1.2 - fx * 0.22, { sx: 0.04, sy: 0.04, sz: 0.04 });
@@ -1459,25 +1490,32 @@ function farm(W) {
     W.skirts.push({ x, z, y: 0, r: 1.35 });
     W.extras.push(() => {
       const hub = new THREE.Group(), spin = new THREE.Group();
-      hub.position.set(x + Math.sin(a) * 1.2, 4.1, z + Math.cos(a) * 1.2);
+      hub.position.set(x + Math.sin(a) * 1.45, 4.2, z + Math.cos(a) * 1.45);
       hub.rotation.y = a;
       hub.add(spin);
-      const wood = toon(0x8a5a3c), cloth = toon(0xfff8ec), dark = toon(0x6b4a36);
-      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.6, 8).rotateX(Math.PI / 2), dark);
-      axle.position.z = -0.12;
-      spin.add(axle, new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 8).rotateX(Math.PI / 2), wood));
-      // each sail: a whip, a frame of slats, the cloth laced onto it
-      const slat = new THREE.BoxGeometry(0.72, 0.05, 0.05), whip = new THREE.BoxGeometry(0.13, 2.8, 0.09), sheet = new THREE.BoxGeometry(0.6, 2.0, 0.03), edge = new THREE.BoxGeometry(0.05, 2.05, 0.05);
+      // the turning parts, one mesh in colours of its own: the axle's end, a boss with a gold cap, and four sails, each
+      // a whip carrying a lattice of bars and a hemlath with the cloth spread under it, and a leading board on the
+      // whip's other side. Phones: fewer bars
+      const wood = 0x8a5a3c, cloth = 0xfff8ec, parts = [], q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), Sc = new THREE.Vector3();
+      const box = new THREE.BoxGeometry(1, 1, 1), whip = bevelBox(0.15, 2.85, 0.11, 0.035), arm = new THREE.Matrix4();
+      const sheet = new THREE.BoxGeometry(0.66, 2.15, 0.025);
+      const add = (g, c, px, py, pz, sx = 1, sy = 1, sz = 1, rz = 0) => parts.push([g, c, arm.clone().multiply(new THREE.Matrix4().compose(V.set(px, py, pz), q.setFromEuler(E.set(0, 0, rz)), Sc.set(sx, sy, sz)))]);
+      arm.identity();
+      add(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8).rotateX(Math.PI / 2), 0x6b4a36, 0, 0, -0.25);
+      add(new THREE.CylinderGeometry(0.26, 0.28, 0.2, 10).rotateX(Math.PI / 2), wood, 0, 0, 0.02);
+      add(new THREE.SphereGeometry(0.13, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), 0xffd23f, 0, 0, 0.11);
       for (let k = 0; k < 4; k++) {
-        const arm = new THREE.Group();
-        arm.rotation.z = (k * Math.PI) / 2;
-        const beam = new THREE.Mesh(whip, wood); beam.position.y = 1.4;
-        const sail = new THREE.Mesh(sheet, cloth); sail.position.set(0.39, 1.68, 0.03);
-        const rim = new THREE.Mesh(edge, wood); rim.position.set(0.71, 1.68, 0.02);
-        arm.add(beam, sail, rim);
-        for (let j = 0; j < 5; j++) { const sl = new THREE.Mesh(slat, wood); sl.position.set(0.37, 0.7 + j * 0.49, 0.0); arm.add(sl); }
-        spin.add(arm);
+        arm.makeRotationZ((k * Math.PI) / 2);
+        add(whip, wood, 0, 1.45, 0.02);
+        add(sheet, cloth, 0.43, 1.78, -0.02);
+        add(box, 0xa8754c, -0.16, 1.78, -0.01, 0.16, 2.15, 0.035);
+        add(box, wood, 0.78, 1.76, 0.0, 0.06, 2.28, 0.06);
+        const nb = low ? 4 : 7;
+        for (let j = 0; j < nb; j++) add(box, wood, 0.42, 0.74 + j * (2.08 / (nb - 1)), 0.012, 0.76, 0.05, 0.045);
       }
+      const mesh = new THREE.Mesh(mergeColored(parts), toon(0xffffff, { vertexColors: true }));
+      box.dispose(); whip.dispose(); sheet.dispose();
+      spin.add(mesh);
       hub.traverse(o => { if (o.isMesh) o.castShadow = true; });
       W.group.add(hub);
       W.updaters.push(dt => { spin.rotation.z -= dt * 0.7; });

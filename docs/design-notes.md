@@ -936,6 +936,15 @@ islands against the build before each change.
   windows; loose straws lie at their foot. Nothing has a collider and nothing draws from a layout or decoration
   source (a seeded source of the barn's own): same layout on all 50 islands. Phones get one board a side on the
   hood, plain small parts, a coarser rooster and less hay.
+- **The farm's windmill:** its sails are lattice sails, each a whip carrying seven bars and a hemlath over the cream
+  cloth, a lighter leading board on the whip's other side, round a boss with a gold cap; all that turns is one mesh
+  in colours of its own, where it was thirty-four meshes, so every island's windmill costs one draw call (and its
+  shadow) instead of dozens. The hub stands a little further out on a boxed windshaft under a little roof, so the
+  sails clear the cap and the gallery (they passed through its railing). The cap is a dome of five courses of
+  shingles, each lipping out over the one below (a stepped, eight-sided lathe like the tower) on a timber curb with
+  a gold finial, where it was a cone; a fantail of six blades on two struts behind it keeps the sails to the wind
+  (it turns only when the wind does). The tower, gallery, door, windows and collider are as they were, and nothing
+  draws from a layout or decoration source: same layout on all 50 islands. Phones get three courses and four bars.
 
 ### Places, Kubo, the sky and the sea
 
