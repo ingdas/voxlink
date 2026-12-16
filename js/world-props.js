@@ -686,17 +686,65 @@ export function house(W, x, z, ry, { w = 2.8, d = 2.4, h = 2.0, roofH = 1.0, wal
 }
 
 // ---------- fences ----------
-// a straight fence from a to b with a collider: posts with a pointed cap, two rails that sag and tilt a little
+// Cached fence parts, each one shape in shades of its own (they multiply the colour it is put in):
+// a post, 1 wide and 1 tall standing on its foot: an eight-sided shaft (a square with its corners cut, the cut faces a
+// shade lighter) narrowing a touch to its head, and a cap; 'rail': a low pyramid cap; 'picket': a collar standing
+// out round its head under a pyramid finial
+const _fence = {};
+const fencePost = kind => _fence[kind] || (_fence[kind] = (() => {
+  const pos = [], col = [];
+  // a square of half-size h at height y with its corners cut back by 0.3 h: the eight corners in turn
+  const ring = (y, h) => { const c = h * 0.3, q = [[h, -h + c], [h, h - c], [h - c, h], [-h + c, h], [-h, h - c], [-h, -h + c], [-h + c, -h], [h - c, -h]]; return q.map(([x, z]) => [x, y, z]); };
+  const quad = (A, B, C, D, sh) => { pos.push(...A, ...B, ...C, ...A, ...C, ...D); for (let k = 0; k < 6; k++) col.push(sh, sh, sh); };
+  const tri = (A, B, C, sh) => { pos.push(...A, ...B, ...C); for (let k = 0; k < 3; k++) col.push(sh, sh, sh); };
+  // a band of eight faces from ring a (below) to ring b (above), the cut corners lighter
+  const band = (ra, rb, lit = 1.08) => { for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; quad(ra[i], ra[j], rb[j], rb[i], i % 2 ? lit : 1); } };
+  const cap = (r, apex, sh) => { for (let i = 0; i < 8; i++) tri(r[i], r[(i + 1) % 8], apex, sh * (i % 2 ? 1.05 : 1)); };
+  if (kind === 'rail') {
+    const r0 = ring(0, 0.5), r1 = ring(0.88, 0.45);
+    band(r0, r1);
+    cap(r1, [0, 1, 0], 1.12);
+  } else {
+    const r0 = ring(0, 0.5), r1 = ring(0.8, 0.48), c0 = ring(0.8, 0.62), c1 = ring(0.88, 0.62), t0 = ring(0.88, 0.5);
+    band(r0, r1);
+    // the collar: its underside, its sides, its top round the finial
+    for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; quad(r1[i], r1[j], c0[j], c0[i], 0.85); }
+    band(c0, c1, 1.1);
+    for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; quad(c1[i], c1[j], t0[j], t0[i], 1.08); }
+    cap(t0, [0, 1, 0], 1.1);
+  }
+  // (built facing in: turn every triangle round so it faces out)
+  for (let i = 0; i < pos.length; i += 9) for (let k = 0; k < 3; k++) [pos[i + 3 + k], pos[i + 6 + k]] = [pos[i + 6 + k], pos[i + 3 + k]];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  g.userData.shared = true;
+  return g;
+})());
+// a split rail along z, 1 long and 1 across: a six-sided log (smooth sides, rounder than a plank) with its sawn ends
+// lighter, as end grain is
+const fenceRail = () => _fence.rail6 || (_fence.rail6 = (() => {
+  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1).rotateX(Math.PI / 2).toNonIndexed();
+  const n = g.attributes.normal, col = [];
+  for (let i = 0; i < n.count; i++) { const end = Math.abs(n.getZ(i)) > 0.9; col.push(end ? 1.3 : 1, end ? 1.24 : 1, end ? 1.12 : 1); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.userData.shared = true;
+  return g;
+})());
+// a straight fence from a to b with a collider: chamfered posts with a pointed cap, two split rails (plain boards on
+// phones) that sag and tilt a little, nailed across the posts' face with their ends standing just past them
 export function fence(W, ax, az, bx, bz, color = 0xc08a5c, { post = 0x8a5a3c, y = 0 } = {}) {
   const L = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az), n = Math.max(1, Math.round(L / 1.1)), r = W.drng;
   for (let k = 0; k <= n; k++) {
     const px = ax + (bx - ax) * k / n, pz = az + (bz - az) * k / n, h = 0.8 + (r() - 0.5) * 0.08;
-    put(W, GEO.box(), post, px, y + h / 2, pz, { sx: 0.13, sy: h, sz: 0.13, ry, tint: footTint(0.8, 1.04) });
-    put(W, GEO.cone(4), shade(post, 1.12), px, y + h + 0.05, pz, { sx: 0.105, sy: 0.1, sz: 0.105, ry: ry + Math.PI / 4 });
+    put(W, fencePost('rail'), post, px, y, pz, { sx: 0.15, sy: h + 0.1, sz: 0.15, ry, tint: footTint(0.8, 1.04) });
   }
   for (let k = 0; k < n; k++) {
     const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
-    for (const ry0 of [0.35, 0.65]) putL(W, GEO.box(), (k + (ry0 > 0.5 ? 1 : 0)) % 2 ? color : shade(color, 0.93), (x0 + x1) / 2, y + ry0 + (r() - 0.5) * 0.03, (z0 + z1) / 2, { sx: 0.06, sy: 0.09, sz: L / n + 0.1, ry, rx: (r() - 0.5) * 0.05 });
+    // (nailed across the posts' face, on the side to the right of a → b)
+    const fx = Math.cos(ry) * 0.1, fz = -Math.sin(ry) * 0.1;
+    for (const ry0 of [0.35, 0.65]) putL(W, W.quality === 'low' ? GEO.box() : fenceRail(), (k + (ry0 > 0.5 ? 1 : 0)) % 2 ? color : shade(color, 0.93), (x0 + x1) / 2 + fx, y + ry0 + (r() - 0.5) * 0.03, (z0 + z1) / 2 + fz, { sx: 0.075, sy: 0.11, sz: L / n + 0.12, ry, rx: (r() - 0.5) * 0.05 });
   }
   W.box(Math.min(ax, bx) - 0.08, y, Math.min(az, bz) - 0.08, Math.max(ax, bx) + 0.08, y + 0.85, Math.max(az, bz) + 0.08, { sound: 'wood' });
 }
@@ -743,18 +791,19 @@ export function lintel(W, ax, az, bx, bz, y, h, d, { stone, dark = shade(stone, 
 }
 
 // ---------- garden and farm ----------
-let _picket = null;
-// one fence picket: a slat with a pointed top, 1 tall, standing on its foot
-const picketGeo = () => _picket || (_picket = (() => {
+const _picket = {};
+// one fence picket: a slat with a pointed top whose shoulders curve in to the point (a gothic picket; on phones a
+// plain point), 1 tall, standing on its foot
+const picketGeo = (low = false) => _picket[low] || (_picket[low] = (() => {
   const w = 0.5, t = 0.5, pos = [];
-  const pts = [[-w, 0], [w, 0], [w, 0.78], [0, 1], [-w, 0.78]];
-  for (const sz of [-1, 1]) for (const [a, b, c] of [[0, 1, 2], [0, 2, 4], [4, 2, 3]]) {
-    const tri = [pts[a], pts[b], pts[c]];
+  const pts = low ? [[-w, 0], [w, 0], [w, 0.78], [0, 1], [-w, 0.78]] : [[-w, 0], [w, 0], [w, 0.72], [w * 0.62, 0.89], [0, 1], [-w * 0.62, 0.89], [-w, 0.72]];
+  for (const sz of [-1, 1]) for (let i = 1; i < pts.length - 1; i++) {
+    const tri = [pts[0], pts[i], pts[i + 1]];
     if (sz < 0) tri.reverse();
     for (const p of tri) pos.push(p[0], p[1], sz * t);
   }
-  for (let i = 0; i < 5; i++) {
-    const a = pts[i], b = pts[(i + 1) % 5];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
     pos.push(a[0], a[1], t, a[0], a[1], -t, b[0], b[1], -t, a[0], a[1], t, b[0], b[1], -t, b[0], b[1], t);
   }
   const g = new THREE.BufferGeometry();
@@ -763,22 +812,25 @@ const picketGeo = () => _picket || (_picket = (() => {
   g.userData.shared = true;
   return g;
 })());
-// a picket fence from a to b with a collider: square posts with a cap, two rails, pointed pickets between
+// a picket fence from a to b with a collider: chamfered posts with a collar and a finial, two bevelled rails, gothic
+// pickets between, a touch darker at their feet
 export function picketFence(W, ax, az, bx, bz, { color = 0xf8efdc, post = 0xf3e6cf, y = 0, h = 0.8 } = {}) {
   const L = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az) - Math.PI / 2, n = Math.max(1, Math.round(L / 1.15)), r = W.drng;
-  const ux = (bx - ax) / L, uz = (bz - az) / L;
+  const ux = (bx - ax) / L, uz = (bz - az) / L, low = W.quality === 'low'; // (phones: plainer posts and rails)
   for (let k = 0; k <= n; k++) {
     const px = ax + (bx - ax) * k / n, pz = az + (bz - az) * k / n;
-    put(W, GEO.box(), post, px, y + h / 2 + 0.02, pz, { sx: 0.13, sy: h + 0.04, sz: 0.13, ry, tint: footTint(0.86, 1.03) });
-    put(W, GEO.cone(4), post, px, y + h + 0.1, pz, { sx: 0.12, sy: 0.12, sz: 0.12, ry: ry + Math.PI / 4 });
+    put(W, fencePost(low ? 'rail' : 'picket'), post, px, y, pz, { sx: 0.15, sy: h + 0.16, sz: 0.15, ry, tint: footTint(0.86, 1.03) });
   }
-  for (const ry0 of [0.24, 0.58]) put(W, GEO.box(), shade(color, 0.92), (ax + bx) / 2, y + ry0 * h / 0.8, (az + bz) / 2, { sx: L, sy: 0.06, sz: 0.045, ry });
+  for (const ry0 of [0.24, 0.58]) {
+    if (low) put(W, GEO.box(), shade(color, 0.92), (ax + bx) / 2, y + ry0 * h / 0.8, (az + bz) / 2, { sx: L, sy: 0.065, sz: 0.05, ry });
+    else block(W, shade(color, 0.92), (ax + bx) / 2, y + ry0 * h / 0.8, (az + bz) / 2, L, 0.065, 0.05, { b: 0.015, ry });
+  }
   const m = Math.max(2, Math.round(L / 0.29));
   for (let k = 0; k < m; k++) {
     const t = (k + 0.5) / m, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
     // (not where a post stands)
     if (Math.abs(((t * n + 0.5) % 1) - 0.5) * (L / n) < 0.13) continue;
-    put(W, picketGeo(), k % 3 ? color : shade(color, 0.95), px - uz * 0.035, y + 0.04, pz + ux * 0.035, { sx: 0.19, sy: (h - 0.1) * (0.96 + r() * 0.08), sz: 0.04, ry });
+    put(W, picketGeo(low), k % 3 ? color : shade(color, 0.95), px - uz * 0.035, y + 0.04, pz + ux * 0.035, { sx: 0.19, sy: (h - 0.1) * (0.96 + r() * 0.08), sz: 0.04, ry, tint: footTint(0.84, 1.03) });
   }
   W.box(Math.min(ax, bx) - 0.07, y, Math.min(az, bz) - 0.07, Math.max(ax, bx) + 0.07, y + h, Math.max(az, bz) + 0.07, { sound: 'wood' });
 }

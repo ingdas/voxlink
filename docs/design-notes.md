@@ -802,6 +802,13 @@ islands against the build before each change.
   the shutters have battens, and the chimney has a band and a clay pot. Walls, doors, windows and colliders stand
   where they stood, so every caller's own details still sit on them. Phones get two courses of whole boards, plain
   small parts, and no hood or battens.
+- **Fences.** The farm's rail fences have chamfered posts with a pointed cap, where they had square posts under a
+  separate cone. The cut corners catch the light a shade lighter. Their two rails are six-sided split logs instead of
+  planks, nailed across the posts' face, their ends standing just past each post with the end grain lighter. The
+  meadow's picket fences have gothic pickets whose shoulders curve in to the point, a touch darker at their feet.
+  Their posts are chamfered, with a collar standing out round the head under a pyramid finial, and the rails are
+  bevelled. Each post is still one shape. Colliders are unchanged, and the decoration source is drawn as before.
+  Phones keep plain rails and pickets, at about the old cost.
 
 ### Worlds and landmarks
 
