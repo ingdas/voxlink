@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1009,39 +1009,19 @@ export function sheep(W, x, z, ry, y = 0) {
 }
 
 // ---------- snow ----------
-// an igloo of snow blocks: courses of blocks leaning in to the top, an arched tunnel facing `ry`, a dark doorway,
-// snow banked up round its foot. R: its radius, H: its height, k: scales its details; tunnel: how far the tunnel's
-// mouth stands out from the middle
-export function igloo(W, x, z, ry, { R = 2, H = 1.6, y = 0, k = 1, tunnel = 2.4, snow = 0xfafcff, shadeC = 0xdbe8f8 } = {}) {
-  const d = W.drng, fx = Math.sin(ry), fz = Math.cos(ry);
-  put(W, GEO.dome(), snow, x, y, z, { sx: R * 0.985, sy: H * 0.985, sz: R * 0.985 });
-  const courses = 5;
-  for (let c = 0; c < courses - 1; c++) {
-    const t0 = c / courses, t1 = (c + 1) / courses, hc = H * (t0 + t1) / 2, rc = R * Math.sqrt(1 - ((t0 + t1) / 2) ** 2);
-    const n = Math.max(5, Math.round((2 * Math.PI * rc) / (0.62 * k))), lean = Math.asin((t0 + t1) / 2), a0 = c * 0.37;
-    for (let i = 0; i < n; i++) {
-      const a = a0 + (i / n) * Math.PI * 2;
-      // (the doorway stays open through the lower courses)
-      let da = Math.abs(((a - ry + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-      if (c < 2 && da < 0.42 / (rc / R)) continue;
-      putL(W, GEO.bevel(0.1), (i + c) % 2 ? snow : shadeC, x + Math.sin(a) * rc * 1.0, y + hc, z + Math.cos(a) * rc * 1.0, { sx: (2 * Math.PI * rc) / n - 0.02 * k, sy: H / courses - 0.015, sz: 0.17 * k, ry: a, rx: -lean });
-    }
-  }
-  put(W, GEO.dome(), snow, x, y + H * 0.8, z, { sx: R * 0.62, sy: H * 0.2, sz: R * 0.62 });
-  put(W, GEO.cyl(8), 0x55688c, x - fx * R * 0.2, y + H * 0.985, z - fz * R * 0.2, { sx: 0.09 * k, sy: 0.05, sz: 0.09 * k });
-  // the tunnel: a low vault with an arch of blocks round its mouth
-  const tl = tunnel - R * 0.8, tx = x + fx * (R * 0.8 + tl / 2), tz = z + fz * (R * 0.8 + tl / 2), tr = 0.66 * k;
-  putL(W, GEO.cyl(10), snow, tx, y + 0.42 * k, tz, { sx: tr, sy: tl, sz: tr * 1.12, ry, rx: Math.PI / 2 });
-  const mx = x + fx * tunnel, mz = z + fz * tunnel;
-  for (let i = 0; i < 7; i++) {
-    const a = -1.45 + (i / 6) * 2.9, ax = Math.sin(a) * tr * 1.02, ay = Math.cos(a) * tr * 1.14;
-    putL(W, GEO.bevel(0.1), i % 2 ? shadeC : snow, mx + fz * ax, y + 0.42 * k + ay, mz - fx * ax, { sx: 0.36 * k, sy: 0.24 * k, sz: 0.3 * k, ry, rz: -a });
-  }
-  putL(W, GEO.cyl(10), 0x3a4a6a, mx + fx * 0.02, y + 0.4 * k, mz + fz * 0.02, { sx: tr * 0.7, sy: 0.3 * k, sz: tr * 0.8, ry, rx: Math.PI / 2 });
-  // snow banked up round its foot
+// an igloo of snow blocks (iglooGeo: courses of pillowy blocks sinking into their joints, a round key block, an ice
+// window over the tunnel, a vault of blocks for the tunnel with an arch round its mouth, dark inside up to the
+// igloo's own doorway glowing warm, snow drifted against its foot), the tunnel facing `ry`, a few loose heaps of snow
+// round it. R: its radius, H: its height, k: scales its details; tunnel: how far the tunnel's mouth stands out from
+// the middle
+export function igloo(W, x, z, ry, { R = 2, H = 1.6, y = 0, k = 1, tunnel = 2.4, snow = 0xfafcff } = {}) {
+  const d = W.drng, { body, glow } = iglooGeo({ R, H, k, tunnel, low: W.quality === 'low' });
+  put(W, body, snow, x, y, z, { ry });
+  put(W, glow, 0xd8ae7c, x, y, z, { ry, kind: 'glow' });
+  // loose heaps of snow round its foot
   for (let i = 0; i < 7; i++) {
     const a = ry + 0.7 + (i / 7) * (Math.PI * 2 - 1.4) + (d() - 0.5) * 0.3, ss = (0.5 + d() * 0.4) * k;
-    put(W, GEO.mound(), snow, x + Math.sin(a) * (R + 0.1), y - 0.02, z + Math.cos(a) * (R + 0.1), { sx: ss, sy: ss * 0.42, sz: ss * 0.8, ry: a });
+    put(W, GEO.ball(1), snow, x + Math.sin(a) * (R + 0.45 * k), y - ss * 0.14, z + Math.cos(a) * (R + 0.45 * k), { sx: ss * 0.7, sy: ss * 0.3, sz: ss * 0.46, ry: a, tint: snowTint });
   }
 }
 

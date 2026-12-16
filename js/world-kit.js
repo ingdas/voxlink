@@ -475,6 +475,244 @@ export function smoothNormals(geo, crease = 50) {
 
 // ---------- second pass helpers: shared models, part two ----------
 
+// Triangles gathered for one shape, with normals and colours (shades that multiply the colour it's put in)
+const triSet = () => ({ pos: [], nor: [], col: [] });
+function triGeo(o) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3));
+  return g;
+}
+const _q1 = new THREE.Vector3(), _q2 = new THREE.Vector3(), _q3 = new THREE.Vector3(), _q4 = new THREE.Vector3();
+// a quad's normal (corners a, b, c, d in order round it), turned to the side `ref` lies on
+function quadN(a, b, c, d, ref) {
+  _q3.crossVectors(_q1.subVectors(c, a), _q2.subVectors(d, b));
+  if (ref && _q3.dot(ref) < 0) _q3.negate();
+  return _q3;
+}
+// A grid of points P[i][j] as triangles. N: each point's normal (null: smooth over the grid's own faces, on the side
+// of R, each point's rough outward way); C: each point's colour [r, g, b]. Each quad faces the way its normals do.
+function gridTris(o, P, R, C, N = null) {
+  const ni = P.length, nj = P[0].length;
+  if (!N) {
+    N = P.map(r => r.map(() => new THREE.Vector3()));
+    for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) {
+      const n = quadN(P[i][j], P[i + 1][j], P[i + 1][j + 1], P[i][j + 1], R[i][j]);
+      N[i][j].add(n); N[i + 1][j].add(n); N[i + 1][j + 1].add(n); N[i][j + 1].add(n);
+    }
+    for (const r of N) for (const n of r) n.normalize();
+  }
+  for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) {
+    const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+    _q4.copy(N[i][j]).add(N[i + 1][j + 1]);
+    const order = quadN(P[i][j], P[i + 1][j], P[i + 1][j + 1], P[i][j + 1], null).dot(_q4) >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const k of order) {
+      const [a, b] = q[k];
+      o.pos.push(P[a][b].x, P[a][b].y, P[a][b].z); o.nor.push(N[a][b].x, N[a][b].y, N[a][b].z); o.col.push(...C[a][b]);
+    }
+  }
+}
+// 0, b, the n - 1 steps between, 1 - b, 1: the rows of a block with a rounded rim b wide
+const rimSteps = (n, b) => [0, b, ...Array.from({ length: n - 1 }, (_, k) => b + ((1 - 2 * b) * (k + 1)) / n), 1 - b, 1];
+// A block laid on a surface like a pillow: surf(s, t) gives the surface's point and outward normal ({ p, n }); the
+// block covers [s0, s1] × [t0, t1], stands `thick` proud of the surface and bulges `bulge` more in its middle, and its
+// rim (bs, bt: the share of its width and height the rounding takes) rounds over and down to `dip` under the surface,
+// so its edge sinks into the joint and no ink line is drawn round it. Smooth within; its rim takes the `edge` shade.
+// paint(u, v, c) may change a point's colour (u, v from 0 to 1 across the block).
+function pillowBlock(o, surf, s0, s1, t0, t1, { ns = 3, nt = 2, bs = 0.15, bt = 0.15, thick = 0.04, bulge = 0.02, dip = 0.015, shade = [1, 1, 1], edge = [0.8, 0.85, 0.94], paint = null } = {}) {
+  const us = rimSteps(ns, bs), vs = rimSteps(nt, bt), P = [], R = [], C = [];
+  for (let i = 0; i < us.length; i++) {
+    const pr = [], rr = [], cr = [], u = us[i];
+    for (let j = 0; j < vs.length; j++) {
+      const v = vs[j], { p, n } = surf(s0 + (s1 - s0) * u, t0 + (t1 - t0) * v);
+      const rim = i === 0 || j === 0 || i === us.length - 1 || j === vs.length - 1;
+      const near = i === 1 || j === 1 || i === us.length - 2 || j === vs.length - 2;
+      pr.push(p.addScaledVector(n, rim ? -dip : thick + bulge * Math.sin(Math.PI * u) * Math.sin(Math.PI * v)));
+      rr.push(n);
+      const e = rim ? 1 : near ? 0.3 : 0;
+      const c = shade.map((x, k) => x * (1 - e + e * edge[k]));
+      cr.push(paint ? paint(u, v, c) : c);
+    }
+    P.push(pr); R.push(rr); C.push(cr);
+  }
+  gridTris(o, P, R, C);
+}
+// a plain sheet of a surface over [s0, s1] × [t0, t1] in ns × nt quads, its normals the surface's own; col(p, s, t)
+// gives each point's colour; skip(p) leaves out a quad whose corners all lie where it says
+function sheet(o, surf, s0, s1, t0, t1, ns, nt, col, skip = null) {
+  const P = [], N = [], C = [];
+  for (let i = 0; i <= ns; i++) {
+    const pr = [], nr = [], cr = [];
+    for (let j = 0; j <= nt; j++) {
+      const s = s0 + ((s1 - s0) * i) / ns, t = t0 + ((t1 - t0) * j) / nt, { p, n } = surf(s, t);
+      pr.push(p); nr.push(n); cr.push(col(p, s, t));
+    }
+    P.push(pr); N.push(nr); C.push(cr);
+  }
+  if (!skip) return gridTris(o, P, N, C, N);
+  for (let i = 0; i < ns; i++) for (let j = 0; j < nt; j++) {
+    if (skip(P[i][j]) && skip(P[i + 1][j]) && skip(P[i + 1][j + 1]) && skip(P[i][j + 1])) continue;
+    const sub = a => [[a[i][j], a[i][j + 1]], [a[i + 1][j], a[i + 1][j + 1]]];
+    gridTris(o, sub(P), sub(N), sub(C), sub(N));
+  }
+}
+const lerp3 = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
+
+// An igloo of snow blocks, as one shape in its own shades (they multiply the snow's colour), its tunnel facing +z and
+// standing on y = 0: a dome R across and H high of courses of blocks, each block a pillow sinking into the joints
+// at its rim, laid over the joints of the course below and fewer to a course towards the top, a round key block
+// with a smoke hole, and an ice window over the tunnel. The tunnel is a vault of blocks in rings over the joints of
+// the next, its mouth an arch of blocks; inside it goes dark, then the igloo's own doorway glows (`glow`: that
+// doorway, for a glowing batch). Snow drifts up against its foot. k scales its blocks and tunnel; low: fewer, plainer
+// blocks. Cached.
+const _igloos = {};
+export function iglooGeo({ R = 2, H = 1.6, k = 1, tunnel = 2.4, low = false } = {}) {
+  const key = `${R}:${H}:${k}:${tunnel}:${low}`;
+  if (_igloos[key]) return _igloos[key];
+  const o = triSet(), og = triSet(), rnd = seeded(Math.round(R * 1000 + H * 100 + tunnel * 10 + k * 7));
+  const JOINT = [0.64, 0.73, 0.87], BLUE = [0.876, 0.92, 0.973], EDGE = [0.76, 0.83, 0.94], DARK = [0.15, 0.17, 0.26], WARM = [0.42, 0.3, 0.24];
+  const gap = 0.024 * k, thick = 0.045 * k, bulge = 0.03 * k, dip = 0.02 * k, rimW = 0.085 * k, len = 0.62 * k;
+  // the tunnel's arch: half as wide as A, B high over its springing at y0 (both ends on the ground); its bore is the
+  // same arch a wall's thickness in
+  const A = 0.68 * k, B = 0.9 * k, y0 = 0.25 * k, wall = 0.22 * k, Ai = A - wall, Bi = B - wall, zM = tunnel;
+  const ph0 = -Math.asin(y0 / B), ph0i = -Math.asin(y0 / Bi);
+  const outer = ph => [A * Math.cos(ph), y0 + B * Math.sin(ph)];
+  const inner = ph => { const q = ph0i + ((ph - ph0) * (Math.PI - 2 * ph0i)) / (Math.PI - 2 * ph0); return [Ai * Math.cos(q), y0 + Bi * Math.sin(q)]; };
+  const boreW = y => (Math.abs(y - y0) < Bi ? Ai * Math.sqrt(1 - ((y - y0) / Bi) ** 2) : 0);
+  const inBore = p => p.z > 0 && p.y > -0.01 && Math.abs(p.x) < boreW(p.y) - 0.02;
+  const domeR = y => R * Math.sqrt(Math.max(0, 1 - (y / H) ** 2));
+
+  // ---- the dome
+  const dome = (th, u) => {
+    const cu = Math.cos(u), su = Math.sin(u);
+    return { p: new THREE.Vector3(R * cu * Math.sin(th), H * su, R * cu * Math.cos(th)), n: new THREE.Vector3((cu * Math.sin(th)) / R, su / H, (cu * Math.cos(th)) / R).normalize() };
+  };
+  const nC = low ? 5 : 6, uTop = 1.3, ns = low ? 2 : 3, nt = low ? 1 : 2;
+  let windowDone = false;
+  for (let c = 0; c < nC; c++) {
+    const u0 = (c * uTop) / nC, u1 = ((c + 1) * uTop) / nC, um = (u0 + u1) / 2, ya = H * Math.sin(u0), yb = H * Math.sin(u1);
+    const rho = R * Math.cos(um), speed = Math.hypot(R * Math.sin(um), H * Math.cos(um));
+    const gu = gap / 2 / speed, gt = gap / 2 / rho, tall = (u1 - u0) * speed;
+    // courses the bore runs through stop at it, a little wider than it
+    let bw = 0;
+    for (let y = ya; y <= yb + 1e-6; y += (yb - ya) / 4) bw = Math.max(bw, boreW(y));
+    const thW = bw > 0 ? Math.asin(Math.min(0.95, (bw + 0.05 * k) / (R * Math.cos(u1)))) : 0;
+    const span = Math.PI * 2 - 2 * thW, n = Math.max(thW ? 2 : 4, Math.round((span * rho) / len));
+    const win = !windowDone && !thW && ya >= y0 + B * 0.97 && c < nC - 1;
+    const a0 = thW ? thW : win ? -Math.PI / n : c * 0.37 + (c % 2) * (Math.PI / n);
+    for (let i = 0; i < n; i++) {
+      const t0 = a0 + (span * i) / n + gt, t1 = a0 + (span * (i + 1)) / n - gt, w = (t1 - t0) * rho;
+      const f = rnd(), lo = 0.93 + 0.07 * (c / (nC - 1));
+      const shade = lerp3([1, 1, 1], BLUE, f < 0.45 ? 0.15 + rnd() * 0.5 : rnd() * 0.12).map(x => x * lo * (0.97 + rnd() * 0.03));
+      const opt = { ns, nt, bs: Math.min(0.3, rimW / w), bt: Math.min(0.3, rimW / tall), thick, bulge, dip, shade, edge: EDGE };
+      if (win && i === 0) {
+        // the ice window: clear blue ice, set a little in, with a pale streak of light across it and a frosty rim
+        windowDone = true;
+        Object.assign(opt, { ns: low ? 2 : 5, nt: low ? 1 : 3, thick: thick * 0.4, bulge: bulge * 0.4, shade: [0.6, 0.8, 0.95], edge: [1.05, 1.08, 1.04],
+          paint: (u, v, c2) => { const g = Math.max(0, 1 - Math.abs(u * 0.9 + v * 0.7 - 0.85) / 0.22); return lerp3(c2, [0.92, 0.98, 1.02], g * 0.75); } });
+      }
+      pillowBlock(o, dome, t0, t1, u0 + gu, u1 - gu, opt);
+    }
+  }
+  // the key block, round over the top, with its smoke hole a little to the back
+  {
+    const nth = low ? 10 : 16, vs = [0, 0.45, 0.75, 0.88, 1], P = [], Rr = [], C = [];
+    for (let i = 0; i <= nth; i++) {
+      const th = (i / nth) * Math.PI * 2, pr = [], rr = [], cr = [];
+      for (let j = 0; j < vs.length; j++) {
+        const v = vs[j], u = Math.PI / 2 - (Math.PI / 2 - uTop - gap / 2 / H) * v, { p, n } = dome(th, u);
+        pr.push(p.addScaledVector(n, v === 1 ? -dip : thick + bulge * 1.4 * Math.cos(v * Math.PI / 2)));
+        rr.push(n); cr.push(v === 1 ? EDGE : v > 0.8 ? lerp3([1, 1, 1], EDGE, 0.3) : [1, 1, 1]);
+      }
+      P.push(pr); Rr.push(rr); C.push(cr);
+    }
+    gridTris(o, P, Rr, C);
+    const hz = -0.3 * k, hy = H * Math.sqrt(Math.max(0, 1 - (hz / R) ** 2)) + thick + bulge * 1.2, hr = 0.075 * k;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, b = ((i + 1) / 8) * Math.PI * 2;
+      o.pos.push(0, hy + 0.005, hz, Math.cos(b) * hr, hy, hz + Math.sin(b) * hr, Math.cos(a) * hr, hy, hz + Math.sin(a) * hr);
+      for (let m = 0; m < 3; m++) { o.nor.push(0, 1, 0); o.col.push(0.36, 0.42, 0.56); }
+    }
+  }
+  // the dome's core, the colour of the joints, dark where the bore runs into it
+  sheet(o, dome, 0, Math.PI * 2, 0, Math.PI / 2, low ? 28 : 48, low ? 7 : 10, p => (inBore(p) ? DARK : JOINT));
+
+  // ---- the tunnel
+  const vault = (ph, z) => { const [x, y] = outer(ph); return { p: new THREE.Vector3(x, y, z), n: new THREE.Vector3(Math.cos(ph) / A, Math.sin(ph) / B, 0).normalize() }; };
+  const zJ = domeR(y0 + B) - 0.08 * k, zC = zJ - 0.3 * k, m = low ? 4 : 5, nr = Math.max(1, Math.round((zM - zJ) / (0.52 * k)));
+  sheet(o, vault, ph0, Math.PI - ph0, zC, zM, low ? 10 : 18, 2, () => JOINT);
+  for (let r = 0; r < nr; r++) {
+    const z0 = zJ + ((zM - zJ) * r) / nr + gap / 2, z1 = zJ + ((zM - zJ) * (r + 1)) / nr - gap / 2;
+    const cuts = [];
+    for (let j = 0; j <= m; j++) cuts.push(Math.min(1, (j + (r % 2 ? -0.5 : 0)) / m));
+    if (r % 2) cuts[0] = 0, cuts.push(1);
+    for (let j = 0; j < cuts.length - 1; j++) {
+      if (cuts[j + 1] <= cuts[j]) continue;
+      const pa = ph0 + (Math.PI - 2 * ph0) * cuts[j], pb = ph0 + (Math.PI - 2 * ph0) * cuts[j + 1], pm = (pa + pb) / 2;
+      const speed = Math.hypot(A * Math.sin(pm), B * Math.cos(pm)), g = gap / 2 / speed, w = (pb - pa) * speed;
+      const shade = lerp3([1, 1, 1], BLUE, rnd() < 0.45 ? 0.2 + rnd() * 0.45 : rnd() * 0.12).map(x => x * 0.95);
+      pillowBlock(o, vault, pa + (j ? g : 0), pb - (j < cuts.length - 2 ? g : 0), z0, z1,
+        { ns: low ? 2 : 3, nt: low ? 1 : 2, bs: Math.min(0.3, rimW / w), bt: Math.min(0.3, rimW / (z1 - z0)), thick, bulge, dip, shade, edge: EDGE });
+    }
+  }
+  // the mouth: an arch of blocks round the doorway, on the vault's end
+  const mouth = (ph, t) => { const a = inner(ph), b = outer(ph); return { p: new THREE.Vector3(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, zM), n: new THREE.Vector3(0, 0, 1) }; };
+  sheet(o, mouth, ph0, Math.PI - ph0, 0, 1, low ? 10 : 18, 1, () => JOINT);
+  const mv = low ? 5 : 7;
+  for (let j = 0; j < mv; j++) {
+    const pa = ph0 + ((Math.PI - 2 * ph0) * j) / mv, pb = ph0 + ((Math.PI - 2 * ph0) * (j + 1)) / mv, pm = (pa + pb) / 2;
+    const speed = Math.hypot((A + Ai) / 2 * Math.sin(pm), (B + Bi) / 2 * Math.cos(pm)), g = gap / 2 / speed, w = (pb - pa) * speed;
+    const shade = lerp3([1, 1, 1], BLUE, j % 2 ? 0.45 : 0.05);
+    pillowBlock(o, mouth, pa + (j ? g : 0), pb - (j < mv - 1 ? g : 0), 0.04, 0.96,
+      { ns: low ? 2 : 3, nt: low ? 1 : 2, bs: Math.min(0.3, rimW / w), bt: Math.min(0.3, rimW / wall), thick: thick * 1.2, bulge, dip, shade, edge: EDGE });
+  }
+  // inside the bore: darker the deeper, its floor too
+  // (deeper in, the doorway's light falls on it warm)
+  const zIn = zC - 0.1 * k, zD = Math.sqrt(Math.max(0, domeR(Bi * 0.5) ** 2)) + 0.05 * k;
+  const inside = (c0, z) => { const t = Math.min(1, Math.max(0, (zM - z) / (zM - zD))); return t < 0.6 ? lerp3(c0, DARK, t / 0.6) : lerp3(DARK, WARM, (t - 0.6) / 0.4); };
+  const bore = (ph, z) => { const [x, y] = inner(ph); return { p: new THREE.Vector3(x, y, z), n: new THREE.Vector3(-Math.cos(ph) / Ai, -Math.sin(ph) / Bi, 0).normalize() }; };
+  sheet(o, bore, ph0, Math.PI - ph0, zIn, zM, low ? 10 : 18, 3, p => inside([0.24, 0.28, 0.42], p.z));
+  const fw = inner(ph0)[0];
+  sheet(o, (x, z) => ({ p: new THREE.Vector3(x, 0.012, z), n: new THREE.Vector3(0, 1, 0) }), -fw, fw, zIn, zM, 2, 3, p => inside([0.34, 0.39, 0.52], p.z));
+  // the igloo's own doorway, lit from within, on the dome's core where the bore meets it
+  {
+    const dw = Ai * 0.72, dh = Bi * 0.88, P = [], N = [], C = [];
+    for (let i = 0; i <= 10; i++) {
+      const a = Math.PI * (i / 10), pr = [], nr = [], cr = [];
+      for (const t of [0, 0.3, 0.6, 0.82, 1]) {
+        const x = Math.cos(a) * dw * t, y = 0.02 + Math.sin(a) * dh * t, zz = Math.sqrt(Math.max(0, domeR(y) ** 2 - x * x)) + 0.03;
+        pr.push(new THREE.Vector3(x, y, zz)); nr.push(new THREE.Vector3(0, 0, 1)); cr.push(t < 0.5 ? [1, 0.93, 0.8] : t < 0.9 ? [0.94, 0.84, 0.68] : [0.62, 0.46, 0.34]);
+      }
+      P.push(pr); N.push(nr); C.push(cr);
+    }
+    gridTris(og, P, N, C, N);
+  }
+
+  // ---- snow drifted up against its foot, all round but the tunnel, rising and falling as it goes
+  {
+    const thV = Math.asin(Math.min(0.9, (A + 0.12 * k) / R)), nth = low ? 24 : 44, vs = low ? [0, 0.45, 1] : [0, 0.25, 0.55, 1], P = [], Rr = [], C = [];
+    for (let i = 0; i <= nth; i++) {
+      const th = thV + ((Math.PI * 2 - 2 * thV) * i) / nth, end = Math.min(1, Math.min(th - thV, Math.PI * 2 - thV - th) / 0.5);
+      const fade = end * end * (3 - 2 * end);
+      const hf = k * (0.3 + 0.1 * Math.sin(3 * th + 1) + 0.06 * Math.sin(7 * th + 2)) * fade + 0.02;
+      const wf = k * (0.45 + 0.12 * Math.sin(2 * th + 0.5) + 0.07 * Math.sin(5 * th + 1.3)) * fade;
+      const pr = [], rr = [], cr = [];
+      for (const v of vs) {
+        const y = hf * v, rr0 = domeR(y) + thick * 0.6 + wf * (1 - v) ** 2;
+        pr.push(new THREE.Vector3(Math.sin(th) * rr0, y + (v === 0 ? -0.02 : 0), Math.cos(th) * rr0));
+        rr.push(new THREE.Vector3(Math.sin(th), 1, Math.cos(th)));
+        cr.push(lerp3([1, 1, 1], [0.9, 0.94, 1], v));
+      }
+      P.push(pr); Rr.push(rr); C.push(cr);
+    }
+    gridTris(o, P, Rr, C);
+  }
+  const body = triGeo(o), glow = triGeo(og);
+  body.userData.shared = glow.userData.shared = true;
+  return (_igloos[key] = { body, glow });
+}
+
 // ---------- second pass helpers: Frostwood, the reef and the blocks ----------
 
 // ---------- second pass helpers: the cliffs, the storm and the sea ----------

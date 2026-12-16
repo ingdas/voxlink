@@ -844,6 +844,17 @@ islands against the build before each change.
   loose straws at its foot lie on small pale drifts of straw, flat on the ground, without ink. The straw keeps its
   old gold. The collider and the decoration source are as before. Phones get coarser bales and no drifts.
 
+- **The igloo** (the Seal's island, and the igloo landmark on the Igloo's and the Snowman's islands) is
+  built of pillowy snow blocks now, where it was a dome with flat bevelled boxes stuck round it. Each block is
+  slightly domed and rounds over at its rim, sinking into soft blue joints, so the blocks read by their shade and
+  joints instead of an ink line round each. Courses are laid over the joints of the course below, with fewer
+  blocks to a course towards the top, and the outline is bumpy with blocks. A round key block caps the top with a
+  little smoke hole, and a block of clear blue ice with a streak of light across it is set over the tunnel as a
+  window. The tunnel is a vault of blocks in staggered rings, its mouth an arch of blocks round the doorway. Inside it
+  goes dark, then warms towards the igloo's own doorway at the back, which glows like lamplight. Snow is drifted up
+  against the dome's foot all round, rising and falling as it goes, and a few soft heaps lie round it. It is one
+  cached shape, the same size on the same colliders. Phones get fewer, plainer blocks.
+
 ### Worlds and landmarks
 
 - **Kubo** (`kuboModel` in `js/features/companion.js`, which builds the Garden's big Kubo too) is a soft cube now:
