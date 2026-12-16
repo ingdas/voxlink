@@ -38,6 +38,7 @@ export function init(c) {
       if (current && current.n > seen) {
         ctx.save.seen.hat = current.n; ctx.persist();
         const n = current.n;
+        setTimeout(() => ctx.audio?.newHat?.(), 1050); // (its ta-daa just before he says so)
         setTimeout(() => ctx.kuboSays(t('kubo.newHat', { n })), 1200);
       }
     }

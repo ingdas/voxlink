@@ -1443,6 +1443,14 @@ sake, and cheap enough for phones.
   noise, most of it below what a phone can play; now nothing is below 70 Hz and the rumble sits where it can be
   heard, as loud as before.
 
+- **Milestones on the results card, and Kubo's hats.** After the card's stars have popped and flown, its milestone
+  line has a sound of its own, in the music's key and under the win: a world done is "ta-ta-ta-taaa", three quick
+  notes up the scale onto a top note over a warm chord that fits what the music is playing (as the win's does);
+  a world's last star, its crown, is the chord's notes climbing quickly to a shimmering bell; all 150 stars is
+  that climb over the warm chord. "New best", the smallest, is a stopwatch's tiny tick and a bright "ti-ding!" a
+  fifth up. A new hat for Kubo (four times ever) gets, just before he says so, the soft pop of it landing on his
+  head and a little music-box "ta-daa!".
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a

@@ -855,7 +855,7 @@ function onComplete(stats) {
   const world = worldDone || crowned || allStars ? {
     name: ch.name, thumbs: ch.levels.map(l => thumbs[l.index]), stars: allStars ? totalStars() : worldStars, total: allStars ? LEVELS.length * 3 : worldMax,
     title: allStars ? t('complete.allStars', { n: LEVELS.length * 3 }) : crowned && !worldDone ? t('complete.worldCrown', { world: ch.name }) : t('complete.worldDone', { world: ch.name }),
-    crown: crowned || allStars,
+    crown: crowned || allStars, kind: allStars ? 'all' : worldDone ? 'done' : 'crown', // (kind: its sound, audio.worldDone)
   } : null;
   const onward = worldDone && !finale && nextCh && chapterUnlocked(lvl.chapter + 1);
   // a friend's gift that arrived before the first figure: Kubo hands it over now
@@ -910,6 +910,9 @@ function showDoneCard(o) {
     setTimeout(() => { svg.classList.add('pop'); audio.star(k); }, 300 + k * 260);
     if (fresh[k]) setTimeout(() => flyStar(svg), 1100 + k * 260);
   });
+  // after the stars pop, a new best's little ding; once the new ones have landed, the world's milestone
+  if (o.best) setTimeout(() => audio.newBest?.(), 1150);
+  if (w) setTimeout(() => audio.worldDone?.(w.kind), 2550);
 }
 function flyStar(from) {
   const to = document.querySelector('#count .w-stars svg');

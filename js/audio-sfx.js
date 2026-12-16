@@ -127,6 +127,23 @@ function musicChord(a, T) {
   const bar = P.beat * 8, n = P.chords.length, i = a.chordIdx - 1 + Math.floor((T - (a.nextNote - bar)) / bar);
   return P.chords[((i % n) + n) % n];
 }
+// Where a phrase that ends on a chord lands, at time T (the context's clock): the chord (its pitch classes) the music
+// plays then, or over a minor one its relative major, a minor third up (Am → C: the two share two notes, so it sits
+// over the music as a seventh chord, without a clash, and stays bright), else the key's own; the top note, the
+// chord's note nearest the key's root around C6 (one of the scale's if it can be); and the scale's notes around it.
+function landing(a, T) {
+  const deg = linkScale(a.world), r = rootOf(deg);
+  let ch = (musicChord(a, T) || [deg(r), deg(r + 2), deg(r + 3)]).slice(0, 3).map(n => n % 12);
+  if ((ch[1] - ch[0] + 12) % 12 === 3 && (ch[2] - ch[0] + 12) % 12 === 7) ch = [3, 7, 10].map(i => (ch[0] + i) % 12);
+  const pent = [];
+  for (let i = r - 10; i < r + 17; i++) pent.push(deg(i));
+  const home = deg(r + 5) + 12 * Math.round((84 - deg(r + 5)) / 12), near = []; // (C6 or within a fifth of it)
+  for (let n = home - 6; n <= home + 6; n++) if (ch.includes(n % 12)) near.push(n);
+  near.sort((x, y) => (pent.includes(y) - pent.includes(x)) || Math.abs(x - home) - Math.abs(y - home));
+  return { ch, top: near[0] ?? home, pent };
+}
+// pitch class p in the octave from MIDI note `from` up
+const place = (p, base) => base + ((p - base) % 12 + 12) % 12;
 // one bus for a sound's voices, so they share one pan and one set of sends (a node or three, not that per voice)
 function bus(a, { pan = 0, wet = 0, verb = 0 } = {}) {
   const c = a.ctx; if (!c || c.state !== 'running') return null;
@@ -476,31 +493,56 @@ export class Sfx {
   // The figure finished, the biggest moment: a quick joyful run up the music's scale that lands on a warm chord, a
   // soft puff of air as the confetti bursts, and two little glints above it. The chord is the one the music is
   // playing as it lands (so it never clashes with it; over a minor one, its relative major), else the key's own; the
-  // run climbs to a note of it.
+  // run climbs to a note of it (see landing).
   win() {
     const c = this.ctx; if (!c || c.state !== 'running') return;
-    const deg = linkScale(this.world), r = rootOf(deg), land = 0.33, g = 1.2 * lvl(0.5);
-    // over a minor bar it lands on the relative major, a minor third up (Am → C): the two share two notes, so it sits
-    // over the music as a seventh chord, without a clash, and stays bright
-    let ch = (musicChord(this, c.currentTime + land) || [deg(r), deg(r + 2), deg(r + 3)]).slice(0, 3).map(n => n % 12);
-    if ((ch[1] - ch[0] + 12) % 12 === 3 && (ch[2] - ch[0] + 12) % 12 === 7) ch = [3, 7, 10].map(i => (ch[0] + i) % 12);
-    const pent = [];
-    for (let i = r - 10; i < r + 17; i++) pent.push(deg(i));
-    // the top: the chord's note nearest the key's root an octave up, one of the scale's if it can be
-    const home = deg(r + 5) + 12 * Math.round((84 - deg(r + 5)) / 12), near = []; // (C6 or within a fifth of it)
-    for (let n = home - 6; n <= home + 6; n++) if (ch.includes(n % 12)) near.push(n);
-    near.sort((x, y) => (pent.includes(y) - pent.includes(x)) || Math.abs(x - home) - Math.abs(y - home));
-    const top = near[0] ?? home;
+    const land = 0.33, g = 1.2 * lvl(0.5), { ch, top, pent } = landing(this, c.currentTime + land);
     const up = pent.filter(n => n < top).slice(-5).concat(top);
     const out = bus(this, { wet: 0.06, verb: 0.28 });
     if (!out) return;
     run(this, up.map((n, i) => [i * 0.066, this.midi(n), (0.072 + i * 0.009) * g]).concat(
-      ch.map(p => top + (((p - top) % 12 + 12) % 12 || 12)).sort((x, y) => x - y).slice(0, 2)
+      ch.map(p => place(p, top + 1)).sort((x, y) => x - y).slice(0, 2)
         .map((n, i) => [land + 0.17 + i * 0.12, this.midi(n), 0.042 * g])), { ratio: 2, index: 1.2, idur: 0.05, tail: 0.7, out });
     // (the glints: the chord's next two notes above the top) the chord under the top note, from an octave below it,
     // and its root an octave lower still
-    ch.forEach((p, i) => osc(this, { f: this.midi(top - 12 + ((p - top) % 12 + 12) % 12), type: 'triangle', t: land + i * 0.012, dur: 1.9, vol: 0.072 * g, attack: 0.01, out }));
-    osc(this, { f: this.midi(top - 24 + ((ch[0] - top) % 12 + 12) % 12), t: land, dur: 1.6, vol: 0.085 * g, attack: 0.02, out });
+    ch.forEach((p, i) => osc(this, { f: this.midi(place(p, top - 12)), type: 'triangle', t: land + i * 0.012, dur: 1.9, vol: 0.072 * g, attack: 0.01, out }));
+    osc(this, { f: this.midi(place(ch[0], top - 24)), t: land, dur: 1.6, vol: 0.085 * g, attack: 0.02, out });
     blow(this, { t: land - 0.02, dur: 0.6, peak: 0.12, vol: 0.04 * g, f0: 700, top: 1800, end: 900, q: 1, out });
+  }
+
+  // The results card's milestones, after its stars, all in the music's key and under the win. A world done ('done',
+  // the biggest): "ta-ta-ta-taaa", three quick notes up the scale onto a top note over a warm chord (see landing);
+  // a world's last star, its crown ('crown'): the chord's notes climbing quickly up to the top, which rings on as a
+  // shimmering bell; all 150 stars ('all'): that climb over the warm chord.
+  worldDone(kind = 'done') {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const big = kind !== 'crown', land = kind === 'done' ? 0.36 : 0.21, g = (big ? 1.12 : 1) * lvl(0.5);
+    const { ch, top, pent } = landing(this, c.currentTime + land);
+    const out = bus(this, { verb: 0.3 });
+    if (!out) return;
+    const up = kind === 'done' ? pent.filter(n => n < top).slice(-3) : ch.map(p => place(p, top - 12)).sort((x, y) => x - y);
+    const step = kind === 'done' ? 0.12 : 0.07;
+    run(this, up.map((n, i) => [i * step, this.midi(n), (0.05 + i * 0.006) * g]).concat([[land, this.midi(top), 0.07 * g]]),
+      { ratio: 2, index: big ? 0.9 : 0.7, idur: 0.06, tail: big ? 1.1 : 0.25, out });
+    if (big) ch.forEach((p, i) => osc(this, { f: this.midi(place(p, top - 12)), type: 'triangle', t: land + i * 0.015, dur: 2, vol: 0.05 * g, attack: 0.012, out }));
+    else fm(this, { f: this.midi(top), t: land + 0.02, ratio: 1.4, index: 0.9, idur: 0.5, dur: 1.5, vol: 0.06 * g, attack: 0.006, out });
+  }
+  // "New best" on the results card, the smallest of its moments: a stopwatch's tiny "tik" and a bright "ti-ding!" a
+  // fifth up, in the music's key
+  newBest() {
+    const deg = linkScale(this.world), r = rootOf(deg), g = 0.8 * lvl(0.5), out = bus(this, { verb: 0.15 });
+    if (!out) return;
+    osc(this, { f: 1900, dur: 0.03, vol: 0.022 * g, attack: 0.003, out });
+    osc(this, { f: this.midi(deg(r + 5)), t: 0.07, dur: 0.16, vol: 0.04 * g, attack: 0.004, out });
+    fm(this, { f: this.midi(deg(r + 8)), t: 0.15, ratio: 3.5, index: 0.5, idur: 0.12, dur: 0.6, vol: 0.045 * g, attack: 0.004, out });
+  }
+  // A new hat for Kubo (at 25, 60, 100 and 150 stars), just before he says so: the soft pop of it landing on his head
+  // and a little music-box "ta-daa!" up a fourth in the music's key
+  newHat() {
+    const deg = linkScale(this.world), r = rootOf(deg), g = lvl(0.5), out = bus(this, { verb: 0.18 });
+    if (!out) return;
+    hiss(this, { dur: 0.08, vol: 0.07 * g, freq: 900, f2: 350, q: 0.8, type: 'lowpass', attack: 0.004, out });
+    osc(this, { f: 320, f2: 760, glide: 0.06, dur: 0.1, vol: 0.05 * g, attack: 0.004, out });
+    run(this, [[0.13, this.midi(deg(r + 3)), 0.05 * g], [0.27, this.midi(deg(r + 5)), 0.06 * g]], { ratio: 3.5, index: 0.7, idur: 0.1, tail: 0.7, out });
   }
 }
