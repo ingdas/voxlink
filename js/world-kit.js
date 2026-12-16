@@ -1975,6 +1975,98 @@ export function menhirGeo(w, h, d, seed = 0, { top = 0.75, lean = 0, r = 0.08, b
 }
 
 
+// A tree stump, radius about 1 at its foot and 1 high (scale it by r and h): `body` is its bark, squat and flared,
+// with five thick, rounded roots running out over the ground and diving into it, and bark ridges running up it (their
+// crests lighter, the grooves and the foot darker: shades that multiply the bark's colour); `top` is the cut face
+// at y = 1, in its own colours: pale wood with darker growth rings round a dark heart set a little off the middle,
+// pale sapwood and a rim of bark, cracks running out from the heart and one in from the rim (use it in white).
+// `at(a, y)`: the radius of the bark at angle a and height y (without its ridges). Phones: fewer sides, rings and no
+// cracks. Cached.
+const stumps = {};
+export function stumpGeo(low = false) {
+  const key = low ? 'low' : 'hi';
+  if (stumps[key]) return stumps[key];
+  const N = low ? 12 : 20, RF = low ? 3 : 5;
+  const Y = low ? [-0.12, 0, 0.25, 0.92, 1] : [-0.12, 0, 0.08, 0.25, 0.55, 0.92, 1];
+  const base = y => (y < 0 ? 1.12 : 0.9 + 0.22 * Math.pow(1 - y, 3)) * (y >= 1 ? 0.985 : 1);
+  const at = (a, y) => base(y);
+  const pos = [], col = [], idx = [];
+  for (const y of Y) for (let i = 0; i <= N; i++) {
+    const a = (i / N) * 6.2832, q = 0.5 + 0.5 * Math.cos(RF * a + 0.7 * Math.sin(3 * a + 1) + y * 0.8);
+    const r = at(a, y) * (1 + 0.06 * (q - 0.5));
+    pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
+    const fs = y < 0 ? 0.7 : 0.74 + 0.3 * Math.min(1, y / 0.6) ** 1.5, sh = fs * (0.82 + 0.22 * q);
+    col.push(sh, sh, sh);
+  }
+  for (let j = 0; j < Y.length - 1; j++) for (let i = 0; i < N; i++) {
+    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  // the roots: each a thick, rounded ridge that leaves the trunk at about knee height (of the stump), tapers as it
+  // runs out over the ground, bending a little, and dives into it, with bare ground between them
+  // [angle, length, thickness, bend]
+  const roots = low ? [[0.3, 0.8, 0.27, 0.1], [1.9, 0.7, 0.24, -0.1], [3.4, 0.85, 0.27, 0.12], [4.9, 0.7, 0.24, -0.08]]
+    : [[0.3, 0.8, 0.27, 0.12], [1.55, 0.62, 0.22, -0.1], [2.55, 0.85, 0.28, 0.08], [3.8, 0.6, 0.21, -0.14], [4.95, 0.75, 0.25, 0.1]];
+  const SS = low ? [0, 0.4, 0.75, 1] : [0, 0.28, 0.55, 0.8, 1], PH = low ? [-0.25, 0.9, 2.24, Math.PI + 0.25] : [-0.25, 0.75, 1.57, 2.39, Math.PI + 0.25];
+  for (const [ra, L, t, bend] of roots) {
+    const k0 = pos.length / 3;
+    for (const sv of SS) {
+      const a = ra + bend * sv, rho = 0.72 + (0.25 + L) * sv, yc = 0.2 * (1 - sv) - 0.08 * sv ** 3;
+      const w = 1.25 * t * (1.3 - Math.pow(sv, 1.1)), v = w * 0.72, ca = Math.cos(a), sa = Math.sin(a);
+      for (const ph of PH) {
+        const lat = w * Math.cos(ph), y = yc + v * Math.sin(ph);
+        pos.push(ca * rho - sa * lat, y, sa * rho + ca * lat);
+        const sh = (0.8 + 0.24 * Math.min(1, Math.max(0, y) / 0.6) ** 1.5) * (0.84 + 0.18 * Math.max(0, Math.sin(ph)));
+        col.push(sh, sh, sh);
+      }
+    }
+    const n = PH.length;
+    for (let j = 0; j < SS.length - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const a = k0 + j * n + i, b = a + 1, c = a + n, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const body = new THREE.BufferGeometry();
+  body.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  body.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  body.setIndex(idx);
+  body.computeVertexNormals();
+  body.userData.shared = true;
+  // the cut face: rings of colour from the heart (u = 0) out to the bark's edge (u = 1)
+  const C = (h) => new THREE.Color(h);
+  // (the growth rings are soft dark lines between the stops: one stop each)
+  const stops = low
+    ? [[0, 0x6e4628], [0.12, 0x7e5331], [0.2, 0xdcb17b], [0.5, 0xc0905a], [0.8, 0xeed3a0], [0.88, 0x7a4e30], [1, 0x6a4329]]
+    : [[0, 0x6e4628], [0.11, 0x7e5331], [0.17, 0xdcb17b], [0.32, 0xb88550], [0.45, 0xe2ba84], [0.58, 0xbb8a55], [0.7, 0xe6c28e],
+      [0.79, 0xc0905a], [0.86, 0xf0d6a4], [0.89, 0x7a4e30], [1, 0x6a4329]];
+  const cx = 0.12, cz = -0.08, tp = [], tc = [], ti = [];
+  const rim = i => { const a = (i / N) * 6.2832, q = 0.5 + 0.5 * Math.cos(RF * a + 0.7 * Math.sin(3 * a + 1) + 0.8), r = at(a, 1) * (1 + 0.06 * (q - 0.5)); return [Math.cos(a) * r, Math.sin(a) * r]; };
+  const pt = (u, i) => { const [ex, ez] = rim(i); return [cx + (ex - cx) * u, cz + (ez - cz) * u]; };
+  for (const [u, h] of stops) { const c = C(h); for (let i = 0; i <= N; i++) { const [px, pz] = pt(u, i); tp.push(px, 1, pz); tc.push(c.r, c.g, c.b); } }
+  for (let j = 0; j < stops.length - 1; j++) for (let i = 0; i < N; i++) {
+    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+    ti.push(a, b, c, b, d, c);
+  }
+  if (!low) {
+    // cracks: dark slivers a hair over the face, three out from the heart and one in from the rim
+    const dark = C(0x4a2e1a);
+    const sliver = (u0, u1, i, w0, w1) => {
+      const [ax, az] = pt(u0, i), [bx, bz] = pt(u1, i), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l, k = tp.length / 3;
+      tp.push(ax + nx * w0, 1.006, az + nz * w0, ax - nx * w0, 1.006, az - nz * w0, bx + nx * w1, 1.006, bz + nz * w1, bx - nx * w1, 1.006, bz - nz * w1);
+      for (let m = 0; m < 4; m++) tc.push(dark.r, dark.g, dark.b);
+      ti.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    };
+    sliver(0.02, 0.42, 2, 0.03, 0.004); sliver(0.02, 0.36, 9, 0.028, 0.004); sliver(0.02, 0.3, 14, 0.025, 0.003); sliver(1.0, 0.68, 6, 0.04, 0.003);
+  }
+  const top = new THREE.BufferGeometry();
+  top.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
+  top.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3));
+  top.setAttribute('normal', new THREE.Float32BufferAttribute(tp.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  top.setIndex(ti);
+  top.userData.shared = true;
+  return (stumps[key] = { body, top, at });
+}
+
 // ---------- second pass helpers: places, Kubo and the sky ----------
 
 // one stone of an arch (a voussoir): it fills the ring between radii ri and ro across `span` radians (less `gap`

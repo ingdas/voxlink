@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1135,15 +1135,29 @@ export function snowman(W, x, z, ry, y = 0, s = 1) {
   put(W, snowmanGeo(W.quality === 'low'), 0xffffff, x, y, z, { sx: s, sy: s, sz: s, ry });
 }
 
-// a tree stump: bark that flares at the foot, the cut face with its rings showing, snow lying on it in the snow worlds
+// a tree stump, squat and flared: thick, rounded roots running out over the ground, bark ridges running up it, the cut
+// face showing its growth rings round a dark, cracked heart (stumpGeo); now and then a shelf or two of bracket fungus
+// on its side; a cap of snow to one side of the cut face in the snow worlds, a cushion of moss elsewhere. The shapes'
+// own draws come from a seeded source of the stump's own (the decoration source is drawn as before)
 export function stump(W, x, z, y = 0, { r = 0.35, h = 0.5, bark = 0x8a5a3c } = {}) {
-  const d = W.drng, snowy = W.T.step === 'snow';
-  put(W, GEO.taper(9, 0.82), bark, x, y + h / 2, z, { sx: r * 1.12, sy: h, sz: r * 1.12, ry: d() * 3, tint: footTint(0.74, 1.04) });
-  for (let k = 0; k < 3; k++) { const a = d() * 6.283; putL(W, GEO.cone(5), shade(bark, 0.86), x + Math.cos(a) * r * 0.95, y + 0.08, z + Math.sin(a) * r * 0.95, { sx: 0.11, sy: 0.3, sz: 0.11, ry: -a, rz: -2.05 }); }
-  put(W, GEO.cyl(9), 0xe2c08c, x, y + h + 0.005, z, { sx: r * 0.88, sy: 0.02, sz: r * 0.88 });
-  put(W, GEO.cyl(9), 0xc9a06a, x, y + h + 0.012, z, { sx: r * 0.55, sy: 0.02, sz: r * 0.55 });
-  put(W, GEO.cyl(8), 0xe2c08c, x, y + h + 0.018, z, { sx: r * 0.26, sy: 0.02, sz: r * 0.26 });
-  if (snowy) put(W, GEO.mound(), 0xfafcff, x + r * 0.15, y + h + 0.01, z - r * 0.1, { sx: r * 0.78, sy: 0.13, sz: r * 0.7, ry: d() * 3 });
+  const d = W.drng, snowy = W.T.step === 'snow', low = W.quality === 'low', G = stumpGeo(low);
+  const ry = d() * 3, fa = d() * 6.283;
+  d(); d();
+  const e = seeded((Math.round(x * 97) * 131) ^ (Math.round(z * 89) * 7919) ^ 0x57a1);
+  put(W, G.body, bark, x, y, z, { sx: r, sy: h, sz: r, ry });
+  put(W, G.top, 0xffffff, x, y, z, { sx: r, sy: h, sz: r, ry });
+  // bracket fungus: a broad shelf and a smaller one beside it, their flat undersides out from the bark
+  if (e() < 0.65) for (let k = 0; k < (low ? 1 : 2); k++) {
+    const a = fa + k * (0.42 + e() * 0.2), t = k ? 0.6 + e() * 0.12 : 0.36 + e() * 0.1, rr = G.at(a + ry, t) * r * 0.97, s = k ? 0.75 : 1;
+    put(W, GEO.mound(), k ? 0xd9a05e : 0xc98a4a, x + Math.cos(a) * rr, y + t * h, z + Math.sin(a) * rr, { sx: 0.15 * s, sy: 0.06 * s, sz: 0.18 * s, ry: -a, tint: (p, n, c) => { if (n.y < -0.5) c.multiplyScalar(1.15); } });
+  }
+  if (snowy) {
+    const a = d() * 6.283;
+    put(W, snowMoundGeo(low), 0xfafcff, x + Math.cos(a) * r * 0.38, y + h - 0.005, z + Math.sin(a) * r * 0.38, { sx: r * 0.48, sy: 0.04, sz: r * 0.38, ry: a });
+  } else if (e() < 0.6) {
+    const a = e() * 6.283;
+    put(W, GEO.lump(1), 0x6f9a3c, x + Math.cos(a) * r * 0.55, y + h, z + Math.sin(a) * r * 0.55, { sx: r * 0.32, sy: 0.07, sz: r * 0.26, ry: a, tint: (p, n, c) => c.multiplyScalar(0.85 + 0.2 * Math.max(0, n.y)) });
+  }
   W.skirts.push({ x, z, y, r: r + 0.1 });
 }
 

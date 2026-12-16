@@ -888,6 +888,16 @@ islands against the build before each change.
   its two tails striped in cream and fringed at the ends. Its hat is an upturned tin bucket with a rolled rim, two
   pressed bands and the handle hanging behind. It is one cached shape on the same collider. Phones get coarser balls
   and fewer bits.
+- **Tree stumps** (in Frostwood's forest, and the chopping block with the axe by the cabin) are squat and flared,
+  where each was a tapered drum with three spikes for roots and three flat discs on top. Five thick roots, each a
+  rounded ridge, leave the trunk low down, taper as they run out over the ground, bending a little, and dive into
+  it, with bare ground between them; bark ridges run up the sides, their crests lighter and the grooves darker, the
+  whole bark darkening towards the ground. The cut face shows its growth rings: pale wood with
+  soft darker rings round a dark heart set a little off the middle, pale sapwood and a rim of bark, with three cracks
+  running out from the heart and one in from the rim. Now and then a shelf or two of orange bracket fungus grows on
+  the side, and the snow lies as a thin, soft patch to one side of the cut face, so the rings show. The body and the
+  cut face are one cached shape each (`stumpGeo`); the top is at the same height and the colliders are unchanged.
+  Phones get fewer sides and rings, four plainer roots, no cracks and one shelf of fungus.
 
 ### Worlds and landmarks
 
