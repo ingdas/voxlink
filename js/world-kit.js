@@ -827,6 +827,33 @@ Object.assign(GEO, {
       return mergeGeos([side, cap]);
     });
   },
+  // a round bale, radius 1 and 1 long, lying along y (turn it into place): smooth, its shoulders rolled over onto
+  // ends that bulge a little, the cut straw on its ends a touch paler (its own colours)
+  bale: (seg = 20) => geo(`bale${seg}`, () => {
+    const g = lathe(BALE, seg), n = BALE.length, col = [];
+    for (let i = 0; i <= seg; i++) for (let j = 0; j < n; j++) { const k = j < 4 || j >= n - 4 ? 1.07 : 1; col.push(k, k, k * 0.98); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  }),
+  // the spiral the straw was rolled in, on both ends of a bale (as GEO.bale): a flat ribbon winding out from the
+  // middle two and a half turns, lying just proud of the end
+  baleSpiral: (n = 48) => geo(`baleSpiral${n}`, () => {
+    const endY = rho => { for (let j = 1; j < 6; j++) { const [r0, y0] = BALE[j - 1], [r1, y1] = BALE[j]; if (rho <= r1) return y0 + (y1 - y0) * (rho - r0) / (r1 - r0); } return -0.47; };
+    const pos = [], turns = 2.5;
+    for (const sg of [-1, 1]) for (let i = 0; i < n; i++) {
+      const P = t => { const a = t * turns * Math.PI * 2, rho = 0.12 + 0.72 * t, y = sg * (-endY(rho) + 0.01); return [rho, a, y]; };
+      const quad = [];
+      for (const t of [i / n, (i + 1) / n]) { const [rho, a, y] = P(t); for (const o of [-0.045, 0.045]) quad.push([Math.cos(a) * (rho + o), y, Math.sin(a) * (rho + o)]); }
+      const [A, B, C, D] = quad, tri = sg > 0 ? [A, C, B, B, C, D] : [A, B, C, B, D, C];
+      for (const p of tri) pos.push(...p);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return g;
+  }),
+  // a band of twine round a bale (as GEO.bale), 1 wide along its axis, a little proud and rounded
+  baleBand: (seg = 20) => geo(`baleBand${seg}`, () => lathe([[1, -0.5], [1.03, 0], [1, 0.5]], seg)),
   // a column's base moulding (a torus round its foot, standing on 0) and its capital's flare (widening up to 1),
   // for a shaft of radius 0.5
   colBase: (seg = 16) => geo(`colBase${seg}`, () => lathe([[0.62, 0], [0.64, 0.35], [0.56, 0.8], [0.5, 1]], seg)),
@@ -1013,6 +1040,8 @@ function outward(g) {
   }
   return g;
 }
+// a round bale's profile (GEO.bale): radius 1, 1 long
+const BALE = [[0, -0.5], [0.35, -0.494], [0.7, -0.483], [0.88, -0.468], [0.97, -0.43], [1, -0.36], [1, 0.36], [0.97, 0.43], [0.88, 0.468], [0.7, 0.483], [0.35, 0.494], [0, 0.5]];
 // a round shape turned from a profile [[radius, y], ...] (bottom to top), smooth all round
 const lathe = (prof, seg) => new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg);
 // a sheet of moss in rounded tongues of the lengths ls, side by side (a fringe hanging from an edge, or a patch

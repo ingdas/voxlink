@@ -837,6 +837,12 @@ islands against the build before each change.
   thick slab rolled over at its edge. It spills down the sides in rounded tongues, where it hung in flat strips.
   Every collider, height and ledge is as it was, and the decoration source is drawn as before. Phones get coarser
   corners and no tongues, a little under the old cost.
+- **Hay bales.** The round bales (`bale`: the meadow's pyramids of three, the farm's single bales) are smooth now
+  (`GEO.bale`), where they were twelve-sided drums with rings stacked on their ends. Their shoulders roll over onto
+  ends that bulge a little, the cut straw there a touch paler, and on each end a darker ribbon (`GEO.baleSpiral`)
+  shows the spiral the straw was rolled in. Two rounded bands of twine (`GEO.baleBand`) go round each bale. The
+  loose straws at its foot lie on small pale drifts of straw, flat on the ground, without ink. The straw keeps its
+  old gold. The collider and the decoration source are as before. Phones get coarser bales and no drifts.
 
 ### Worlds and landmarks
 

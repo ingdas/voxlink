@@ -881,19 +881,24 @@ export function picketFence(W, ax, az, bx, bz, { color = 0xf8efdc, post = 0xf3e6
   W.box(Math.min(ax, bx) - 0.07, y, Math.min(az, bz) - 0.07, Math.max(ax, bx) + 0.07, y + h, Math.max(az, bz) + 0.07, { sound: 'wood' });
 }
 
-// a round bale of hay lying along x (alongX) or z, resting on y: rings of straw on its ends, two bands of twine,
-// loose straw round its foot. It is something to stand on.
+// a round bale of hay lying along x (alongX) or z, resting on y: smooth, its shoulders rolled over onto its ends,
+// where the straw shows the spiral it was rolled in; two bands of twine round it, and loose straw at its foot in
+// little heaps and straws. It is something to stand on.
 export function bale(W, x, y, z, r, L, alongX = true, { straw = 0xf2cf6b, dark = 0xe0b752, loose = true } = {}) {
-  const d = W.drng, turn = { rz: alongX ? Math.PI / 2 : 0, rx: alongX ? 0 : Math.PI / 2 };
+  const d = W.drng, turn = { rz: alongX ? Math.PI / 2 : 0, rx: alongX ? 0 : Math.PI / 2 }, low = W.quality === 'low', seg = low ? 10 : 16;
   const ax = alongX ? 1 : 0, az = alongX ? 0 : 1;
-  put(W, GEO.cyl(12), straw, x, y + r, z, { sx: r, sy: L, sz: r, ...turn, tint: footTint(0.84, 1.05) });
-  put(W, GEO.cyl(12), dark, x, y + r, z, { sx: r * 0.78, sy: L + 0.02, sz: r * 0.78, ...turn });
-  put(W, GEO.cyl(10), straw, x, y + r, z, { sx: r * 0.5, sy: L + 0.035, sz: r * 0.5, ...turn });
-  put(W, GEO.cyl(8), shade(dark, 0.86), x, y + r, z, { sx: r * 0.2, sy: L + 0.05, sz: r * 0.2, ...turn });
-  for (const s of [-1, 1]) put(W, GEO.cyl(12), 0xb07a3c, x + ax * s * L * 0.27, y + r, z + az * s * L * 0.27, { sx: r + 0.012, sy: 0.05, sz: r + 0.012, ...turn });
+  put(W, GEO.bale(seg), straw, x, y + r, z, { sx: r, sy: L, sz: r, ...turn, tint: footTint(0.82, 1.06) });
+  put(W, GEO.baleSpiral(low ? 20 : 32), shade(dark, 0.9), x, y + r, z, { sx: r, sy: L, sz: r, ...turn });
+  for (const s of [-1, 1]) put(W, GEO.baleBand(seg), 0xa8743a, x + ax * s * L * 0.27, y + r, z + az * s * L * 0.27, { sx: r, sy: 0.055, sz: r, ...turn, tint: footTint(0.8, 1.08) });
   if (loose) for (let k = 0; k < 5; k++) {
-    const t = (d() - 0.5) * L, o = (d() < 0.5 ? -1 : 1) * (r * 0.9 + d() * 0.25);
-    put(W, GEO.box(), k % 2 ? straw : dark, x + ax * t + az * o, y + 0.02, z + az * t + ax * o, { sx: 0.3 + d() * 0.25, sy: 0.025, sz: 0.035, ry: d() * 3, kind: 'fx' });
+    const t = (d() - 0.5) * L, o = (d() < 0.5 ? -1 : 1) * (r * 0.9 + d() * 0.25), px = x + ax * t + az * o, pz = z + az * t + ax * o, sl = 0.3 + d() * 0.25, ry = d() * 3;
+    put(W, GEO.box(), k % 2 ? straw : dark, px, y + 0.02, pz, { sx: sl, sy: 0.025, sz: 0.035, ry, kind: 'fx' });
+    // every other one on a little drift of it, and a straw across it
+    if (!low && k % 2 === 0) {
+      const hx = px, hz = pz;
+      put(W, GEO.softLump(k % 4, 0), mix(straw, 0xfff2c4, 0.25), hx, y + 0.005, hz, { sx: 0.2, sy: 0.045, sz: 0.15, ry: ry + 1, kind: 'fx' });
+      put(W, GEO.box(), shade(straw, 1.04), hx, y + 0.045, hz, { sx: sl * 0.8, sy: 0.022, sz: 0.032, ry: ry + 1.3, kind: 'fx' });
+    }
   }
   W.box(x - (alongX ? L / 2 : r), y, z - (alongX ? r : L / 2), x + (alongX ? L / 2 : r), y + r * 2, z + (alongX ? r : L / 2), { top: true, sound: 'grass' });
 }
