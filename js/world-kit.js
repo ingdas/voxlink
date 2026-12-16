@@ -717,6 +717,74 @@ export function iglooGeo({ R = 2, H = 1.6, k = 1, tunnel = 2.4, low = false } = 
 
 // ---------- second pass helpers: the cliffs, the storm and the sea ----------
 
+// A small round ball, smooth all over, 36 triangles (a dodecahedron's corners: rounder than GEO.bead's twenty faces,
+// for flower heads and the like that you walk right up to). Cached.
+let _pompom = null;
+export const pompomGeo = () => _pompom || (_pompom = Object.assign(smoothNormals(new THREE.DodecahedronGeometry(1, 0), 90), { userData: { shared: true } }));
+
+// A low cushion of a plant (sea pinks' tussock), 1 across and 1 high on y = 0, to be squashed to its place: a smooth
+// dome a little lumpy round its rim, flaring out at its foot so it melts into the turf, a shade lighter towards its
+// top (its own shades). 90 triangles. Cached.
+let _cushion = null;
+export function cushionGeo() {
+  if (_cushion) return _cushion;
+  const n = 10, prof = [[1.14, 0, 0.84], [1.0, 0.16, 0.88], [0.9, 0.46, 0.96], [0.66, 0.78, 1.04], [0.34, 0.96, 1.1]], pos = [], col = [], idx = [];
+  for (const [r, y, c] of prof) for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, w = 1 + 0.07 * Math.sin(a * 3 + 0.7) + 0.05 * Math.sin(a * 5 + 2.1) * (1 - y);
+    pos.push(Math.cos(a) * r * w, y, Math.sin(a) * r * w); col.push(c, c, c);
+  }
+  pos.push(0, 1, 0); col.push(1.12, 1.12, 1.12);
+  for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < n; i++) {
+    const a = j * n + i, b = j * n + (i + 1) % n;
+    idx.push(a, a + n, b, b, a + n, b + n);
+  }
+  const top = prof.length * n;
+  for (let i = 0; i < n; i++) idx.push((prof.length - 1) * n + i, top, (prof.length - 1) * n + (i + 1) % n);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // (the flaring foot lies nearly flat: let its light be the turf's)
+  const na = g.attributes.normal;
+  for (let i = 0; i < n; i++) { const v = new THREE.Vector3().fromBufferAttribute(na, i).lerp(new THREE.Vector3(0, 1, 0), 0.6).normalize(); na.setXYZ(i, v.x, v.y, v.z); }
+  g.userData.shared = true;
+  return (_cushion = g);
+}
+
+// A block of bedded rock for a ledge's face (the Gale Cliffs' chalk), in metres: 0.8 long (x), 0.36 high (y, standing
+// on y = 0) and 0.3 deep (z, its face towards +z), to be scaled to its place. Its face leans back a little; the edge
+// where face meets top is worn back furthest, its front corners and the ends of its top worn round, its foot tucked
+// in; every other edge is rounded off (bevelled planes whose shade and light turn from one face's to the next), so
+// it reads by its light without an ink line inside it. Each face a shade of its own. k picks one of four; low: no
+// rounding (about a third of the triangles). Cached; carries its own shades.
+const _clints = {};
+export function clintGeo(k = 0, low = false) {
+  const key = `${k % 4}:${low}`;
+  if (_clints[key]) return _clints[key];
+  const r = seeded(6151 + (k % 4) * 3301), L = 0.8, H = 0.36, D = 0.3, P = [], sh = [];
+  const plane = (nx, ny, nz, px, py, pz, s) => {
+    const l = Math.hypot(nx, ny, nz), q = [nx / l, ny / l, nz / l];
+    P.push([...q, q[0] * px + q[1] * py + q[2] * pz]); sh.push(s * (0.95 + r() * 0.1));
+  };
+  plane(0, -1, 0, 0, 0, 0, 0.8); // foot
+  plane(0, 0, -1, 0, 0, -D / 2, 0.85); // back
+  plane((r() - 0.5) * 0.16, 1, (r() - 0.5) * 0.1, 0, H - r() * 0.02, 0, 1.08); // top
+  plane((r() - 0.5) * 0.12, 0.14 + r() * 0.1, 1, 0, H / 2, D / 2 - r() * 0.015, 1); // face, leaning back
+  plane((r() - 0.5) * 0.2, 1, 0.8 + r() * 0.6, 0, H - 0.05 - r() * 0.03, D / 2, 1.05); // the worn edge
+  plane(0, -0.8, 1, 0, 0.035, D / 2 - 0.02, 0.84); // tucked in at its foot
+  for (const s of [-1, 1]) {
+    plane(s, (r() - 0.5) * 0.2, (r() - 0.5) * 0.3, s * L / 2, H / 2, 0, 0.9); // ends
+    plane(s, 0, 1.1 + r() * 0.4, s * (L / 2 - 0.035 - r() * 0.03), H / 2, D / 2, 0.95); // front corners, worn round
+    plane(s, 1.2 + r() * 0.5, 0, s * (L / 2 - 0.025), H, 0, 1.02); // the top's ends rounded down
+  }
+  // (only the edges that show are rounded: none round the foot or the back, which lie in the earth)
+  const nP = P.length, bv = low ? { planes: P, parent: [] } : bevelPlanes(P, 0.022), planes = P.slice(), parent = [];
+  const shows = i => P[i][2] > -0.3 && P[i][1] > -0.3;
+  bv.parent.forEach((pp, j) => { if (shows(pp[0]) && shows(pp[1])) { parent[planes.length] = pp; planes.push(bv.planes[nP + j]); } });
+  return (_clints[key] = Object.assign(bevelledGeo(planes, i => (i < nP ? 'face' : 'bevel'), i => sh[i], parent), { userData: { shared: true } }));
+}
+
 // ---------- second pass helpers: shared models ----------
 
 // How far lump k's skin lies from its middle towards the unit direction (x, y, z): the few fixed waves lumpGeo

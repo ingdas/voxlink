@@ -1144,3 +1144,15 @@ islands against the build before each change.
   from its foot, one of them paler, and little ones lie round the mound, knee high at most. The great crystal
   stands within the spire's collider, and the leaning ones stay within its reach up to head height
   (`crystalSpire`, `crystalGeo` in `js/world-layouts.js`). Phones get fewer little crystals and coarser rock.
+- **The Gale Cliffs' terraced hills.** Every step of a terraced hill is a ledge of chalk under the turf's lip, where
+  it was a plain band: blocks of bedded chalk of uneven length stood side by side round it (`clintGeo` in
+  `js/world-kit.js`), their faces leaning back, the edge where face meets top worn back and every edge that shows
+  rounded off, so they read by their light without an ink line inside them. Some are split along a bedding plane into
+  a thicker bed under a thinner one, some stand a little proud or sunk back; each is cream chalk in a shade of its
+  own (a few greyer, some with yellow-green lichen), darker towards the foot, and the earth behind them is dark so the
+  joints part them. Lumps of chalk that have fallen from the ledge lie in the grass at its foot, and cushions of sea
+  pinks grow there and along its top: a soft, low cushion of leaves, a little lumpy, lighter on top and flaring into
+  the turf at its foot (`cushionGeo`), with round pink heads on short stalks over it (`chalkLedge`, `thrift` in
+  `js/world-layouts.js`). The steps, their tops and colliders are as they were; the
+  ledges draw from a source of their own. Phones get plainer, longer blocks, no split beds, and sea pinks without
+  stalks.

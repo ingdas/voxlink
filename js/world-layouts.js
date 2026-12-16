@@ -3,7 +3,7 @@
 // and optional gameplay twists (W.surfaceAt, W.gravityScale, W.wind, W.pads, W.voidY).
 import * as THREE from 'three';
 import { LAYER_FX, LAYER_OVERLAY, toon } from './render.js';
-import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox, snowMoundGeo } from './world-kit.js';
+import { GEO, contours, topGeometry, sdBlob, sdBox, sdEllipse, sdCapsule, sdUnion, seeded, wedgeGeo, torusGeo, mergeColored, flowerGeo, prismGeo, plankGeo, padGeo, bladeGeo, cattailGeo, stoneGeo, ivyLeaf, earGeo, cabbageGeo, bevelBox, snowMoundGeo, clintGeo, pompomGeo, cushionGeo } from './world-kit.js';
 import { GRAVITY } from './player.js';
 import { glows } from './looks.js';
 import { makePortal, paintView } from './portal.js';
@@ -2077,11 +2077,15 @@ function cliffs(W) {
   const onHill = (x, z, pad = 0) => hills.some(h => h.sd(x, z) < pad);
 
   W.ground(isl, { top: T.grass, side: T.cliff, depth: 22, jag: 0.5, taper: -0.25 });
-  const tops = [0x8fd977, 0x9fe087, 0xafe797];
+  // each step of a terraced hill is a ledge of chalk under the turf's lip (chalkLedge), the earth behind it dark so
+  // the joints between its blocks read
+  const tops = [0x8fd977, 0x9fe087, 0xafe797], ce = seeded(((seed | 0) * 7919) ^ 0xc4a1c);
   for (const h of hills) {
     const rect = [h.cx - h.rh * 1.4, h.cz - h.rh * 1.4, h.cx + h.rh * 1.4, h.cz + h.rh * 1.4];
     for (let k = 1; k <= h.levels; k++) {
-      W.ground((x, z) => h.sd(x, z) + (k - 1) * RING, { y: k * STEP_H, top: tops[k - 1], side: k % 2 ? T.cliff : 0xd9d2c2, depth: STEP_H + 0.02, lip: 0.1, lipDepth: 0.12, rect, cliffKind: 'solid', step: 0.4 });
+      const sdk = (x, z) => h.sd(x, z) + (k - 1) * RING;
+      W.ground(sdk, { y: k * STEP_H, top: tops[k - 1], side: shade(0x9a8f7c, k % 2 ? 0.62 : 0.56), depth: STEP_H + 0.02, lip: 0.1, lipDepth: 0.12, rect, cliffKind: 'solid', step: 0.4 });
+      chalkLedge(W, sdk, rect, (k - 1) * STEP_H, k * STEP_H, ce);
     }
   }
   // dry stone walls with gaps, criss-crossing the flat ground
@@ -2164,6 +2168,86 @@ function cliffs(W) {
   gusts(W, { first: 6 + rng() * 3, len: 2.6, peak: 0.9, calm: [9, 7] });
   Object.assign(W, SKIES.cliffs);
   W.extras.push(() => leaves(W));
+}
+
+// A terrace step's face in chalk (Gale Cliffs): blocks of bedded chalk of uneven length (clintGeo) stood side by side
+// round the step under the turf's lip, some split along a bedding plane into a thicker bed under a thinner one, some
+// standing a little proud or sunk back, every one a shade of its own (a few greyer, some with lichen), darker towards
+// the foot; no ink on them, so the dark joints part them and the step's own outline is the ledge's. At its foot chalk
+// that has fallen from it lies in the grass, and cushions of sea pinks grow there and along the top of the ledge.
+// sdk: the step's outline; y0, y1: the ground at its foot and its top. Draws only from e (a source of the cliffs' own).
+function chalkLedge(W, sdk, rect, y0, y1, e) {
+  const { T } = W, low = W.quality === 'low';
+  const chalk = mix(T.cliff, 0xf0e2c2, 0.3), grey = mix(T.cliff, 0xa59f92, 0.45), lichen = mix(T.cliff, 0xc9cf8a, 0.4);
+  const cushion = 0x5d9f4e, pinks = [0xff8fc7, 0xf27fb8, 0xffa3d1];
+  const hgt = y1 - 0.08 - (y0 - 0.02);
+  for (const loop of contours((x, z) => sdk(x, z) + 0.05, ...rect, 0.3)) {
+    const n = loop.length, cum = [0];
+    for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + loop[i % n].distanceTo(loop[i - 1]));
+    const total = cum[n];
+    const at = s => {
+      s = ((s % total) + total) % total;
+      let i = 1;
+      while (cum[i] < s) i++;
+      const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), a = loop[i - 1], b = loop[i % n];
+      return [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
+    };
+    // the outward normal at a point (the way the step's outline grows)
+    const out = (x, z) => { const gx = sdk(x + 0.05, z) - sdk(x - 0.05, z), gz = sdk(x, z + 0.05) - sdk(x, z - 0.05), gl = Math.hypot(gx, gz) || 1; return [gx / gl, gz / gl]; };
+    let s = e() * 0.4;
+    const end = s + total;
+    while (s < end - 0.2) {
+      let len = low ? 0.8 + e() * 0.5 : 0.5 + e() * 0.7;
+      if (end - s - len < 0.3) len = end - s;
+      const [ax, az] = at(s), [bx, bz] = at(s + len);
+      s += len;
+      const chord = Math.hypot(bx - ax, bz - az);
+      if (chord < 0.15) continue;
+      let mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      const [gx, gz] = out(mx, mz), ry = Math.atan2(gx, gz);
+      // its face from just under the lip's edge to a little proud of it
+      const D = 0.3, proud = (e() - 0.3) * 0.05, push = proud - D / 2 - sdk(mx, mz);
+      mx += gx * push; mz += gz * push;
+      const pick = () => { const q = e(); return q < 0.16 ? grey : q < 0.28 ? lichen : chalk; };
+      const stone = (y, h, w, col, k, dz = 0) => putL(W, clintGeo(k, low), shade(col, 0.92 + e() * 0.14), mx + gx * dz, y, mz + gz * dz, {
+        sx: w / 0.8, sy: h / 0.36, sz: 1, ry: ry + (e() - 0.5) * 0.08, rz: (e() - 0.5) * 0.05, kind: 'fx', tint: footTint(0.82, 1.04),
+      });
+      const w = chord - 0.045, k = Math.floor(e() * 4);
+      if (!low && e() < 0.3) {
+        // split along a bedding plane: a thicker bed under a thinner one, set a little apart
+        const h0 = hgt * (0.52 + e() * 0.14);
+        stone(y0 - 0.02, h0 - 0.012, w, pick(), k);
+        stone(y0 - 0.02 + h0, hgt - h0, w * (0.86 + e() * 0.14), pick(), k + 1, (e() - 0.5) * 0.05);
+      } else stone(y0 - 0.02, hgt * (0.9 + e() * 0.1), w, pick(), k);
+    }
+    // at its foot: fallen chalk, and cushions of sea pinks there and along the ledge's top
+    for (let f = e() * 1.2; f < total - 0.4; f += (low ? 2.2 : 1.1) + e() * 1.6) {
+      const [px, pz] = at(f), [gx, gz] = out(px, pz), q = e();
+      if (q < 0.42) {
+        const away = 0.22 + e() * 0.2, x = px + gx * away, z = pz + gz * away;
+        for (let j = 0, m = low ? 1 : 2 + Math.floor(e() * 2); j < m; j++) {
+          const ss = (j ? 0.05 : 0.08) + e() * 0.05, ja = e() * 6.283, jr = j ? 0.08 + e() * 0.12 : 0;
+          put(W, GEO.rock(), shade(e() < 0.3 ? grey : chalk, 0.84 + e() * 0.14), x + Math.cos(ja) * jr, y0 + ss * 0.3, z + Math.sin(ja) * jr, { sx: ss * 1.3, sy: ss * 0.8, sz: ss, ry: e() * 6, rx: (e() - 0.5) * 0.6, kind: 'fx', tint: footTint(0.82, 1.04) });
+        }
+      } else {
+        const top = q > 0.78, away = top ? -(0.32 + e() * 0.25) : 0.3 + e() * 0.15;
+        thrift(W, px + gx * away, top ? y1 : y0, pz + gz * away, 0.7 + e() * 0.5, cushion, pinks, e, low);
+      }
+    }
+  }
+}
+
+// a cushion of sea pinks (thrift): a low soft tussock of leaves (cushionGeo) with round pink heads standing over it on
+// short stalks, s its size (1: about 0.4 m across)
+function thrift(W, x, y, z, s, cushion, pinks, e, low) {
+  const k = Math.floor(e() * 4);
+  put(W, cushionGeo(), shade(cushion, 0.94 + e() * 0.12), x, y - 0.005, z, { sx: 0.19 * s, sy: 0.115 * s, sz: 0.17 * s, ry: e() * 6 + k, kind: 'fx', tint: leafTint(0.8) });
+  const col = pinks[Math.floor(e() * pinks.length)], m = low ? 2 : 3 + Math.floor(e() * 2);
+  for (let j = 0; j < m; j++) {
+    const a = e() * 6.283, r = (0.04 + e() * 0.1) * s, hx = x + Math.cos(a) * r, hz = z + Math.sin(a) * r, hy = y + (low ? 0.1 : 0.13 + e() * 0.07) * s;
+    if (!low) put(W, GEO.cyl(3), 0x5f9a4e, hx, (y + 0.02 + hy) / 2, hz, { sx: 0.009, sy: hy - y - 0.02, sz: 0.009, kind: 'fx' });
+    put(W, pompomGeo(), shade(col, 0.9 + e() * 0.15), hx, hy, hz, { sx: 0.042 * s, sy: 0.038 * s, sz: 0.042 * s, ry: e() * 6, kind: 'fx', tint: leafTint(1.6) });
+  }
 }
 
 // ---------- hub: the small middle island of a world's archipelago, with the portal to other worlds ----------
