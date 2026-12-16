@@ -932,7 +932,6 @@ islands against the build before each change.
   (`rover` in `js/world-props.js`; `roverPodGeo`, `roverWheelGeo`, `dishGeo` in `js/world-kit.js`). It is gathered
   into one part of the batch and its lights into one of the glow, so no draw call is added. No collider, as before.
   Phones get one row of treads, four spokes, plainer sides, no glints and fewer small parts.
-
 - **The beach things** (on Sunset Reef). Each **parasol's** canopy (`parasolGeo`) bellies over a gentle dome between
   its eight ribs and sags a little between them, most towards the rim, so its edge is scalloped, where it was eight
   flat triangles. A valance hangs from the rim in the other colour, deeper in the middle of each panel, and the
@@ -973,6 +972,24 @@ islands against the build before each change.
   break. The yard hangs askew with a tattered sail (a ragged foot, holes torn in it), and ropes hang slack. The
   sail and ropes hang the way gravity pulls, whatever way the hull lies. It is two cached shapes on the same
   collider. Phones get a coarser hull, fewer ribs and fewer barnacles.
+- **Giant clams** (the bounce pads under the cove's rock stacks) lie open like the clam in a picture book, where
+  each was two pink domes with sticks for flutes and a row of blobs round its edge. Both valves are ribbed fans with
+  nine rounded ribs running out from the hinge to a scalloped rim, which waves up and down with the ribs; the shell
+  is a few centimetres thick with a rounded lip, and the ribs show inside too. The lower valve is a deep bowl on the
+  ground; the lid is flatter and stands wide open on the hinge, leaning a touch back so it is clear of the pad. The
+  outside is rose at the hinge and turns peach towards the rim, each rib a shade lighter than its grooves; the
+  inside is a warm pale pink, lighter at the rim's lip. A soft pink cushion lies in the bowl, and on it the pearl
+  glows, creamy with a blush underneath and a glint (`clamGeo`, `pearlGeo`, `valveGeo` in `js/world-kit.js`). The
+  shell is one cached shape put in one piece (it was seventeen parts) and the pearl is one glow part, as it was, so
+  no draw call is added; the pad, its reach and its obstacle are as they were. Phones get a coarser shell and pearl
+  and no glint.
+- **Crabs** (beside the tide pools) are little cartoon crabs now, where each was a blob with sticks for legs. The
+  shell is smooth and round, wider than long with a squarer front, lighter on top and cream underneath. The eyes
+  stand on stalks, each a dark ball with a white glint. Two chunky claws are held up in front, one bigger than the
+  other, each a swollen palm on a round wrist with a fixed and a moving finger open in a V, their tips darker. Four
+  pairs of chunky legs bend at round knees and splay out and down to blunt feet (`crabGeo` in `js/world-kit.js`).
+  Each crab is one cached shape put in one piece (it was thirteen parts), so no draw call is added. Phones get a
+  coarser crab with no glints.
 
 ### Worlds and landmarks
 

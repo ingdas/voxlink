@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo, parasolGeo, starfishGeo, clinkerHull, torusGeo, shipwreckGeo } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo, parasolGeo, starfishGeo, clinkerHull, torusGeo, shipwreckGeo, clamGeo, pearlGeo, crabGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1417,30 +1417,16 @@ export function barrel(W, x, y, z, r = 0.38, h = 0.9, wood = 0x9a6b4f) {
   g.put(GEO.dot(), shade(wood, 0.66), lid * 0.5, top + 0.003, 0, { sx: 0.035, sy: 0.035, rx: -Math.PI / 2 });
   own(W, g.geometry(), 0xffffff, x, y, z, { ry });
 }
-// a giant clam, its hinge towards `ry`: two fluted shells (one lying, one tilted open), a pearl on a soft tongue
+// a giant clam, its hinge away from `ry`, lying open: a deep ribbed lower valve and a flatter lid stood open on the
+// hinge, scalloped rims, a soft cushion in the bowl and a glowing pearl on it (the shell one piece, the pearl another)
 export function clam(W, x, y, z, ry, { shell = 0xff9eb8, lip = 0xffc2d4 } = {}) {
-  const fx = Math.sin(ry), fz = Math.cos(ry);
-  put(W, GEO.dome(), shell, x, y, z, { sx: 1.0, sy: 0.32, sz: 0.85, ry, tint: footTint(0.86, 1.06) });
-  putL(W, GEO.dome(), lip, x - fx * 0.6, y + 0.18, z - fz * 0.6, { sx: 1.0, sy: 0.32, sz: 0.85, ry, rx: -1.0, tint: footTint(0.9, 1.08) });
-  // flutes: ridges fanning out from the hinge over both shells, a scalloped lip
-  for (let k = -3; k <= 3; k++) {
-    const a = ry + k * 0.3, rx = Math.sin(a), rz = Math.cos(a);
-    putL(W, GEO.taper(5, 0.4), shade(shell, 0.9), x - fx * 0.5 + rx * 0.62, y + 0.2, z - fz * 0.5 + rz * 0.62, { sx: 0.07, sy: 1.0, sz: 0.05, ry: a, rx: Math.PI / 2 - 0.2 });
-    put(W, GEO.blob(), lip, x - fx * 0.42 + rx * 1.22, y + 0.06, z - fz * 0.42 + rz * 1.22, { sx: 0.13, sy: 0.07, sz: 0.13 });
-  }
-  put(W, GEO.dome(), 0xffe0ea, x, y + 0.14, z, { sx: 0.62, sy: 0.14, sz: 0.52, ry });
-  put(W, GEO.blob(), 0xfff8ec, x, y + 0.33, z, { sx: 0.2, sy: 0.2, sz: 0.2, kind: 'glow' });
+  const low = W.quality === 'low';
+  put(W, clamGeo(shell, lip, low), 0xffffff, x, y, z, { ry });
+  put(W, pearlGeo(low), 0xffffff, x, y + 0.33, z, { sx: 0.2, sy: 0.2, sz: 0.2, ry, kind: 'glow' });
 }
-// a little crab: a shell, two eyes on stalks, claws up, legs out to the sides
+// a little crab: a round shell, eyes on stalks, chunky claws up (one bigger), jointed legs out to the sides; one piece
 export function crab(W, x, y, z, ry, s = 1, color = 0xe8553b) {
-  const fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry);
-  put(W, GEO.blob(), color, x, y + 0.07 * s, z, { sx: 0.13 * s, sy: 0.07 * s, sz: 0.1 * s, ry });
-  for (const e of [-1, 1]) {
-    put(W, GEO.cyl(4), color, x + sx * e * 0.05 * s + fx * 0.07 * s, y + 0.15 * s, z + sz * e * 0.05 * s + fz * 0.07 * s, { sx: 0.012 * s, sy: 0.07 * s, sz: 0.012 * s });
-    put(W, GEO.ico(), 0x2a1f3d, x + sx * e * 0.05 * s + fx * 0.07 * s, y + 0.19 * s, z + sz * e * 0.05 * s + fz * 0.07 * s, { sx: 0.022 * s, sy: 0.022 * s, sz: 0.022 * s });
-    put(W, GEO.blob(), shade(color, 1.1), x + sx * e * 0.17 * s + fx * 0.09 * s, y + 0.12 * s, z + sz * e * 0.17 * s + fz * 0.09 * s, { sx: 0.05 * s, sy: 0.04 * s, sz: 0.035 * s });
-    for (let k = 0; k < 3; k++) putL(W, GEO.box(), shade(color, 0.85), x + sx * e * 0.16 * s + fx * (k - 1.2) * 0.05 * s, y + 0.04 * s, z + sz * e * 0.16 * s + fz * (k - 1.2) * 0.05 * s, { sx: 0.11 * s, sy: 0.018 * s, sz: 0.018 * s, ry, rz: -e * 0.5 });
-  }
+  put(W, crabGeo(color, W.quality === 'low'), 0xffffff, x, y, z, { sx: s, sy: s, sz: s, ry });
 }
 // a beach parasol: a canopy of eight panels in two colours, bellied and sagging a little between the ribs, a
 // scalloped valance in the other colour (parasolGeo), on a white pole with a runner and stretchers under it, the ribs'

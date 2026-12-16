@@ -1217,6 +1217,185 @@ export function glowToon() {
   return m;
 }
 
+// A segment between two points as one matrix for a unit shape standing on y in [-0.5, 0.5] (a cylinder, a taper):
+// its middle half way, its axis along b - a, `r` thick (rz: thickness across, default r)
+const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sy = new THREE.Vector3(0, 1, 0);
+function segM(a, b, r, rz = r) {
+  _sb.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const len = _sb.length();
+  _sq.setFromUnitVectors(_sy, _sb.normalize());
+  return new THREE.Matrix4().compose(_sa.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), _sq, new THREE.Vector3(r, len, rz));
+}
+const partM = (x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
+
+// One valve of a clam's shell: a fan of `ribs` rounded ribs from its hinge (at the origin) out to a scalloped rim,
+// reaching L along +z and about 0.58 L to either side, cupped `depth` deep (sign 1: a bowl, its outside down; -1: a
+// lid, its outside up), `thick` thick with a rounded lip all round. Ribs and grooves run on both faces, the rim waves
+// up and down with them; smooth all over. col(face, t, rib) gives a point's colour: face 0 outside, 1 lip, 2 inside;
+// t from the hinge (0) to the rim (1); rib from a groove (0) to a crest (1).
+function valveGeo({ L, depth, thick, ribs, sign = 1, low = false, col }) {
+  const TH = 1.32, nTh = ribs * (low ? 3 : 4), nT = low ? 4 : 6, o = triSet();
+  const P = [], R = [], C = [];
+  for (let i = 0; i <= nTh; i++) {
+    const u = i / nTh, th = (u * 2 - 1) * TH, rib = Math.pow(0.5 - 0.5 * Math.cos(u * ribs * Math.PI * 2), 0.6);
+    const side = Math.pow(Math.max(0, Math.cos((th / TH) * Math.PI / 2)), 0.42), reach = L * side;
+    const sx = Math.sin(th), sz = Math.cos(th);
+    const at = (t, out, lift, dr = 0) => {
+      const rp = reach * t * (1 + 0.06 * rib * t * t * t) * (1 + dr);
+      const bump = Math.pow(Math.sin(Math.PI * Math.min(1, t)), 0.62) * Math.pow(side, 0.5);
+      const y = -depth * bump - 0.032 * L * rib * Math.pow(t, 0.8);
+      return new THREE.Vector3(rp * sx, sign * (y + lift), rp * sz).add(out);
+    };
+    const pr = [], rr = [], cr = [], down = new THREE.Vector3(0, -sign, 0), up = new THREE.Vector3(0, sign, 0), zero = new THREE.Vector3();
+    for (let k = 0; k <= nT; k++) {
+      const t = Math.sin((k / nT) * Math.PI / 2);
+      pr.push(at(t, zero, 0)); rr.push(down); cr.push(col(0, t, rib));
+    }
+    // the lip: out a little and up half the shell's thickness, then in to the inside's rim
+    const outv = new THREE.Vector3(sx, 0, sz);
+    pr.push(at(1, zero, thick * 0.5, thick * 0.35 / Math.max(0.05, reach))); rr.push(outv); cr.push(col(1, 1, rib));
+    for (let k = nT; k >= 0; k--) {
+      const t = Math.sin((k / nT) * Math.PI / 2);
+      pr.push(at(t, zero, thick, -(thick * 0.5 * t * t) / Math.max(0.05, reach))); rr.push(up); cr.push(col(2, t, rib));
+    }
+    P.push(pr); R.push(rr); C.push(cr);
+  }
+  gridTris(o, P, R, C);
+  return triGeo(o);
+}
+
+// A giant clam lying open, its hinge at z = -0.7 and its lower valve's foot on y = 0, opening towards +z: a deep
+// lower valve and a flatter lid stood open on the hinge, both ribbed fans with a scalloped, wavy rim, in a soft
+// pastel gradient (deeper `shell` at the hinge, peach towards the rim, each rib's crest a shade lighter than its
+// grooves, the insides pale and pearly fading to `lip` at the rim), and a soft coral cushion in the bowl for the
+// pearl. In its own colours (put it in white). Cached by colours and quality.
+const _clams = {};
+export function clamGeo(shell, lip, low = false) {
+  const key = `${shell}:${lip}:${low}`;
+  if (_clams[key]) return _clams[key];
+  const cs = new THREE.Color(shell), cl = new THREE.Color(lip), peach = new THREE.Color(0xffd6bc), tmp = new THREE.Color();
+  const pale = cs.clone().lerp(peach, 0.5), edge = cl.clone().lerp(new THREE.Color(0xffffff), 0.25);
+  const col = (face, t, rib) => {
+    if (face === 0) tmp.copy(cs).multiplyScalar(0.84).lerp(peach, 0.5 * Math.pow(t, 1.4)).multiplyScalar(0.9 + 0.16 * rib);
+    else if (face === 1) tmp.copy(edge);
+    else tmp.copy(cl).lerp(pale, 0.85 * (1 - t * t)).multiplyScalar(0.96 + 0.05 * rib);
+    return [tmp.r, tmp.g, tmp.b];
+  };
+  const lower = valveGeo({ L: 1.6, depth: 0.24, thick: 0.07, ribs: 9, sign: 1, low, col });
+  const upper = valveGeo({ L: 1.32, depth: 0.12, thick: 0.06, ribs: 9, sign: -1, low, col });
+  // the cushion: a soft pillow, lighter on top
+  const cush = smoothNormals(new THREE.SphereGeometry(1, low ? 8 : 11, low ? 5 : 6), 80);
+  {
+    const pa = cush.attributes.position, na = cush.attributes.normal, c = new Float32Array(pa.count * 3);
+    for (let i = 0; i < pa.count; i++) { const f = 0.88 + 0.16 * Math.max(0, na.getY(i)); c[i * 3] = f; c[i * 3 + 1] = f; c[i * 3 + 2] = f; }
+    cush.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  }
+  const g = mergeColored([
+    [lower, 0xffffff, partM(0, 0.25, -0.7, 1, 1, 1)],
+    // the lid, a little behind the lower valve's hinge, stood wide open (leaning a touch back, clear of the pad)
+    [upper, 0xffffff, partM(0, 0.3, -0.78, 1, 1, 1, -1.66)],
+    [cush, 0xff9cb6, partM(0, 0.12, 0.02, 0.4, 0.11, 0.34)],
+  ]);
+  lower.dispose(); upper.dispose(); cush.dispose();
+  g.userData.shared = true;
+  return (_clams[key] = g);
+}
+// The clam's pearl, a unit ball: creamy, a blush of pink and peach towards its foot, and (not on phones) a bright
+// glint up on its front left. In its own colours. Cached.
+const _pearls = {};
+export function pearlGeo(low = false) {
+  if (_pearls[low]) return _pearls[low];
+  const ball = smoothNormals(new THREE.IcosahedronGeometry(1, low ? 1 : 2), 90);
+  const pa = ball.attributes.position, c = new Float32Array(pa.count * 3);
+  for (let i = 0; i < pa.count; i++) {
+    const y = pa.getY(i), k = Math.max(0, -y) * 0.6 + Math.max(0, 0.3 - y) * 0.15;
+    c[i * 3] = 1 - 0.02 * k; c[i * 3 + 1] = 0.94 - 0.2 * k; c[i * 3 + 2] = 0.9 - 0.14 * k;
+  }
+  ball.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const parts = [[ball, 0xffffff, new THREE.Matrix4()]];
+  if (!low) parts.push([GEO.bead(), 0xffffff, partM(-0.41, 0.58, 0.66, 0.17, 0.17, 0.08, -0.64, -0.55)]);
+  const g = mergeColored(parts);
+  ball.dispose();
+  g.userData.shared = true;
+  return (_pearls[low] = g);
+}
+
+// A little crab facing +z on y = 0 (about 0.5 across its legs), in `color`: a smooth, rounded shell, wider than it
+// is long, its front a little squarer, lighter on top and pale underneath; eyes on stalks, each a dark ball with a
+// white glint; two chunky claws held up in front, one bigger than the other (on +x), each a swollen palm with a
+// fixed and a moving finger open in a V, their tips darker; four pairs of chunky legs, each bent at a round knee,
+// splayed out and down to blunt feet. One shape in its own colours (put it in white). Phones get a coarser one
+// without glints. Cached.
+const _crabs = {};
+const stubGeo = n => geo('stub' + n, () => smoothNormals(new THREE.CylinderGeometry(0.5, 1, 1, n), 60));
+export function crabGeo(color, low = false) {
+  const key = `${color}:${low}`;
+  if (_crabs[key]) return _crabs[key];
+  const base = new THREE.Color(color), cream = new THREE.Color(0xffe2c4), dark = 0x2a1f3d;
+  const hex = c => c.getHex();
+  const tone = k => hex(base.clone().multiplyScalar(k));
+  const parts = [];
+  // the shell
+  const shell = new THREE.SphereGeometry(1, low ? 12 : 16, low ? 7 : 9);
+  {
+    const pa = shell.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+      if (z > 0) z *= 1 - 0.18 * Math.max(0, y + 0.2);   // a squarer front
+      y *= y < 0 ? 0.42 : 1 - 0.12 * x * x;              // a flat belly, the sides lower than the crown
+      pa.setXYZ(i, x * 0.15, y * 0.085 + 0.08, z * 0.11);
+    }
+  }
+  const sh = smoothNormals(shell, 80);
+  shell.dispose();
+  {
+    const pa = sh.attributes.position, na = sh.attributes.normal, c = new Float32Array(pa.count * 3), tc = new THREE.Color();
+    for (let i = 0; i < pa.count; i++) {
+      const ny = na.getY(i);
+      tc.set(1, 1, 1).multiplyScalar(0.92 + 0.22 * Math.max(0, ny));
+      if (ny < -0.2) tc.lerp(new THREE.Color(cream.r / base.r, cream.g / base.g, cream.b / base.b).multiplyScalar(0.92), Math.min(1, (-ny - 0.2) * 1.6) * 0.75);
+      c[i * 3] = tc.r; c[i * 3 + 1] = tc.g; c[i * 3 + 2] = tc.b;
+    }
+    sh.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  }
+  parts.push([sh, color, new THREE.Matrix4()]);
+  const ball = low ? GEO.bead() : pompomGeo(), eye = GEO.ball(1), limb = GEO.softTaper(low ? 5 : 6, 0.8), tip = GEO.softCone(low ? 5 : 6), shin = stubGeo(low ? 5 : 6);
+  const legC = tone(0.88), clawC = tone(1.06), tipC = tone(0.62);
+  for (const e of [-1, 1]) {
+    // eyes on stalks
+    parts.push([limb, tone(0.95), segM([e * 0.04, 0.13, 0.075], [e * 0.052, 0.205, 0.088], 0.013)]);
+    parts.push([eye, dark, partM(e * 0.054, 0.215, 0.09, 0.028, 0.031, 0.028)]);
+    if (!low) parts.push([GEO.bead(), 0xffffff, partM(e * 0.054 - 0.008, 0.229, 0.113, 0.009, 0.009, 0.006)]);
+    // a claw: an arm out and forwards to a round wrist, a swollen palm turned in, two fingers open in a V
+    const k = e > 0 ? 1.3 : 1;
+    const sh0 = [e * 0.12, 0.075, 0.065], el = [e * 0.19, 0.1, 0.12], pc = [e * (0.17 - 0.005 * k), 0.12, 0.12 + 0.07 * k];
+    parts.push([limb, clawC, segM(sh0, el, 0.022)]);
+    parts.push([ball, clawC, partM(...el, 0.027, 0.027, 0.027)]);
+    const ry = -e * 0.55;
+    parts.push([ball, clawC, partM(pc[0], pc[1], pc[2], 0.038 * k, 0.034 * k, 0.05 * k, 0, ry)]);
+    const fx = Math.sin(ry), fz = Math.cos(ry);
+    for (const [up, len, th] of [[1, 0.06, 0.016], [-1, 0.05, 0.015]]) {
+      const a = [pc[0] + fx * 0.035 * k, pc[1] + up * 0.012 * k, pc[2] + fz * 0.035 * k];
+      const b = [a[0] + fx * len * k, a[1] + up * 0.026 * k, a[2] + fz * len * k];
+      const m = [(a[0] * 0.45 + b[0] * 0.55), (a[1] * 0.45 + b[1] * 0.55), (a[2] * 0.45 + b[2] * 0.55)];
+      parts.push([limb, clawC, segM(a, m, th * k)]);
+      parts.push([tip, tipC, segM(m, b, th * 0.8 * k)]);
+    }
+    // the legs, front to back, each a thigh up and out to a knee, a shin out and down to a pointed foot
+    for (let i = 0; i < 4; i++) {
+      const zz = 0.035 - i * 0.033, sp = (1.4 - i) * 0.32;
+      const hip = [e * 0.12, 0.065, zz], knee = [e * 0.18, 0.11, zz + Math.sin(sp) * 0.05], foot = [e * 0.225, 0.006, zz + Math.sin(sp) * 0.1];
+      parts.push([limb, legC, segM(hip, knee, 0.019)]);
+      parts.push([GEO.bead(), legC, partM(...knee, 0.021, 0.021, 0.021)]);
+      parts.push([shin, tone(0.8), segM(knee, foot, 0.018)]);
+    }
+  }
+  const g = mergeColored(parts);
+  sh.dispose();
+  g.userData.shared = true;
+  return (_crabs[key] = g);
+}
+
 // ---------- second pass helpers: the cliffs, the storm and the sea ----------
 
 // A small round ball, smooth all over, 36 triangles (a dodecahedron's corners: rounder than GEO.bead's twenty faces,
