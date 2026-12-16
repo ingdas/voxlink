@@ -1681,3 +1681,20 @@ sake, and cheap enough for phones.
   before falling back as the next phrase begins; from the second phrase a low drum marks the bar's first and fifth
   beats, the second softer, like a slow heartbeat under the rain. The cliffs' pulse leans the same way. Both drums
   are felt more than heard: under a fiftieth of their worlds' music as the ear weighs it.
+- **One balance across the worlds.** Every world's music and ambience together are now about as loud as every other
+  world's, within a decibel or two, where the calm worlds had been up to 9 dB quieter than the reef and Starfall; and
+  in every world the ambience sits under the music: about 4 dB in most, 3 to 3.5 where the weather and the sea are the
+  place (the storm, the cliffs, the reef, the cove), and further where the music is the place (6 in the hushed
+  Frostwood, 7 in Starfall, about 9 on the moon). Before, the ambience was louder than the music on the reef, in the
+  cove, on the cliffs, in the storm and on the Keeper's Isle. Each world has a music level and an ambience level, set
+  on their buses and on their sends into the echo and the room, so each keeps the dry and wet it was made with (the
+  ambience now has sends of its own; it shared the effects'), and a change of world glides from one to the next over
+  about a second as the beds cross-fade. The music bus is twice what it was, each world's music within 3 dB of it but
+  Starfall's, whose bright glass was by far the loudest music, 5 dB under. The moon's beeps, radio, servos and airlock
+  are half as loud again, its low hum only following the world's level, so the void hums without booming. The effects
+  now stand well clear of the bed but not miles above it: a link's loudest moment about 18 to 20 dBA above the bed's
+  average, a grab and a star 12 to 16, the win 20 to 22, still the loudest thing. Footsteps had been at most a few dBA
+  over the bed and under it in half the worlds, and would have sunk under it everywhere, so they, the jump and the
+  landings are 2.5 times louder (grass, the softest, a quarter more again): a step now reads 4 to 7 dBA over the bed,
+  a jump 7 to 8, a landing 5 to 15 the harder you land. The cliffs' and the storm's pulse bass now rests in the last
+  half of each phrase's last bar, with the percussion and the melody, so each phrase ends on a breath.

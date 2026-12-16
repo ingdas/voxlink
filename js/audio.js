@@ -25,6 +25,21 @@ const ROOM = {
   meadow: 'mid', reef: 'mid', storm: 'mid', farm: 'close', cove: 'close',
 };
 
+// The mix: each world's music and ambience levels (gains on their buses and on their sends into the echo and the
+// room, so each keeps the dry and wet it was made with), set so that every world's bed, its music and ambience
+// together with no effects, is about as loud to the ear (about -41 dBA over 24 s at the default volumes, all within
+// 1.5 dBA of each other) with the effects standing well clear of it, and so that the ambience sits under the music:
+// about 4 dBA in most worlds, 3 to 3.5 where the weather and the sea are the place (the storm, the cliffs, the reef,
+// the cove), and further where the music is (6 in the hushed Frostwood, 7 in Starfall, about 9 on the moon). The music
+// bus is the player's music volume (0.5 by default) times MUSIC_BUS times its world's level here.
+const MUSIC_BUS = 1;
+const MIX = {
+  meadow: { music: 1.28, amb: 1.73 }, farm: { music: 1.01, amb: 1.94 }, frost: { music: 0.89, amb: 1.63 },
+  frostwood: { music: 1.01, amb: 2.35 }, reef: { music: 0.9, amb: 0.78 }, cove: { music: 1.01, amb: 1.15 },
+  starfall: { music: 0.57, amb: 0.86 }, moon: { music: 1.39, amb: 2 }, cliffs: { music: 1.09, amb: 1.1 },
+  storm: { music: 1.26, amb: 1.06 }, nexus: { music: 1, amb: 1 },
+};
+
 export class Audio {
   constructor() {
     this.ctx = null;
@@ -56,24 +71,26 @@ export class Audio {
       this.comp = c.createDynamicsCompressor();
       this.master.connect(this.comp).connect(c.destination);
       this.sfx = c.createGain(); this.sfx.gain.value = this.sfxVol; this.sfx.connect(this.master);
-      this.music = c.createGain(); this.music.gain.value = this.musicVol * 0.5; this.music.connect(this.master);
-      this.amb = c.createGain(); this.amb.gain.value = this.sfxVol; this.amb.connect(this.master);
+      this.music = c.createGain(); this.music.connect(this.master);
+      this.amb = c.createGain(); this.amb.connect(this.master);
       // simple feedback delay for a dreamy tail
       this.delay = c.createDelay(1); this.delay.delayTime.value = 0.38;
       this.fb = c.createGain(); this.fb.gain.value = 0.38;
       this.wet = c.createGain(); this.wet.gain.value = 0.5;
       this.delay.connect(this.fb).connect(this.delay);
       this.delay.connect(this.wet).connect(this.master);
-      // the sends into it follow the effects' and the music's volumes (1 at the default volumes)
+      // the sends into it follow the effects', the ambience's and the music's levels (fxDly 1 at the default volume)
       this.fxDly = c.createGain(); this.fxDly.connect(this.delay);
+      this.ambDly = c.createGain(); this.ambDly.connect(this.delay);
       this.musicDly = c.createGain(); this.musicDly.connect(this.delay);
-      // one shared reverb, fed by the `verb` sends of tone, noise and send: verbIn for effects and ambience,
-      // musicVerbIn for the music, each following its volume, summed in mono into a convolver with a generated room
+      // one shared reverb, fed by the `verb` sends of tone, noise and send: verbIn for effects, ambVerbIn for the
+      // ambience, musicVerbIn for the music, each following its level, summed in mono into a convolver with a generated room
       // (swapped per world by setRoom). Its tail is spread to both sides without a second convolution: left is the
       // tail plus itself 13 ms later, right the tail minus it, so the two sides are unrelated noise of equal level
       // that start together (a delayed copy on one side alone would pull the reverb to the other).
       this.verbBus = c.createGain(); this.verbBus.channelCount = 1; this.verbBus.channelCountMode = 'explicit';
       this.verbIn = c.createGain(); this.verbIn.connect(this.verbBus);
+      this.ambVerbIn = c.createGain(); this.ambVerbIn.connect(this.verbBus);
       this.musicVerbIn = c.createGain(); this.musicVerbIn.connect(this.verbBus);
       this.verbSpread = c.createDelay(0.1); this.verbSpread.delayTime.value = 0.013;
       this.verbSide = c.createGain(); this.verbSide.gain.value = -1;
@@ -91,13 +108,27 @@ export class Audio {
     if (this.ctx.state !== 'running') this.ctx.resume();
   }
 
+  // the player's volumes: the effects' (which the ambience follows) and the music's
   setSfx(v) {
     this.sfxVol = v;
-    if (this.sfx) { this.sfx.gain.value = v; this.amb.gain.value = v; this.verbIn.gain.value = v; this.fxDly.gain.value = v / 0.8; }
+    if (this.sfx) { this.sfx.gain.value = v; this.verbIn.gain.value = v; this.fxDly.gain.value = v / 0.8; this.applyMix(); }
   }
   setMusic(v) {
     this.musicVol = v;
-    if (this.music) { this.music.gain.value = v * 0.5; this.musicVerbIn.gain.value = v * 0.5; this.musicDly.gain.value = v / 0.5; }
+    this.applyMix();
+  }
+  // the music's and the ambience's buses and their sends: the player's volumes times the world's levels (MIX); the
+  // echo sends at the ratios to their buses they were made with (the music's 4, the ambience's 1.25, as the
+  // effects'). On a change of world they glide there over about a second, as one bed fades into the next.
+  applyMix(glide = false) {
+    const c = this.ctx; if (!this.music) return;
+    const m = MIX[this.world] || MIX.meadow, k = this.musicVol * MUSIC_BUS * m.music, e = this.sfxVol * m.amb;
+    const set = (p, v) => {
+      if (glide) p.setTargetAtTime(v, c.currentTime, 0.35);
+      else { p.cancelScheduledValues(0); p.value = v; }
+    };
+    set(this.music.gain, k); set(this.musicVerbIn.gain, k); set(this.musicDly.gain, 4 * k);
+    set(this.amb.gain, e); set(this.ambVerbIn.gain, e); set(this.ambDly.gain, e / 0.8);
   }
   suspend(s) { if (!this.ctx) return; s ? this.ctx.suspend() : this.ctx.resume(); }
   // silence for a reason of the platform's (an ad playing, the portal's mute): the player's own volumes are untouched
@@ -114,6 +145,7 @@ export class Audio {
     this.surface = { frost: 'snow', frostwood: 'snow', reef: 'sand', cove: 'sand', moon: 'sand', storm: 'grass' }[this.world] || 'grass';
     this.delay && (this.delay.delayTime.value = this.world === 'starfall' ? 0.5 : this.world === 'frost' ? 0.45 : 0.38);
     this.setRoom(ROOM[this.world] || 'mid');
+    this.applyMix(prev !== this.world);
     if (prev !== this.world || !this.ambNodes) { this.chordIdx = 0; this.startAmbience(); }
   }
 
@@ -166,21 +198,21 @@ export class Audio {
 
   // Wires a sound's last node to its bus: out (default the effects bus), optionally through a panner (pan -1 left …
   // 1 right; none when 0), with sends taken after the pan into the echo (wet, the feedback delay) and the shared reverb
-  // (verb, 0…1), each following the volume of its bus (the music's when out is this.music, else the effects', which
-  // the ambience shares). A panned sound stays as loud as it was centred (the panner's equal-power law takes 3 dB off
+  // (verb, 0…1), each following the level of its bus (the music's when out is this.music, the ambience's when it is
+  // this.amb, else the effects'). A panned sound stays as loud as it was centred (the panner's equal-power law takes 3 dB off
   // each side at the centre, so the sound is raised by √2 before it): send adds a gain for that, unless the caller has
   // already raised its own level by Math.SQRT2 and says lifted: true (tone and noise do, to save the node).
   send(node, { out = null, pan = 0, wet = 0, verb = 0, lifted = false } = {}) {
     const c = this.ctx; if (!c) return;
-    const dest = out || this.sfx, music = dest === this.music;
+    const dest = out || this.sfx, music = dest === this.music, amb = dest === this.amb;
     let n = node;
     if (pan && c.createStereoPanner) {
       if (!lifted) { const k = c.createGain(); k.gain.value = Math.SQRT2; n = n.connect(k); }
       const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); n = n.connect(p);
     }
     n.connect(dest);
-    if (wet) { const w = c.createGain(); w.gain.value = wet; n.connect(w).connect(music ? this.musicDly : this.fxDly); }
-    if (verb) { const w = c.createGain(); w.gain.value = verb; n.connect(w).connect(music ? this.musicVerbIn : this.verbIn); }
+    if (wet) { const w = c.createGain(); w.gain.value = wet; n.connect(w).connect(music ? this.musicDly : amb ? this.ambDly : this.fxDly); }
+    if (verb) { const w = c.createGain(); w.gain.value = verb; n.connect(w).connect(music ? this.musicVerbIn : amb ? this.ambVerbIn : this.verbIn); }
   }
   // what a panned tone or noise raises its level by (see send)
   panLift(pan) { return pan && this.ctx.createStereoPanner ? Math.SQRT2 : 1; }

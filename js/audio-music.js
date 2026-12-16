@@ -527,7 +527,8 @@ function phraseBar(a, P, ch, bar) {
 }
 
 // the pulse bass's accents over the bar's eight beats: strongest on the first, then the fifth, then the third and
-// seventh, the offbeats softest, so the pulse leans forward rather than ticking
+// seventh, the offbeats softest, so the pulse leans forward rather than ticking; it rests in the last half of a
+// phrase's last bar, with the percussion, so each phrase ends on a breath
 const PULSE = [1, 0.62, 0.8, 0.62, 0.92, 0.62, 0.8, 0.62];
 
 export class Music {
@@ -549,8 +550,9 @@ export class Music {
     const at = i => this.nextNote + i * beat + (i % 2 ? (P.swing || 0) * beat : 0);
     pad(this, ch, at(0), beat * 8, P, Math.min(1, Math.max(0, notes.length - 2) / 4));
     for (let i = 0; i < 8; i++) {
-      if (P.bass === 'pulse') bass(this, this.midi(ch[0] - 12), at(i), beat * 0.7, 0.03 * PULSE[i] * (P.swell ? 0.8 + bar * 0.07 : 1));
-      else if (P.bass === 'offbeat' && i % 2 === 0) bass(this, this.midi(ch[i % 4 === 0 ? 0 : 2] - 12), at(i), beat * 0.8, 0.04);
+      if (P.bass === 'pulse') {
+        if (bar < 3 || i < 4) bass(this, this.midi(ch[0] - 12), at(i), beat * 0.7, 0.03 * PULSE[i] * (P.swell ? 0.8 + bar * 0.07 : 1));
+      } else if (P.bass === 'offbeat' && i % 2 === 0) bass(this, this.midi(ch[i % 4 === 0 ? 0 : 2] - 12), at(i), beat * 0.8, 0.04);
     }
     if (P.perc) percBar(this, P, this.chordIdx % 4, at);
     if (P.arp) arpBar(this, P, ch, this.chordIdx % 4, at);

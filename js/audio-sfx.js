@@ -184,7 +184,8 @@ const rootOf = deg => [0, 1, 2, 3, 4].find(i => deg(i + 1) - deg(i) === 2 && deg
 // Footsteps. Each surface is a texture (white noise, or crackle: sparse grains of all sizes, for crunch and grit) through
 // a filter whose cutoff falls a little, with a heel and then a toe (two rises in one envelope), and a tone under it:
 // the soft thump of a heel on soft ground, a knock on hard ground, a droplet in water, a glassy ring on crystal.
-// Levels are set so every surface is about as loud to the ear.
+// Levels are set so every surface is about as loud to the ear, grass a little softer; foot plays them 2.5 times over
+// (and the jump's breath is as much louder), so a step reads clearly over each world's music and ambience.
 const CRACKLE = new WeakMap();
 function crackle(a) {
   let b = CRACKLE.get(a.ctx); if (b) return b;
@@ -205,8 +206,8 @@ function crackle(a) {
   return b;
 }
 const FOOT = {
-  grass: { tex: { crk: 1, f: 1700, fall: 0.7, q: 0.6, attack: 0.008, dur: 0.085, toe: 0.55, gap: 0.035, vol: 0.029 },
-    body: { f: 140, f2: 100, glide: 0.04, dur: 0.06, vol: 0.022 } },
+  grass: { tex: { crk: 1, f: 1700, fall: 0.7, q: 0.6, attack: 0.008, dur: 0.085, toe: 0.55, gap: 0.035, vol: 0.036 },
+    body: { f: 140, f2: 100, glide: 0.04, dur: 0.06, vol: 0.028 } },
   snow: { tex: { crk: 1, f: 2200, fall: 0.7, q: 0.9, attack: 0.012, dur: 0.13, toe: 0.8, gap: 0.05, vol: 0.041 },
     body: { f: 130, f2: 95, glide: 0.05, dur: 0.07, vol: 0.02 } },
   sand: { tex: { type: 'lowpass', f: 1600, fall: 0.45, q: 0.5, attack: 0.018, dur: 0.11, toe: 0.5, gap: 0.045, vol: 0.05 },
@@ -227,7 +228,7 @@ const FOOT = {
 function foot(a, kind, { land = false, h = 0, push = false, pan = 0 } = {}) {
   const c = a.ctx; if (!c || c.state !== 'running') return;
   const F = FOOT[kind] || FOOT.grass, T = F.tex, B = F.body;
-  const j = jit(0.08), g = lvl(1.5) * (push ? 0.8 : land ? 1.2 + h : 1), t0 = c.currentTime;
+  const j = jit(0.08), g = 2.5 * lvl(1.5) * (push ? 0.8 : land ? 1.2 + h : 1), t0 = c.currentTime;
   const dur = T.dur * jit(0.12) * (1 + 0.5 * h), f = T.f * j * (1 - 0.2 * h);
   const s = c.createBufferSource(); s.buffer = T.crk ? crackle(a) : a.noiseBuf;
   const fl = c.createBiquadFilter(); fl.type = T.type || 'bandpass'; fl.Q.value = T.q;
@@ -338,8 +339,8 @@ export class Sfx {
   jump() {
     const g = lvl(1);
     foot(this, this.lastFoot(), { push: true });
-    hiss(this, { t: 0.02, dur: 0.16, vol: 0.045 * g, freq: 550, f2: 1500, q: 0.9, attack: 0.04 });
-    osc(this, { f: 330 * jit(0.03), f2: 520, glide: 0.09, t: 0.01, dur: 0.12, vol: 0.028 * g, attack: 0.012 });
+    hiss(this, { t: 0.02, dur: 0.16, vol: 0.11 * g, freq: 550, f2: 1500, q: 0.9, attack: 0.04 });
+    osc(this, { f: 330 * jit(0.03), f2: 520, glide: 0.09, t: 0.01, dur: 0.12, vol: 0.07 * g, attack: 0.012 });
   }
   // landing from a fall at v m/s (6 and up): both feet on whatever you last stepped on, heavier the harder you land
   land(v) {

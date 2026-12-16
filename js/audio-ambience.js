@@ -708,7 +708,7 @@ const WORLDS = {
       }
     },
     gap: [3, 7],
-    events: [[2, beeps, 1, 0.6], [0.8, radio, 1, 0.6], [0.8, servo, 1, 0.6], [0.5, airlock, 0.9, 0.6], [0.4, meteor, 0.8, 0.5]],
+    events: [[2, beeps, 1.5, 0.9], [0.8, radio, 1.5, 0.9], [0.8, servo, 1.5, 0.9], [0.5, airlock, 1.35, 0.9], [0.4, meteor, 1.2, 0.75]],
   },
   // a fresh wind over the cliff tops, gusting and brighter in the gusts, and far below the sea breaking at the foot
   // of the cliffs; gulls wheeling, a skylark singing high over the downs, a kite's sail flapping, now and then a big
