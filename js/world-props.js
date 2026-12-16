@@ -979,16 +979,21 @@ export function plaza(W, cx, cz, R, [c1, c2], { y = 0.012, inner = 0.9 } = {}) {
     }
   }
 }
-// a lamp post: a slim pole on a foot, an arm, and a lantern with a little roof (its light in `light`)
+// a lamp post: a turned post on a flared foot, a collar part way up and another under its lantern, the lantern's
+// glass framed at its corners and split by a bar on each face, glowing warm inside, brightest low down by the flame,
+// under a four-sided roof with a flared eave, a ring and a ball on top (its light in `light`)
 export function lampPost(W, x, z, h, light, { metal = 0x5c5c6a, y = 0 } = {}) {
-  put(W, GEO.taper(8, 0.6), shade(metal, 0.85), x, y + 0.11, z, { sx: 0.17, sy: 0.22, sz: 0.17 });
-  put(W, GEO.taper(6, 0.7), metal, x, y + h / 2, z, { sx: 0.06, sy: h, sz: 0.06, tint: footTint(0.8, 1.05) });
-  put(W, GEO.cyl(6), shade(metal, 0.85), x, y + h * 0.62, z, { sx: 0.085, sy: 0.05, sz: 0.085 });
-  put(W, GEO.box(), shade(metal, 0.8), x, y + h + 0.03, z, { sx: 0.3, sy: 0.05, sz: 0.3 });
-  put(W, GEO.box(), light, x, y + h + 0.22, z, { sx: 0.24, sy: 0.34, sz: 0.24, kind: 'glow' });
-  for (const [ax, az] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) put(W, GEO.box(), shade(metal, 0.8), x + ax * 0.125, y + h + 0.22, z + az * 0.125, { sx: 0.03, sy: 0.36, sz: 0.03 });
-  put(W, GEO.cone(4), shade(metal, 0.8), x, y + h + 0.5, z, { sx: 0.27, sy: 0.22, sz: 0.27, ry: Math.PI / 4 });
-  put(W, GEO.ico(), metal, x, y + h + 0.64, z, { sx: 0.04, sy: 0.04, sz: 0.04 });
+  const low = W.quality === 'low', iron = mix(metal, 0x4a3c30, 0.3), dark = shade(iron, 0.82);
+  put(W, GEO.lampFoot(low ? 8 : 12), dark, x, y, z, { tint: footTint(0.8, 1.05) });
+  put(W, GEO.lampShaft(h, low ? 8 : 10), iron, x, y, z, { tint: footTint(0.85, 1.08) });
+  block(W, dark, x, y + h + 0.025, z, 0.3, 0.05, 0.3, { b: 0.015 });
+  put(W, GEO.box(), light, x, y + h + 0.21, z, { sx: 0.22, sy: 0.32, sz: 0.22, kind: 'glow', tint: footTint(1.15, 0.98) });
+  for (const [ax, az] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) put(W, GEO.box(), dark, x + ax * 0.112, y + h + 0.21, z + az * 0.112, { sx: 0.036, sy: 0.34, sz: 0.036 });
+  if (!low) for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(W, GEO.box(), dark, x + ax * 0.112, y + h + 0.21, z + az * 0.112, { sx: ax ? 0.014 : 0.022, sy: 0.32, sz: az ? 0.014 : 0.022 });
+  block(W, dark, x, y + h + 0.385, z, 0.31, 0.04, 0.31, { b: 0.012 });
+  put(W, GEO.lampRoof(), iron, x, y + h + 0.4, z, { ry: Math.PI / 4, tint: footTint(0.85, 1.1) });
+  put(W, GEO.cyl(low ? 6 : 10), dark, x, y + h + 0.665, z, { sx: 0.05, sy: 0.025, sz: 0.05 });
+  put(W, GEO.ball(1), iron, x, y + h + 0.72, z, { sx: 0.05, sy: 0.05, sz: 0.05 });
 }
 
 // a sheep: a woolly body of lumps, a dark face with ears and a tuft of wool, four legs, a stub of a tail

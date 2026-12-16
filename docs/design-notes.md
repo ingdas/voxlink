@@ -843,6 +843,14 @@ islands against the build before each change.
   shows the spiral the straw was rolled in. Two rounded bands of twine (`GEO.baleBand`) go round each bale. The
   loose straws at its foot lie on small pale drifts of straw, flat on the ground, without ink. The straw keeps its
   old gold. The collider and the decoration source are as before. Phones get coarser bales and no drifts.
+- **Lamp posts.** The lamps round each world's hub plaza and where the bridges land (`lampPost`) stand on a flared
+  foot (`GEO.lampFoot`), where they had a small cone. The post is turned (`GEO.lampShaft`), slimming as it rises,
+  with a collar part way up and another flaring out under the lantern. The lantern's glass is framed at its corners
+  and split by a bar on each face, glowing warm, brightest low down by the flame. Its roof is four-sided with its
+  sides curving in to the top and its eave flared out (`GEO.lampRoof`), under a ring and a ball, where it was a plain
+  pyramid. The iron is a touch warmer. The glow stays in the glow batch, and the colliders are the layouts' and
+  unchanged. The plaza's flagstones are as they were: boardwalk planks and the compass rose lie on them, so they
+  stay flush.
 
 - **The igloo** (the Seal's island, and the igloo landmark on the Igloo's and the Snowman's islands) is
   built of pillowy snow blocks now, where it was a dome with flat bevelled boxes stuck round it. Each block is

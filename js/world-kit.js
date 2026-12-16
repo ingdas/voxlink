@@ -1160,6 +1160,13 @@ Object.assign(GEO, {
   }),
   // a band of twine round a bale (as GEO.bale), 1 wide along its axis, a little proud and rounded
   baleBand: (seg = 20) => geo(`baleBand${seg}`, () => lathe([[1, -0.5], [1.03, 0], [1, 0.5]], seg)),
+  // a lamp post's parts, in metres: its foot (a disc flaring up into the post), the post turned with a collar at
+  // 0.62 of its height and another under its lantern (h tall), and the lantern's roof (a four-sided cap whose sides
+  // curve in to the top, its eave flared out)
+  lampFoot: (seg = 12) => geo(`lampFoot${seg}`, () => lathe([[0.18, 0], [0.18, 0.05], [0.15, 0.075], [0.105, 0.12], [0.075, 0.2], [0.058, 0.32]], seg)),
+  lampShaft: (h, seg = 10) => geo(`lampShaft${h}:${seg}`, () => lathe([[0.058, 0.3], [0.046, h * 0.5], [0.044, h * 0.59], [0.068, h * 0.6], [0.072, h * 0.63], [0.046, h * 0.645],
+    [0.04, h - 0.14], [0.06, h - 0.11], [0.072, h - 0.05], [0.06, h]], seg)),
+  lampRoof: () => geo('lampRoof', () => { const g = lathe([[0.215, 0], [0.22, 0.03], [0.16, 0.065], [0.1, 0.12], [0.056, 0.2], [0.04, 0.25], [0, 0.26]], 4).toNonIndexed(); g.computeVertexNormals(); return g; }),
   // a column's base moulding (a torus round its foot, standing on 0) and its capital's flare (widening up to 1),
   // for a shaft of radius 0.5
   colBase: (seg = 16) => geo(`colBase${seg}`, () => lathe([[0.62, 0], [0.64, 0.35], [0.56, 0.8], [0.5, 1]], seg)),
