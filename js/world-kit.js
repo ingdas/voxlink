@@ -762,39 +762,42 @@ Object.assign(GEO, {
   // cut round and its top edge rounded off, tucked in a little at its foot, each corner pulled about a little so no
   // two stones are square alike; its faces lean their light a little towards its corners (softFacets), so its edges
   // read rounded without an ink line inside it. Four of them, 44 triangles each (as a bevelled block)
-  wallStone: (k = 0) => geo(`wallStone${k % 4}`, () => {
-    const r = seeded(331 + (k % 4) * 977), c = 0.17, plan = [], pos = [];
-    for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
-      const j = () => (r() - 0.5) * 0.06;
-      // round each corner: two points either side of it
-      const a = [sx * (0.5 + j()), sz * (0.5 - c + j())], b = [sx * (0.5 - c + j()), sz * (0.5 + j())];
-      plan.push(...(sx * sz > 0 ? [a, b] : [b, a]));
+  wallStone: (k = 0) => geo(`wallStone${k % 4}`, () => slabGeo(seeded(331 + (k % 4) * 977), 0.17, 0.93, 0.76, 0.06)),
+  // a dressed stone, 1 each way (a lintel's blocks): squarer than a wall stone, its corners and its top edge only
+  // eased, a little uneven. Four of them, 44 triangles each
+  ashlar: (k = 0) => geo(`ashlar${k % 4}`, () => slabGeo(seeded(719 + (k % 4) * 353), 0.08, 0.97, 0.9, 0.03)),
+  // a column drum, 1 across and 1 tall, standing on its middle: round, its rims eased in so that two drums stacked
+  // meet in a soft groove; no ends (it stands between others)
+  drum: (seg = 16) => geo(`drum${seg}`, () => lathe([[0.45, -0.5], [0.5, -0.38], [0.5, 0.38], [0.45, 0.5]], seg)),
+  // the top drum of a broken column: as a drum, but its rim bitten into all round, deeper in a chip or two, over a
+  // flat top at 0.5 (what stands or lies on it sits flat)
+  drumWorn: (k = 0, seg = 16) => geo(`drumWorn${k % 4}:${seg}`, () => {
+    const r = seeded(97 + (k % 4) * 541), raw = [];
+    for (let i = 0; i < seg; i++) raw.push(r());
+    const b = raw.map((v, i) => (v * 2 + raw[(i + 1) % seg] + raw[(i + seg - 1) % seg]) / 4);
+    for (let c = 0; c < 2; c++) { const i0 = Math.floor(r() * seg), dd = 0.5 + r() * 0.4; for (let o = -2; o <= 2; o++) b[(i0 + o + seg) % seg] += dd * (1 - Math.abs(o) / 3); }
+    const rings = [i => [0.45, -0.5], i => [0.5, -0.38], i => [0.5 - 0.03 * b[i], 0.44 - 0.16 * b[i]], i => [0.46 - 0.09 * b[i], 0.5]];
+    const pos = [], idx = [];
+    for (const f of rings) for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2, [rr, y] = f(i); pos.push(Math.sin(a) * rr, y, Math.cos(a) * rr); }
+    for (let q = 0; q < 3; q++) for (let i = 0; i < seg; i++) {
+      const j = (i + 1) % seg, A = q * seg + i, B = q * seg + j, C = (q + 1) * seg + j, D = (q + 1) * seg + i;
+      idx.push(A, B, C, A, C, D);
     }
-    const mid = 0.1 + (r() - 0.5) * 0.1, top = 0.5 - r() * 0.06, tilt = (r() - 0.5) * 0.06;
-    const ring = (y, sc, dy = 0) => plan.map(([x, z]) => [x * sc, y + dy * x, z * sc]);
-    const lo = ring(-0.5, 0.93), md = ring(mid, 1), hi = ring(top, 0.76, tilt);
-    const tri = (A, B, C) => pos.push(...A, ...B, ...C);
-    for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8;
-      for (const [P, Q] of [[lo, md], [md, hi]]) { tri(P[i], Q[i], Q[j]); tri(P[i], Q[j], P[j]); }
-      if (i > 0 && i < 7) { tri(hi[0], hi[i + 1], hi[i]); tri(lo[0], lo[i], lo[i + 1]); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-    // (built one way round: make every face look outwards)
-    const pa = g.attributes.position, na = g.attributes.normal, cc = new THREE.Vector3(), nn = new THREE.Vector3();
-    let flip = 0;
-    for (let i = 0; i < pa.count; i += 3) {
-      cc.set(0, 0, 0); for (let q = 0; q < 3; q++) cc.x += pa.getX(i + q) / 3, cc.y += pa.getY(i + q) / 3, cc.z += pa.getZ(i + q) / 3;
-      flip += nn.fromBufferAttribute(na, i).dot(cc) < 0 ? 1 : -1;
-    }
-    if (flip > 0) {
-      for (let i = 0; i < pa.count; i += 3) { const x = pa.getX(i + 1), y = pa.getY(i + 1), z = pa.getZ(i + 1); pa.setXYZ(i + 1, pa.getX(i + 2), pa.getY(i + 2), pa.getZ(i + 2)); pa.setXYZ(i + 2, x, y, z); }
-      g.computeVertexNormals();
-    }
-    return softFacets(g, 0.45);
+    const side = new THREE.BufferGeometry();
+    side.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    side.setIndex(idx);
+    side.computeVertexNormals();
+    const top = [];
+    for (let i = 0; i < seg; i++) { const P = 3 * seg + i, Q = 3 * seg + (i + 1) % seg; top.push(0, 0.5, 0, pos[P * 3], 0.5, pos[P * 3 + 2], pos[Q * 3], 0.5, pos[Q * 3 + 2]); }
+    const cap = new THREE.BufferGeometry();
+    cap.setAttribute('position', new THREE.Float32BufferAttribute(top, 3));
+    cap.computeVertexNormals();
+    return outward(mergeGeos([side.toNonIndexed(), cap]));
   }),
+  // a column's base moulding (a torus round its foot, standing on 0) and its capital's flare (widening up to 1),
+  // for a shaft of radius 0.5
+  colBase: (seg = 16) => geo(`colBase${seg}`, () => lathe([[0.62, 0], [0.64, 0.35], [0.56, 0.8], [0.5, 1]], seg)),
+  colFlare: (seg = 16) => geo(`colFlare${seg}`, () => lathe([[0.46, 0], [0.5, 0.35], [0.58, 0.72], [0.66, 1]], seg)),
 });
 
 // ---------- island edges (W.ground): a rounded turf roll and cliffs in layers of rock ----------
@@ -937,6 +940,67 @@ export function layerWall(loops, y0, y1, { taper = 0, jag = 0, rng = Math.random
     }, pos, nor, col);
   }
   return geoOf(pos, nor, col);
+}
+// a stone slab, 1 each way, standing on its middle: a squarish plan with its corners cut c in (each point pulled about
+// by up to jit), lo times as wide at its foot, its top edge rounded in to hi times as wide; its faces lean their
+// light a little towards its corners (softFacets). 44 triangles. r: its random source
+function slabGeo(r, c, lo, hi, jit) {
+  const plan = [], pos = [];
+  for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+    const j = () => (r() - 0.5) * jit;
+    // round each corner: two points either side of it
+    const a = [sx * (0.5 + j()), sz * (0.5 - c + j())], b = [sx * (0.5 - c + j()), sz * (0.5 + j())];
+    plan.push(...(sx * sz > 0 ? [a, b] : [b, a]));
+  }
+  const mid = 0.1 + (r() - 0.5) * 0.1, top = 0.5 - r() * jit, tilt = (r() - 0.5) * jit;
+  const ring = (y, sc, dy = 0) => plan.map(([x, z]) => [x * sc, y + dy * x, z * sc]);
+  const L = ring(-0.5, lo), M = ring(mid, 1), H = ring(top, hi, tilt);
+  const tri = (A, B, C) => pos.push(...A, ...B, ...C);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    for (const [P, Q] of [[L, M], [M, H]]) { tri(P[i], Q[i], Q[j]); tri(P[i], Q[j], P[j]); }
+    if (i > 0 && i < 7) { tri(H[0], H[i + 1], H[i]); tri(L[0], L[i], L[i + 1]); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return softFacets(outward(g), 0.45);
+}
+// a convex shape built one way round or the other: every face turned to look outwards (away from its middle)
+function outward(g) {
+  const pa = g.attributes.position, na = g.attributes.normal, cc = new THREE.Vector3(), nn = new THREE.Vector3();
+  let flip = 0;
+  for (let i = 0; i < pa.count; i += 3) {
+    cc.set(0, 0, 0); for (let q = 0; q < 3; q++) cc.x += pa.getX(i + q) / 3, cc.y += pa.getY(i + q) / 3, cc.z += pa.getZ(i + q) / 3;
+    flip += nn.fromBufferAttribute(na, i).dot(cc) < 0 ? 1 : -1;
+  }
+  if (flip > 0) {
+    for (let i = 0; i < pa.count; i += 3) { const x = pa.getX(i + 1), y = pa.getY(i + 1), z = pa.getZ(i + 1); pa.setXYZ(i + 1, pa.getX(i + 2), pa.getY(i + 2), pa.getZ(i + 2)); pa.setXYZ(i + 2, x, y, z); }
+    g.computeVertexNormals();
+  }
+  return g;
+}
+// a round shape turned from a profile [[radius, y], ...] (bottom to top), smooth all round
+const lathe = (prof, seg) => new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+// a sheet of moss in rounded tongues of the lengths ls, side by side (a fringe hanging from an edge, or a patch
+// creeping up from a foot): place(f, v) is the point v along the tongues from the sheet's edge at f across (0 to 1),
+// out(f) a direction its face looks. m columns across, two rows down; smooth. A one-off shape (for own)
+export function mossTongues(place, out, ls, { m = 12, base = 0.05 } = {}) {
+  const n = ls.length, pos = [], idx = [];
+  const len = f => {
+    let best = base;
+    ls.forEach((l, j) => { const t = (f - (j + 0.5) / n) / (0.44 / n); if (Math.abs(t) < 1) best = Math.max(best, base + (l - base) * Math.sqrt(1 - t * t)); });
+    return best;
+  };
+  for (let i = 0; i <= m; i++) { const f = i / m, L = len(f); for (const v of [0, L * 0.6, L]) pos.push(...place(f, v)); }
+  for (let i = 0; i < m; i++) for (let q = 0; q < 2; q++) { const A = i * 3 + q, B = (i + 1) * 3 + q; idx.push(A, B, B + 1, A, B + 1, A + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const n0 = new THREE.Vector3().fromBufferAttribute(g.attributes.normal, Math.round(m / 2) * 3);
+  if (n0.dot(new THREE.Vector3(...out(0.5))) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
+  return g;
 }
 const smooth01 = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 

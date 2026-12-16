@@ -817,6 +817,18 @@ islands against the build before each change.
   edge have moss where they face the sky. Small flat stones are wedged into the joints of the bottom course. The
   wall stands as tall and as long as it did, on the same collider, and the decoration source is drawn as before.
   Phones get the new stones without the wedges, at the old cost.
+- **Ruins: columns and lintels.** The Eye of the Storm's columns (`column`: the gate, the colonnade round the
+  pedestal, the climbable arches) are round now, where they were square stacks of blocks. Each stands on its
+  square plinth, mossy on top, with a torus round its foot. Its drums are round (`GEO.drum`), tapering a little
+  going up, and their rims are eased so two stacked drums meet in a soft groove. Each drum is a shade apart and a
+  touch out of true. A whole column ends in a flared capital (`GEO.colFlare`) under its square slab. A broken one
+  ends in a drum with its rim bitten away (`GEO.drumWorn`), over a flat top so what stands or lies on it still sits
+  flat, with a cushion of moss spilling over the rim. The thin moss strips are now moss in rounded tongues
+  (`mossTongues`), hanging from the top and creeping up from the foot, only as long as the shaft has room for. The
+  lintels are dressed stones with eased edges (`GEO.ashlar`), with cushions of moss on top and tongues hanging over
+  their face. The stone is warmed towards sand, and what faces the sky is warmer and lighter. Every collider is the
+  layout's and unchanged, and the decoration source is drawn as before. The new triangles cost about what the
+  moss strips did (each strip was a bevelled block). Phones get ten-sided drums, coarser tongues and no cushions.
 
 ### Worlds and landmarks
 

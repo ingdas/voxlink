@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -750,43 +750,74 @@ export function fence(W, ax, az, bx, bz, color = 0xc08a5c, { post = 0x8a5a3c, y 
 }
 
 // ---------- masonry ----------
-// a square column of stacked stones on a plinth (ruins, gates): each course a dressed block, a shade apart and a
-// touch out of true; whole: a capital on top; otherwise it ends in a broken course. moss: what grows on it.
+// stone in the sun: a shade darker at its foot, and what faces the sky warmer and lighter
+const WARM = new THREE.Color(0xf4dcbc);
+export const sunTint = (lo = 0.9, hi = 1.03, k = 0.3) => (p, n, c, box) => {
+  c.multiplyScalar(lo + (hi - lo) * (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y));
+  if (n.y > 0.2) c.lerp(WARM, k * (n.y - 0.2) / 0.8);
+};
+// a round column of stone drums on a square plinth (ruins, gates): a torus round its foot, the drums tapering a
+// little going up and meeting in soft grooves, each a shade apart and a touch out of true; whole: under a flared
+// capital and a square slab; otherwise it ends in a drum with its rim bitten away, a cushion of moss on it. moss:
+// what grows on it (over the plinth's top, in tongues hanging from the top and creeping up from the foot). The
+// decoration source is drawn as it always was; shades, cushions and the tongues' spread come from a seeded source
+// of the column's own
 export function column(W, x, z, w, h, { stone, dark = shade(stone, 0.84), moss = null, whole = true, base = 0, plinth = 0.3, courses = 0.66 } = {}) {
-  const r = W.drng, top = base + h;
-  block(W, dark, x, base + plinth / 2 - 0.03, z, w + 0.3, plinth, w + 0.3, { b: 0.05, tint: footTint(0.86, 1.02) });
+  const r = W.drng, top = base + h, low = W.quality === 'low', seg = low ? 10 : 16;
+  const e = seeded(((Math.round(x * 31) * 7919) ^ (Math.round(z * 37) * 131)) + 577);
+  stone = mix(stone, 0xcdb898, 0.24); dark = mix(dark, 0xa48e74, 0.18);
+  block(W, dark, x, base + plinth / 2 - 0.03, z, w + 0.3, plinth, w + 0.3, { b: 0.06, tint: moss ? capTint(mix(dark, moss, 0.75), 0.7, 0.86) : footTint(0.86, 1.02) });
+  put(W, GEO.colBase(seg), stone, x, base + plinth - 0.04, z, { sx: w, sy: 0.17, sz: w, tint: sunTint(0.88, 1.04) });
   const y0 = base + plinth - 0.06, span = top - y0 - (whole ? 0.22 : 0), n = Math.max(1, Math.round(span / courses)), ch = span / n;
+  const taper = k => w * (1 - 0.07 * k / n);
   for (let k = 0; k < n; k++) {
-    const last = k === n - 1 && !whole;
-    block(W, k % 2 ? stone : shade(stone, 0.94), x + (r() - 0.5) * 0.03, y0 + ch * (k + 0.5), z + (r() - 0.5) * 0.03, w - (last ? 0.06 : 0), ch + 0.004, w - (last ? 0.06 : 0),
-      { b: 0.045, ry: (r() - 0.5) * (last ? 0.3 : 0.05), tint: moss && last ? capTint(moss, 0.6, 0.94) : footTint(0.94, 1.02) });
+    const last = k === n - 1 && !whole, jx = (r() - 0.5) * 0.03, jz = (r() - 0.5) * 0.03, rot = (r() - 0.5) * (last ? 0.3 : 0.05), ww = taper(k + 0.5);
+    put(W, last ? GEO.drumWorn(Math.floor(e() * 4), seg) : GEO.drum(seg), shade(stone, (k % 2 ? 1 : 0.95) * (0.97 + e() * 0.06)), x + jx, y0 + ch * (k + 0.5), z + jz,
+      { sx: ww, sy: ch + 0.004, sz: ww, ry: rot + e() * 6.283, tint: sunTint(0.9, 1.03) });
   }
-  if (whole) block(W, dark, x, top - 0.11, z, w + 0.26, 0.24, w + 0.26, { b: 0.05, tint: moss ? capTint(moss, 0.6, 0.95) : null });
+  if (whole) {
+    put(W, GEO.colFlare(seg), stone, x, top - 0.25, z, { sx: taper(n), sy: 0.12, sz: taper(n), tint: sunTint(0.92, 1.04) });
+    block(W, dark, x, top - 0.07, z, w + 0.26, 0.15, w + 0.26, { b: 0.05, tint: moss ? capTint(moss, 0.6, 0.95) : sunTint() });
+  } else if (moss && !low) {
+    // a cushion of moss on the broken top, spilling over its rim on one side
+    const a = e() * 6.283;
+    put(W, GEO.softLump(Math.floor(e() * 4), 1), moss, x + Math.cos(a) * w * 0.36, top - 0.01, z + Math.sin(a) * w * 0.36, { sx: w * 0.2, sy: 0.07, sz: w * 0.24, ry: -a, tint: sunTint(0.85, 1.05, 0.12) });
+  }
   if (moss) {
-    // moss creeping up from the foot and hanging from the top, in thin strands of uneven length
+    // moss in tongues: hanging from the top and creeping up from the foot, by turns, each sheet of three, as long as
+    // the shaft has room for
+    const yLo = base + plinth + 0.1, yHi = top - (whole ? 0.25 : 0.02), room = yHi - yLo - 0.1;
     for (let k = 0; k < 4; k++) {
-      const side = Math.floor(r() * 4), alongX = side < 2, sg = side % 2 ? 1 : -1, t0 = (r() - 0.5) * 0.5 * w, low = k % 2 === 0;
-      for (let j = 0; j < 3; j++) {
-        const mh = 0.16 + r() * 0.42, mw = 0.1 + r() * 0.08, t = t0 + (j - 1) * 0.13;
-        const y = low ? base + plinth + mh / 2 - 0.06 : top - (whole ? 0.24 : 0.02) - mh / 2;
-        block(W, moss, alongX ? x + t : x + sg * (w / 2 + 0.008), y, alongX ? z + sg * (w / 2 + 0.008) : z + t, alongX ? mw : 0.035, mh, alongX ? 0.035 : mw, { b: 0.012 });
-      }
+      const side = Math.floor(r() * 4), t0 = (r() - 0.5) * 0.5 * w, up = k % 2 === 0, ls = [];
+      for (let j = 0; j < 3; j++) { const mh = 0.16 + r() * 0.42; r(); ls.push(Math.min(room * (up ? 0.45 : 0.6), mh * (up ? 0.9 : 1.35))); }
+      if (room < 0.25) continue;
+      const a0 = [-Math.PI / 2, Math.PI / 2, Math.PI, 0][side] + t0 / w + (e() - 0.5) * 0.3, R = (up ? taper(0) : taper(n)) * 0.5 * 1.06, span = 0.66 / R;
+      const place = (f, v) => { const a = a0 + (f - 0.5) * span; return [Math.cos(a) * R, up ? v : -v, Math.sin(a) * R]; };
+      own(W, mossTongues(place, f => [Math.cos(a0 + (f - 0.5) * span), 0, Math.sin(a0 + (f - 0.5) * span)], ls, { m: low ? 6 : 12, base: up ? 0.09 : 0.07 }),
+        moss, x, up ? yLo : yHi, z, { tint: up ? footTint(0.84, 1.06) : footTint(0.84, 1.1) });
     }
   }
 }
-// a beam of big stones laid end to end from a to b (a lintel), its top at y + h / 2; moss lies on it in places
+// a beam of big dressed stones laid end to end from a to b (a lintel), its top at y + h / 2, the middle one a
+// keystone standing proud; moss lies on it in cushions, hanging over its face in tongues. The decoration source is
+// drawn as it always was; shapes, shades and the tongues come from a seeded source of the lintel's own
 export function lintel(W, ax, az, bx, bz, y, h, d, { stone, dark = shade(stone, 0.86), moss = null } = {}) {
   const r = W.drng, L = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az) - Math.PI / 2, n = Math.max(2, Math.round(L / 1.6));
+  const e = seeded(((Math.round(ax * 29) * 7919) ^ (Math.round(bz * 41) * 131)) + 389), low = W.quality === 'low';
+  const ux = (bx - ax) / L, uz = (bz - az) / L, nx = Math.sin(ry), nz = Math.cos(ry);
+  stone = mix(stone, 0xcdb898, 0.24); dark = mix(dark, 0xa48e74, 0.18);
   for (let k = 0; k < n; k++) {
     const t = (k + 0.5) / n, key = n % 2 === 1 && k === (n - 1) / 2;
-    block(W, key ? dark : k % 2 ? stone : shade(stone, 0.95), ax + (bx - ax) * t, y + (key ? 0.04 : 0) + (r() - 0.5) * 0.02, az + (bz - az) * t, L / n + 0.004, h + (key ? 0.1 : 0), d + (key ? 0.08 : 0),
-      { b: 0.05, ry, tint: moss ? capTint(moss, 0.75, 0.95) : footTint(0.95, 1.02) });
+    putL(W, GEO.ashlar(Math.floor(e() * 4)), shade(key ? dark : k % 2 ? stone : shade(stone, 0.95), 0.97 + e() * 0.06), ax + (bx - ax) * t, y + (key ? 0.04 : 0) + (r() - 0.5) * 0.02, az + (bz - az) * t,
+      { sx: L / n + 0.004, sy: h + (key ? 0.1 : 0), sz: d + (key ? 0.08 : 0), ry, tint: moss ? capTint(moss, 0.75, 0.95) : sunTint() });
   }
   if (moss) for (let k = 0; k < Math.round(L / 1.4); k++) {
-    const t = r(), ml = 0.5 + r() * 0.8;
-    block(W, moss, ax + (bx - ax) * t, y + h / 2 + 0.035, az + (bz - az) * t, ml, 0.08, d * (0.6 + r() * 0.35), { b: 0.03, ry });
-    // a tuft hanging off the edge
-    if (r() < 0.6) { const sg = r() < 0.5 ? -1 : 1, nx = Math.cos(ry + Math.PI / 2) * 0, o = d / 2 + 0.015; block(W, moss, ax + (bx - ax) * t + Math.sin(ry) * sg * o + nx, y + h / 2 - 0.12, az + (bz - az) * t + Math.cos(ry) * sg * o, ml * 0.6, 0.3, 0.05, { b: 0.02, ry }); }
+    const t = r(), ml = 0.5 + r() * 0.8, dd = d * (0.6 + r() * 0.35), px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+    if (!low) put(W, GEO.softLump(Math.floor(e() * 4), 1), moss, px, y + h / 2 + 0.03, pz, { sx: ml / 2, sy: 0.07, sz: dd / 2, ry, tint: sunTint(0.85, 1.05, 0.12) });
+    // tongues hanging over its face, on one side or the other
+    const sg = r() < 0.6 ? (r() < 0.5 ? -1 : 1) : (e() < 0.5 ? -1 : 1), o = d / 2 + 0.02, wl = ml * 0.7, ls = [0, 1, 2].map(() => 0.14 + e() * 0.26);
+    const place = (f, v) => [(f - 0.5) * wl * ux + sg * o * nx, h / 2 + 0.03 - v, (f - 0.5) * wl * uz + sg * o * nz];
+    own(W, mossTongues(place, () => [sg * nx, 0, sg * nz], ls, { m: low ? 6 : 12 }), moss, px, y, pz, { tint: footTint(0.82, 1.06) });
   }
 }
 
