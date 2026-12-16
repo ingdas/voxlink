@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo, parasolGeo, starfishGeo, clinkerHull, torusGeo } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo, parasolGeo, starfishGeo, clinkerHull, torusGeo, shipwreckGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1340,73 +1340,16 @@ export function rowboat(W, M0, { L = 2.8, wood = 0xb07a50, trim = 0xfff1dc, pain
   }
 }
 
-// a wrecked sailing boat lying on its side: a stove-in hull with its ribs showing through the hole, deck beams, a
-// broken mast with a rag of sail and a yard, a rudder, planks and a barrel lying about. M0 places the hull;
-// big: a ship (a stern castle with windows, a bowsprit, a crow's nest, a ragged flag) rather than a boat.
-export function shipwreck(W, M0, { L = 5.2, wood = 0x9a6b4f, dark = 0x6b4a36, sail = 0xf4efe6, big = false } = {}) {
-  const B = L * (big ? 0.3 : 0.36), D = L * (big ? 0.2 : 0.17), N = big ? 16 : 12, K = big ? 6 : 5, d = W.drng, F = boatFrame(W, M0);
-  // the hole: amidships on the upper side, ragged
-  const h0 = Math.round(N * 0.42), hole = (i, j, sg) => sg > 0 && i >= h0 && i < h0 + (big ? 4 : 3) && j >= 1 && j < K - 1 && !(i === h0 && j === 1);
-  const g = hullGeo({ L, B, D, stations: N, strakes: K, hole, deck: big, sheer: big ? 0.5 : 0.3 });
-  const fr = g.userData.frame;
-  F.add(g, wood, 'solid', footTint(0.84, 1.04));
-  // ribs: curved frames inside, standing proud where the planks are gone; beams across the top
-  for (let i = 1; i < N; i += big ? 1 : 1) {
-    const t = -1 + (2 * i) / N, b = fr.half(t), y1 = fr.top(t), inHole = i >= h0 && i <= h0 + (big ? 4 : 3);
-    if (!inHole && i % 2) continue;
-    for (const sg of inHole ? [1] : [-1, 1]) {
-      for (let j = 0; j < 3; j++) {
-        const s0 = j / 3, s1 = (j + 1) / 3, a0 = s0 * Math.PI / 2, a1 = s1 * Math.PI / 2;
-        const p0 = [b * Math.pow(Math.sin(a0), 0.75) * 0.9, (y1 - fr.keel(t)) * (1 - Math.cos(a0)) + fr.keel(t) + 0.04], p1 = [b * Math.pow(Math.sin(a1), 0.75) * 0.9, (y1 - fr.keel(t)) * (1 - Math.cos(a1)) + fr.keel(t) + 0.04];
-        const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
-        F.p(GEO.box(), dark, t * L / 2, (p0[1] + p1[1]) / 2, sg * (p0[0] + p1[0]) / 2, { sx: L * 0.016 + 0.03, sy: L * 0.014 + 0.03, sz: len + 0.03, rx: -sg * ang });
-      }
-    }
-    if (!big && i % 4 === 0) F.p(GEO.box(), shade(wood, 1.08), t * L / 2, y1 * 0.86, 0, { sx: L * 0.03, sy: 0.05, sz: b * 1.75 });
-  }
-  // the keel and stem, a rudder at the stern
-  F.p(GEO.box(), dark, -L * 0.06, -0.02, 0, { sx: L * 0.84, sy: 0.1 * (big ? 2 : 1), sz: 0.09 * (big ? 2 : 1) });
-  F.p(GEO.box(), dark, L * 0.455, D * 0.52, 0, { sx: L * 0.035, sy: D * 1.25, sz: 0.09 * (big ? 2 : 1), rz: -0.5 });
-  F.p(GEO.box(), shade(wood, 0.82), -L * 0.52, D * 0.42, 0, { sx: L * 0.05, sy: D * 0.85, sz: 0.05 * (big ? 2 : 1) });
-  // the mast: snapped a little way up, the top lying across the rail with a rag of sail still on its yard
-  const mx = L * 0.08, mh = L * (big ? 0.5 : 0.3), mr = L * 0.014 + 0.03;
-  F.p(GEO.taper(7, 0.8), shade(wood, 1.12), mx, D * 0.4 + mh / 2, 0, { sx: mr, sy: mh, sz: mr, rz: 0.06 });
-  F.p(GEO.cone(6), shade(wood, 1.2), mx - 0.03, D * 0.4 + mh + mr, 0, { sx: mr * 0.9, sy: mr * 2.4, sz: mr * 0.9, rz: 0.4 });
-  const fall = L * (big ? 0.55 : 0.5);
-  F.p(GEO.taper(7, 0.6), shade(wood, 1.12), mx + fall * 0.42, D * 0.95 + (big ? D * 0.3 : 0), B * 0.2 + fall * 0.22, { sx: mr * 0.85, sy: fall, sz: mr * 0.85, rx: Math.PI / 2 - 0.25, ry: -1.05 });
-  const yardX = mx + fall * 0.62, yardZ = B * 0.2 + fall * 0.34, yardY = D * 1.05 + (big ? D * 0.3 : 0) + fall * 0.06;
-  F.p(GEO.cyl(6), dark, yardX, yardY, yardZ, { sx: mr * 0.6, sy: L * 0.34, sz: mr * 0.6, rz: Math.PI / 2, ry: 0.5 });
-  // (the sail: a ragged sheet hanging from the yard, in strips of uneven length)
-  for (let k = 0; k < 6; k++) {
-    const t = (k - 2.5) * L * 0.052, hl = L * (0.05 + d() * 0.2), wd = L * (0.035 + d() * 0.02);
-    if (k === 3) continue; // (a strip torn away)
-    F.p(GEO.box(), k % 2 ? sail : shade(sail, 0.9), yardX + Math.cos(0.5) * t, yardY - hl / 2 - 0.02, yardZ - Math.sin(0.5) * t, { sx: wd, sy: hl, sz: 0.03, ry: 0.5, rx: 0.1 * (k - 2.5), rz: (d() - 0.5) * 0.16 });
-    // its ragged end
-    F.p(GEO.cone(4), k % 2 ? sail : shade(sail, 0.9), yardX + Math.cos(0.5) * t, yardY - hl - 0.02 - L * 0.012, yardZ - Math.sin(0.5) * t, { sx: wd * 0.5, sy: L * 0.03, sz: 0.02, ry: 0.5, rx: Math.PI });
-  }
-  if (big) {
-    // the stern castle: a raised cabin with a rail and windows across the back, a lantern; a bowsprit; a crow's nest
-    // still on the mast's stump; a ragged flag
-    const sx = -L * 0.36, sw = fr.half(-0.72) * 1.7, sy = fr.top(-0.72);
-    F.p(GEO.bevel(0.05), shade(wood, 0.92), sx, sy + D * 0.2, 0, { sx: L * 0.24, sy: D * 0.62, sz: sw, tint: footTint(0.86, 1.04) });
-    F.p(GEO.box(), shade(wood, 1.1), sx, sy + D * 0.52, 0, { sx: L * 0.26, sy: 0.07, sz: sw + 0.14 });
-    for (const sg of [-1, 1]) for (let k = 0; k < 4; k++) F.p(GEO.box(), dark, sx - L * 0.1 + k * L * 0.065, sy + D * 0.68, sg * (sw / 2 + 0.02), { sx: 0.06, sy: D * 0.3, sz: 0.06 });
-    for (const sg of [-1, 1]) F.p(GEO.box(), shade(wood, 1.1), sx, sy + D * 0.84, sg * (sw / 2 + 0.02), { sx: L * 0.25, sy: 0.06, sz: 0.08 });
-    for (const zz of [-0.3, 0, 0.3]) {
-      F.p(GEO.box(), 0xf2cf6b, sx - L * 0.121, sy + D * 0.22, zz * sw, { sx: 0.04, sy: D * 0.26, sz: sw * 0.2, kind: 'glow' });
-      F.p(GEO.box(), dark, sx - L * 0.124, sy + D * 0.22, zz * sw, { sx: 0.03, sy: D * 0.3, sz: 0.035 });
-    }
-    F.p(GEO.box(), dark, sx + L * 0.121, sy + D * 0.1, 0, { sx: 0.05, sy: D * 0.42, sz: sw * 0.26 });
-    F.p(GEO.taper(6, 0.5), shade(wood, 1.12), L * 0.56, fr.top(1) + D * 0.12, 0, { sx: mr * 0.8, sy: L * 0.24, sz: mr * 0.8, rz: -Math.PI / 2 + 0.3 });
-    F.p(GEO.taper(8, 1.25), shade(wood, 0.9), mx + 0.02, D * 0.4 + mh * 0.82, 0, { sx: mr * 2.6, sy: mr * 2.2, sz: mr * 2.6, rz: 0.06 });
-    F.p(GEO.cyl(8), dark, mx + 0.03, D * 0.4 + mh * 0.82 + mr * 1.2, 0, { sx: mr * 3.4, sy: 0.06, sz: mr * 3.4, rz: 0.06 });
-    // deck fittings: a hatch, the wheel on the stern castle
-    F.p(GEO.box(), dark, L * 0.24, fr.top(0.48) - D * 0.08, 0, { sx: L * 0.1, sy: 0.08, sz: B * 0.36 });
-    for (let k = 0; k < 3; k++) F.p(GEO.box(), shade(wood, 0.8), L * 0.24, fr.top(0.48) - D * 0.03, (k - 1) * B * 0.11, { sx: L * 0.1, sy: 0.03, sz: 0.04 });
-    F.p(GEO.cyl(5), dark, sx + L * 0.06, sy + D * 0.76, 0, { sx: 0.05, sy: D * 0.5, sz: 0.05 });
-    for (let k = 0; k < 4; k++) F.p(GEO.box(), shade(wood, 1.15), sx + L * 0.065, sy + D * 0.98, 0, { sx: 0.035, sy: D * 0.46, sz: 0.035, rx: (k * Math.PI) / 4 });
-    F.p(GEO.cyl(10), dark, sx + L * 0.065, sy + D * 0.98, 0, { sx: D * 0.17, sy: 0.05, sz: D * 0.17, rz: Math.PI / 2 });
-  }
+// a wrecked sailing boat lying on its side (shipwreckGeo): a clinker hull of weathered timber stove in amidships with
+// its ribs showing through the hole, weed and barnacles along an old waterline, the mast snapped off above its yard,
+// the yard hanging askew with a tattered sail and slack ropes, the rudder hanging askew. M0 places the hull.
+export function shipwreck(W, M0, { L = 5.2 } = {}) {
+  const d = W.drng, F = boatFrame(W, M0);
+  for (let k = 0; k < 17; k++) d(); // (the draws the old sail's strips took, so what comes after keeps its layout)
+  const down = new THREE.Vector3(0, -1, 0).transformDirection(new THREE.Matrix4().extractRotation(M0).invert());
+  const { body, fx } = shipwreckGeo(L, W.quality === 'low', down);
+  F.add(body, 0xffffff);
+  F.add(fx, 0xffffff, 'fx');
   return F;
 }
 

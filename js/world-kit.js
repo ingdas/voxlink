@@ -947,6 +947,265 @@ export function snowmanGeo(low = false) {
   return (_snowmen[low] = g);
 }
 
+// A clinker-built hull, bow towards +x, keel on y = 0: L long, B in beam, D deep, its sheer rising by `sheer` towards
+// the ends; K strakes (planks running stern to bow), each flat across and smooth along its length, its lower edge
+// lapped out (lap) over the one below; an inside skin, a rail capping the top, a flat stern board. N stations along
+// it. plank(j, run, sg) gives a strake's colour [r, g, b] for each run between butt joints (every five stations,
+// staggered strake to strake), paint(t, s, sg, c) may change a point's colour (t: stern -1 … bow 1, s: keel 0 … rail
+// 1, sg: side), hole(i, j, sg) leaves a plank piece out and closes the planks round it with end grain (grain). Returns
+// { geo, P, at, half, top, keel, plankAt }: P(t, s, sg, inner) a point of the skin, at(t, s, sg) its frame (p; n out of
+// the skin; up along it towards the rail; along it towards the bow), plankAt(i, j, sg) a piece's colour.
+export function lapHull({ L = 5, B = 1.8, D = 0.9, N = 16, K = 6, sheer = 0.3, lap = 0.03, plank = () => [1, 1, 1], paint = null, hole = null, inner = 0.6, grain = [0.6, 0.5, 0.4] } = {}) {
+  const half = t => (t > 0 ? Math.pow(Math.max(0, 1 - Math.pow(t, 2.1)), 0.55) : 0.62 + 0.38 * (1 - t * t)) * B / 2;
+  const top = t => D * (1 + sheer * t * t + (t > 0.4 ? 0.5 * sheer * (t - 0.4) : 0));
+  const keel = t => (t > 0.55 ? D * 0.75 * Math.pow((t - 0.55) / 0.45, 1.6) : 0);
+  const P = (t, s, sg, inn = false) => {
+    const a = (s * Math.PI) / 2, y0 = keel(t);
+    return new THREE.Vector3(t * L / 2 * (inn ? 0.985 : 1), y0 + (top(t) - y0) * (1 - Math.cos(a)) + (inn ? 0.05 * (1 - s) : 0), sg * half(t) * Math.pow(Math.sin(a), 0.75) * (inn ? 0.9 : 1));
+  };
+  const at = (t, s, sg) => {
+    const p = P(t, s, sg), up = P(t, Math.min(1, s + 0.03), sg).sub(P(t, Math.max(0, s - 0.03), sg)).normalize();
+    const along = P(Math.min(1, t + 0.03), s, sg).sub(P(Math.max(-1, t - 0.03), s, sg)).normalize();
+    const n = new THREE.Vector3().crossVectors(along, up).multiplyScalar(sg).normalize();
+    return { p, n, up, along };
+  };
+  const o = triSet(), st = i => -1 + (2 * i) / N, gone = (i, j, sg) => i >= 0 && i < N && j >= 0 && j < K && !!hole?.(i, j, sg);
+  const plankAt = (i, j, sg) => plank(j, Math.floor((i + ((j * 3) % 5)) / 5), sg);
+  const col = (t, s, sg, c) => (paint ? paint(t, s, sg, c.slice()) : c);
+  const flat = (o, Pq, n, c) => { const Nq = [[n, n], [n, n]]; gridTris(o, Pq, Nq, [[c, c], [c, c]], Nq); };
+  for (const sg of [-1, 1]) for (let j = 0; j < K; j++) {
+    const s0 = j / K, s1 = (j + 1) / K, sm = (s0 + s1) / 2;
+    const edge = (i, s, out) => { const t = st(i), p = P(t, s, sg); if (out) p.z += sg * lap * Math.min(1, half(t) / 0.35); return p; };
+    const nrm = i => at(st(i), sm, sg).n;
+    for (let i = 0; i < N; i++) {
+      if (gone(i, j, sg)) continue;
+      const c = plankAt(i, j, sg), t0 = st(i), t1 = st(i + 1);
+      const Pq = [[edge(i, s0, j > 0), edge(i, s1, false)], [edge(i + 1, s0, j > 0), edge(i + 1, s1, false)]];
+      const Nq = [[nrm(i), nrm(i)], [nrm(i + 1), nrm(i + 1)]];
+      gridTris(o, Pq, Nq, [[col(t0, s0, sg, c), col(t0, s1, sg, c)], [col(t1, s0, sg, c), col(t1, s1, sg, c)]], Nq);
+      // the inside skin, darker
+      const Pi = [[P(t0, s0, sg, true), P(t0, s1, sg, true)], [P(t1, s0, sg, true), P(t1, s1, sg, true)]];
+      const Ni = Nq.map(r => r.map(n => n.clone().negate())), ci = c.map(x => x * (j % 2 ? inner * 1.08 : inner));
+      gridTris(o, Pi, Ni, [[ci, ci], [ci, ci]], Ni);
+      // the lap's lower edge, a narrow strip facing down
+      if (j > 0) {
+        const Pl = [[P(t0, s0, sg), edge(i, s0, true)], [P(t1, s0, sg), edge(i + 1, s0, true)]];
+        const dn = k => at(st(k), s0, sg).up.negate();
+        const Nl = [[dn(i), dn(i)], [dn(i + 1), dn(i + 1)]], cl = k => col(st(k), s0, sg, c).map(x => x * 0.72);
+        gridTris(o, Pl, Nl, [[cl(i), cl(i)], [cl(i + 1), cl(i + 1)]], Nl);
+      }
+      // end grain where the next piece is gone
+      for (const [di, k] of [[-1, i], [1, i + 1]]) if (gone(i + di, j, sg)) {
+        const n = at(st(k), sm, sg).along.multiplyScalar(di);
+        flat(o, [[edge(k, s0, j > 0), edge(k, s1, false)], [P(st(k), s0, sg, true), P(st(k), s1, sg, true)]], n, grain);
+      }
+      for (const [dj, s] of [[-1, s0], [1, s1]]) if (gone(i, j + dj, sg)) {
+        const n = at((t0 + t1) / 2, s, sg).up.multiplyScalar(dj);
+        flat(o, [[dj < 0 ? edge(i, s, j > 0) : P(t0, s, sg), P(t0, s, sg, true)], [dj < 0 ? edge(i + 1, s, j > 0) : P(t1, s, sg), P(t1, s, sg, true)]], n, grain);
+      }
+    }
+  }
+  // the rail capping the top, the stern board inside and out
+  const up = new THREE.Vector3(0, 1, 0), bk = new THREE.Vector3(-1, 0, 0), fw = new THREE.Vector3(1, 0, 0);
+  for (const sg of [-1, 1]) for (let i = 0; i < N; i++) {
+    const t0 = st(i), t1 = st(i + 1), c = plankAt(i, K, sg).map(x => x * 1.1);
+    const Pr = [[P(t0, 1, sg, true), P(t0, 1, sg)], [P(t1, 1, sg, true), P(t1, 1, sg)]].map(r => r.map(p => p.add(new THREE.Vector3(0, 0.012, 0))));
+    Pr[0][1].z += sg * 0.03; Pr[1][1].z += sg * 0.03;
+    flat(o, Pr, up, c);
+  }
+  for (let j = 0; j < K; j++) {
+    const s0 = j / K, s1 = (j + 1) / K, c = plankAt(0, j, 1).map(x => x * 0.82), ci = c.map(x => x * 0.72);
+    flat(o, [[P(-1, s0, -1), P(-1, s1, -1)], [P(-1, s0, 1), P(-1, s1, 1)]], bk, c);
+    flat(o, [[P(-1, s0, -1, true), P(-1, s1, -1, true)], [P(-1, s0, 1, true), P(-1, s1, 1, true)]], fw, ci);
+  }
+  return { geo: triGeo(o), P, at, half, top, keel, plankAt };
+}
+
+// a bar along a path (strapTris: w wide, th thick, outs the way its th side faces), one colour, closed at both ends
+function barTris(o, pts, outs, w, th, c) {
+  strapTris(o, pts, outs, w, th, () => c);
+  for (const [k, sg] of [[0, -1], [pts.length - 1, 1]]) {
+    const t = (k ? pts[k].clone().sub(pts[k - 1]) : pts[1].clone().sub(pts[0])).normalize();
+    const n = outs[k].clone().addScaledVector(t, -outs[k].dot(t)).normalize(), b = new THREE.Vector3().crossVectors(t, n).normalize();
+    const cr = (sb, sn) => pts[k].clone().addScaledVector(b, (sb * w) / 2).addScaledVector(n, (sn * th) / 2), N = t.multiplyScalar(sg);
+    gridTris(o, [[cr(-1, -1), cr(-1, 1)], [cr(1, -1), cr(1, 1)]], [[N, N], [N, N]], [[c, c], [c, c]], [[N, N], [N, N]]);
+  }
+}
+// one flat triangle facing away from `mid`
+function triOut(o, a, b, c, mid, col) {
+  const n = new THREE.Vector3().crossVectors(_q1.subVectors(b, a), _q2.subVectors(c, a)).normalize();
+  if (n.dot(_q1.copy(a).add(b).add(c).multiplyScalar(1 / 3).sub(mid)) < 0) { n.negate(); [b, c] = [c, b]; }
+  for (const p of [a, b, c]) { o.pos.push(p.x, p.y, p.z); o.nor.push(n.x, n.y, n.z); o.col.push(...col); }
+}
+// a splinter: a point (tip) drawn out of a base (a ring of points), cols[k] the face over base edge k
+function spikeTris(o, base, tip, cols) {
+  const mid = base.reduce((a, p) => a.add(p), new THREE.Vector3()).add(tip).multiplyScalar(1 / (base.length + 1));
+  base.forEach((a, k) => triOut(o, a, base[(k + 1) % base.length], tip, mid, cols[k % cols.length]));
+}
+// A pole snapped off: n sides, h tall from y = 0, r0 at its foot and r1 at the break, smooth round; its top broken in
+// a jagged rim of splinters up to jag deep and a torn face of fresh wood (fresh) inside it. d: its random source.
+function snappedPole(o, n, h, r0, r1, jag, bark, fresh, d) {
+  const rim = [], ys = [];
+  for (let k = 0; k < n; k++) ys.push(h - jag * (k % 2 ? 0.45 + 0.55 * d() : 0.25 * d()));
+  ys[Math.floor(d() * n)] = h + jag * 0.35; // one long splinter
+  for (let k = 0; k <= n; k++) {
+    const a = ((k % n) / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), y = ys[k % n], r = r0 + (r1 - r0) * (y / h);
+    rim.push([new THREE.Vector3(c * r0, 0, s * r0), new THREE.Vector3(c * r * 0.97, y, s * r * 0.97)]);
+  }
+  const N = rim.map(([p]) => [p.clone().setY(0).normalize(), p.clone().setY(0).normalize()]);
+  gridTris(o, rim, N, rim.map(() => [bark, bark.map(x => x * 1.06)]), N);
+  const mid = new THREE.Vector3(0, h - jag * 0.6, 0), below = new THREE.Vector3(0, h - jag * 2, 0);
+  for (let k = 0; k < n; k++) triOut(o, rim[k][1], rim[k + 1][1], mid, below, k % 2 ? fresh : fresh.map(x => x * 0.86));
+}
+
+// A ragged sheet of cloth hanging from its top edge (w across along x, h down), bellying out (+z) a little, its foot
+// torn to uneven lengths and holes torn in it, darker and stained towards the foot; both sides. d: its random source.
+export function raggedCloth(w, h, { belly = 0.15, nx = 8, ny = 5, holes = 2, d = Math.random } = {}) {
+  const foot = [];
+  for (let i = 0; i <= nx; i++) foot.push(1 - 0.06 - d() * 0.22 - (i > 0 && i < nx && d() < 0.25 ? 0.3 : 0));
+  const gone = new Set();
+  for (let k = 0; k < holes; k++) gone.add(`${1 + Math.floor(d() * (nx - 2))},${1 + Math.floor(d() * (ny - 2))}`);
+  const at = (i, j) => { const u = i / nx, v = (j / ny) * foot[i]; return new THREE.Vector3((u - 0.5) * w, -v * h, belly * Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, v * 1.2)) + 0.03 * Math.sin(u * 9 + v * 4)); };
+  const o = triSet();
+  const P = [], C = [];
+  for (let i = 0; i <= nx; i++) { const pr = [], cr = []; for (let j = 0; j <= ny; j++) { pr.push(at(i, j)); const k = 1 - 0.2 * (j / ny) * foot[i] - (j > 1 && (i + j) % 3 === 0 ? 0.05 : 0); cr.push([k, k * 0.98, k * 0.93]); } P.push(pr); C.push(cr); }
+  // normals over the grid, both ways
+  const R = P.map(r => r.map(() => new THREE.Vector3(0, 0, 1)));
+  for (const flip of [false, true]) {
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      if (gone.has(`${i},${j}`)) continue;
+      const sub = a => [[a[i][j], a[i][j + 1]], [a[i + 1][j], a[i + 1][j + 1]]];
+      const Rr = sub(R).map(r => r.map(n => (flip ? n.clone().negate() : n)));
+      gridTris(o, sub(P), Rr, sub(C));
+    }
+  }
+  return triGeo(o);
+}
+
+// A wrecked sailing boat, bow towards +x, keel on y = 0, as two shapes in their own colours (put them in white):
+// body (solid) and bits (no ink). A clinker hull of weathered timber, warm grey-brown plank by plank, some silvered,
+// green and darker with weed below an old waterline; its upper side (-z) stove in amidships, each strake broken off
+// over its own stretch with splintered ends pushed inwards, the ribs running unbroken across the hole; ribs inside,
+// two thwarts, a keel running up into the stem, a sternpost with the rudder hanging askew. The mast snapped off above
+// its yard, splintered; the yard hanging askew from it with a tattered sail (a ragged foot, holes torn in it), slack
+// ropes. Barnacles in clusters and strands of weed along the waterline (bits). down: the way down in the boat's own
+// frame (the sail and ropes hang that way). Cached.
+const _wrecks = {};
+export function shipwreckGeo(L = 5.2, low = false, down = new THREE.Vector3(0, -1, 0)) {
+  const g = down.clone().normalize(), key = `${L}:${low}:${g.toArray().map(v => v.toFixed(2))}`;
+  if (_wrecks[key]) return _wrecks[key];
+  const lin = h => new THREE.Color(h).toArray(), d = seeded(53);
+  const TIMBER = [0x907a5e, 0x9b8465, 0x836d53, 0xa49276, 0x8c7458].map(lin), SILVER = lin(0xb4a68c), WEED = lin(0x4e6038);
+  const GRAIN = lin(0xb59a7a), RIB = lin(0x6a5442), DARK = lin(0x5a4636), BARK = lin(0x8a7560), FRESH = lin(0xd6b88e);
+  const B = L * 0.36, D = L * 0.17, N = low ? 12 : 18, K = low ? 5 : 6;
+  // the hole: on the upper side (-z), aft of the mast, each strake broken over its own stretch of pieces
+  const span = low ? { 1: [4, 4], 2: [3, 5], 3: [4, 5] } : { 1: [6, 7], 2: [5, 8], 3: [5, 9], 4: [6, 8] };
+  const hole = (i, j, sg) => sg < 0 && !!span[j] && i >= span[j][0] && i <= span[j][1];
+  const wl = (t, sg) => 0.36 + 0.05 * Math.sin(t * 5 + sg);
+  const paint = (t, s, sg, c) => {
+    const w = wl(t, sg);
+    if (s < w) { const k = Math.min(1, ((w - s) / w) * 1.3); c = lerp3(c, WEED, 0.3 + 0.4 * k).map(x => x * (1 - 0.18 * k)); }
+    else if (s < w + 0.14) c = c.map(x => x * 1.08);
+    if (s > 0.8) c = lerp3(c, SILVER, 0.25);
+    return c;
+  };
+  const H = lapHull({ L, B, D, N, K, sheer: 0.3, lap: 0.03, hole, paint, inner: 0.62, grain: GRAIN, plank: (j, run, sg) => TIMBER[(j * 7 + run * 3 + (sg > 0 ? 2 : 0)) % TIMBER.length] });
+  const o = triSet(), st = i => -1 + (2 * i) / N;
+  // splinters: each broken plank end drawn out into two jagged points, pushed in
+  for (const [j, [a, b]] of Object.entries(span).map(([j, v]) => [+j, v])) {
+    const s0 = j / K, s1 = (j + 1) / K, sm = (s0 + s1) / 2;
+    for (const [k, dir] of [[a, 1], [b + 1, -1]]) {
+      const t = st(k), c = H.plankAt(k - (dir > 0 ? 1 : 0), j, -1);
+      for (const [sa, sb] of [[s0, sm], [sm, s1]]) {
+        const len = (0.35 + 0.6 * d()) * (2 / N), tip = H.P(t + dir * len, (sa + sb) / 2 + (d() - 0.5) * 0.04, -1);
+        tip.addScaledVector(H.at(t, sm, -1).n, -(0.03 + 0.09 * d()));
+        spikeTris(o, [H.P(t, sa, -1), H.P(t, sb, -1), H.P(t, sb, -1, true), H.P(t, sa, -1, true)], tip, [c, GRAIN, c.map(x => x * 0.62), GRAIN]);
+      }
+    }
+  }
+  // ribs: every other station, keel to rail on both sides, standing on the inside skin
+  const ns = low ? 4 : 6;
+  for (let i = 2; i <= N - 2; i += low ? 3 : 2) {
+    const t = st(i), pts = [], outs = [];
+    for (const sg of [-1, 1]) for (let k = sg < 0 ? 0 : 1; k <= ns; k++) {
+      const s = sg < 0 ? 1 - k / ns : k / ns, inn = H.at(t, s, sg).n.negate();
+      pts.push(H.P(t, s, sg, true).addScaledVector(inn, 0.03).add(new THREE.Vector3(0, s === 1 ? 0.02 : 0, 0))); outs.push(inn);
+    }
+    barTris(o, pts, outs, 0.08, 0.06, RIB);
+  }
+  // two thwarts across, the keel running up into the stem, the sternpost
+  const Y = new THREE.Vector3(0, 1, 0);
+  for (const t of [-0.55, 0.3]) { const y = H.top(t) - 0.16, z = H.half(t) * 0.84; barTris(o, [new THREE.Vector3((t * L) / 2, y, -z), new THREE.Vector3((t * L) / 2, y, z)], [Y, Y], 0.24, 0.06, TIMBER[3].map(x => x * 0.9)); }
+  const kp = [];
+  for (let k = 0; k <= 12; k++) { const t = -1.01 + (2.01 * k) / 12; kp.push(new THREE.Vector3((t * L) / 2, H.keel(t), 0)); }
+  kp.push(new THREE.Vector3(L / 2, H.top(1) + 0.14, 0));
+  const kout = kp.map((p, k) => { const T = kp[Math.min(k + 1, kp.length - 1)].clone().sub(kp[Math.max(k - 1, 0)]).normalize(); return new THREE.Vector3(T.y, -T.x, 0); });
+  barTris(o, kp.map((p, k) => p.clone().addScaledVector(kout[k], 0.04)), kout, 0.11, 0.1, DARK);
+  const X = new THREE.Vector3(-1, 0, 0);
+  barTris(o, [new THREE.Vector3(-L / 2 - 0.04, -0.04, 0), new THREE.Vector3(-L / 2 - 0.04, H.top(-1) + 0.1, 0)], [X, X], 0.1, 0.08, DARK);
+  const parts = [[triGeo(o), 0xffffff, new THREE.Matrix4()], [H.geo, 0xffffff, new THREE.Matrix4()]];
+  const m = (x, y, z, q, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
+  const e = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+  // the rudder, swung over and hanging from the sternpost, its tiller gone
+  const rq = e(0.08, 0.7, 0), rc = new THREE.Vector3(-0.27, 0, 0).applyQuaternion(rq);
+  parts.push([GEO.bevel(0.06), 0x6e5947, m(-L / 2 - 0.08 + rc.x, D * 0.5, rc.z, rq, 0.5, D * 0.95, 0.07)]);
+  parts.push([GEO.box(), 0x4a3a2e, m(-L / 2 - 0.06, D * 0.78, 0, rq, 0.16, 0.05, 0.12)]);
+  // the mast: snapped off above the yard
+  const pole = triSet(), mq = e(0, 0, 0.06), mx = L * 0.15, mh = low ? 1.7 : 1.75;
+  snappedPole(pole, low ? 7 : 10, mh, 0.1, 0.085, 0.28, BARK, FRESH, d);
+  parts.push([triGeo(pole), 0xffffff, m(mx, 0.04, 0, mq, 1, 1, 1)]);
+  const axis = Y.clone().applyQuaternion(mq), at = h => new THREE.Vector3(mx, 0.04, 0).addScaledVector(axis, h);
+  // the yard hanging askew from it, the sail hanging from the yard
+  const xh = new THREE.Vector3(1, 0, 0).addScaledVector(g, -g.x).normalize(), u = xh.clone().multiplyScalar(Math.cos(0.4)).addScaledVector(g, Math.sin(0.4)).normalize();
+  let sn = new THREE.Vector3().crossVectors(u, g).normalize();
+  if (sn.dot(axis) > 0) sn.negate(); // (away from the mast below the yard)
+  const yc = at(mh * 0.72).addScaledVector(sn, 0.14).addScaledVector(u, -0.12), yl = 1.5;
+  parts.push([GEO.cyl(8), 0x6e5a48, m(yc.x, yc.y, yc.z, new THREE.Quaternion().setFromUnitVectors(Y, u), 0.045, yl, 0.045)]);
+  for (const k of [-1, 1]) { const p = yc.clone().addScaledVector(u, (k * yl) / 2); parts.push([GEO.cyl(8), 0x5a4838, m(p.x, p.y, p.z, new THREE.Quaternion().setFromUnitVectors(Y, u), 0.055, 0.06, 0.055)]); }
+  const gp = g.clone().addScaledVector(u, -g.dot(u)).normalize(), sy = gp.clone().negate(), sz = sn.clone(), sx = new THREE.Vector3().crossVectors(sy, sz);
+  const sailM = new THREE.Matrix4().makeBasis(sx, sy, sz).setPosition(yc.clone().addScaledVector(gp, 0.05).addScaledVector(sn, 0.03));
+  parts.push([raggedCloth(1.3, 0.95, { belly: 0.12, nx: low ? 5 : 8, ny: low ? 3 : 5, holes: low ? 1 : 2, d }), 0xd9cbb0, sailM]);
+  const body = mergeColored(parts);
+  // ropes, hanging slack
+  const bits = [], rope = (pts, r = 0.022) => bits.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), low ? 6 : 12, r, low ? 4 : 5), 0xb89c74, new THREE.Matrix4()]);
+  const sag = (a, b, k) => [0, 0.25, 0.5, 0.75, 1].map(f => a.clone().lerp(b, f).addScaledVector(g, k * 4 * f * (1 - f)));
+  rope(sag(at(mh * 0.9), H.P(0.08, 1, -1).add(new THREE.Vector3(0, 0.03, -0.02)), 0.16));
+  rope(sag(at(mh * 0.86), H.P(0.42, 1, 1).add(new THREE.Vector3(0, 0.03, 0.02)), 0.3));
+  const a0 = at(mh * 0.95).addScaledVector(sn, 0.09), y1 = yc.clone().addScaledVector(u, yl / 2);
+  rope([a0, a0.clone().addScaledVector(g, 0.3).addScaledVector(u, 0.12), a0.clone().addScaledVector(g, 0.55).addScaledVector(sn, 0.1), a0.clone().addScaledVector(g, 0.78).addScaledVector(u, 0.05).addScaledVector(sn, 0.18)]);
+  rope([y1, y1.clone().addScaledVector(g, 0.2).addScaledVector(sn, 0.05), y1.clone().addScaledVector(g, 0.42).addScaledVector(u, -0.06), y1.clone().addScaledVector(g, 0.58).addScaledVector(sn, 0.1)]);
+  // barnacles in clusters below the waterline, strands of weed hanging from it
+  const sea = triSet(), BAR = lin(0xd9d1bf), HOLE = lin(0x6f6a60);
+  const barnacle = (t, s, sg, r) => {
+    const f = H.at(t, s, sg), b = new THREE.Vector3().crossVectors(f.n, f.along).normalize(), base = f.p.addScaledVector(f.n, 0.012), sides = low ? 5 : 6;
+    const ring = (rr, hh) => Array.from({ length: sides + 1 }, (_, k) => { const a = (k / sides) * Math.PI * 2; return base.clone().addScaledVector(f.along, Math.cos(a) * rr).addScaledVector(b, Math.sin(a) * rr).addScaledVector(f.n, hh); });
+    const r0 = ring(r, -0.01), r1 = ring(r * 0.5, r * 0.75), N0 = r0.map((p, k) => [p.clone().sub(base).addScaledVector(f.n, r * 0.4).normalize(), r1[k].clone().sub(base).addScaledVector(f.n, -r * 0.2).normalize().lerp(f.n, 0.4).normalize()]);
+    const c = BAR.map(x => x * (0.9 + 0.15 * d()));
+    gridTris(sea, r0.map((p, k) => [p, r1[k]]), N0, r0.map(() => [c.map(x => x * 0.85), c]), N0);
+    const mid = r1.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / r1.length).addScaledVector(f.n, -r * 0.3);
+    for (let k = 0; k < sides; k++) triOut(sea, r1[k], r1[k + 1], mid, base.clone().addScaledVector(f.n, r * 3), HOLE);
+  };
+  const clusters = low ? 5 : 11;
+  for (let c = 0; c < clusters; c++) {
+    const sg = c % 3 === 2 ? 1 : -1, t0 = -0.85 + (1.65 * (c + d() * 0.6)) / clusters, s0 = 0.1 + d() * 0.22, n = low ? 4 : 5 + Math.floor(d() * 4);
+    for (let k = 0; k < n; k++) {
+      const t = t0 + (d() - 0.5) * 0.14, s = Math.max(0.04, s0 + (d() - 0.5) * 0.12);
+      if (hole(Math.floor(((t + 1) / 2) * N), Math.floor(s * K), sg)) continue;
+      barnacle(t, s, sg, 0.025 + 0.03 * d());
+    }
+  }
+  const WEEDS = [lin(0x3f5a34), lin(0x5a7a44), lin(0x4a6a3a)];
+  for (let k = 0, n = low ? 7 : 18; k < n; k++) {
+    const sg = k % 4 === 3 ? 1 : -1, t = -0.92 + (1.8 * (k + d() * 0.7)) / n, w0 = wl(t, sg) + 0.04, len = 0.16 + d() * 0.16, pts = [], outs = [];
+    for (let q = 0; q <= 4; q++) { const f = H.at(t + Math.sin(q * 1.3 + k) * 0.012, w0 - (len * q) / 4, sg); pts.push(f.p.addScaledVector(f.n, 0.04)); outs.push(f.n); }
+    strapTris(sea, pts, outs, 0.035 + 0.025 * d(), 0.012, () => WEEDS[k % 3]);
+  }
+  bits.push([triGeo(sea), 0xffffff, new THREE.Matrix4()]);
+  const fx = mergeColored(bits);
+  for (const x of [body, fx]) x.userData.shared = true;
+  return (_wrecks[key] = { body, fx });
+}
+
 // ---------- second pass helpers: Frostwood, the reef and the blocks ----------
 
 // the material of the batch's 'glow' kind (toon in vertex colours, lit from within by its own colour), for a glowing

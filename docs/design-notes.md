@@ -963,6 +963,16 @@ islands against the build before each change.
   `js/world-kit.js`). The planks and the small parts are in the kind with no ink, so they are drawn by their shades,
   and a plain shell just inside them carries the boat's outline. The boat lies where it lay, and no collider or draw
   call is added. Phones get fewer planks, coarser rails and no ribs.
+- **The shipwreck** (the wreck landmark, lying on its side in the sand) is clinker-built now: each plank is smooth
+  along its length and laps over the one below, so the ink draws the strakes. The timber is weathered and warm
+  grey-brown, plank by plank, with some planks silvered. Below an old waterline it is darker and green with weed,
+  with clusters of barnacles and strands of weed hanging from the line (those without ink). The hole is in the side
+  you see, amidships. Each plank there is broken off over its own stretch, its ends splintered and pushed in, and
+  the ribs run unbroken across the gap. Inside are ribs from keel to rail and two thwarts. The keel runs up into
+  the stem, and the rudder hangs askew off the sternpost. The mast is snapped off above its yard, splintered at the
+  break. The yard hangs askew with a tattered sail (a ragged foot, holes torn in it), and ropes hang slack. The
+  sail and ropes hang the way gravity pulls, whatever way the hull lies. It is two cached shapes on the same
+  collider. Phones get a coarser hull, fewer ribs and fewer barnacles.
 
 ### Worlds and landmarks
 
