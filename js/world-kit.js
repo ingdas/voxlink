@@ -2400,3 +2400,79 @@ export const roverWheelGeo = (low = false) => geo(`roverWheel${low}`, () => {
 // a small dish (unit radius), facing +y: a shallow bowl with a rolled rim, lighter inside. Cached.
 export const dishGeo = (seg = 14) => geo(`dish${seg}`, () =>
   new THREE.LatheGeometry([[0.001, -0.09], [0.5, -0.06], [0.85, 0.06], [1, 0.2], [0.96, 0.25], [0.8, 0.15], [0.45, 0.02], [0.001, -0.02]].map(([r, y]) => new THREE.Vector2(r, y)), seg));
+
+// A clinker-built rowing boat's hull, bow towards +x, keel on y = 0, L long, B in the beam, D deep (the same lines as
+// hullGeo's): `skin`, the outside in overlapping planks (strakes), each lapped over the one below it a little proud of
+// it, with a narrow face under each lap, every strake a shade apart, the top one (the sheer strake) in `trim` for a
+// painted stripe, the rest in `paint` (meant for a kind with no ink, the planks' edges drawn by their shades); `body`,
+// what the ink and the shadows see: a plain shell just inside the planks, the inside in planks of `inside`, the rail
+// across the top in `wood` and the transom at the stern. frame: the hull's lines, for fitting things to it.
+export function clinkerHull({ L = 2.8, B = 1.18, D = 0.48, stations = 14, strakes = 5, sheer = 0.3, paint = 0xb07a50, trim = 0xfff1dc, wood = 0xb07a50, inside = wood, lap = 0.02 } = {}) {
+  const half = t => (t > 0 ? Math.pow(Math.max(0, 1 - Math.pow(t, 2.1)), 0.55) : 0.62 + 0.38 * (1 - t * t)) * B / 2;
+  const top = t => D * (1 + sheer * t * t + (t > 0.4 ? 0.5 * sheer * (t - 0.4) : 0));
+  const keel = t => (t > 0.55 ? D * 0.75 * Math.pow((t - 0.55) / 0.45, 1.6) : 0);
+  // a point on the hull at t (-1 stern … 1 bow), s (0 keel … 1 sheer), side sg; out: metres out from the planking's
+  // face along its normal; k < 1: the inside skin
+  const at = (t, s, sg, k = 1) => {
+    const a = (s * Math.PI) / 2, y0 = keel(t), y1 = top(t);
+    return new THREE.Vector3(t * L / 2 * (k < 1 ? 0.985 : 1), y0 + (y1 - y0) * (1 - Math.cos(a)) + (k < 1 ? 0.05 * (1 - s) : 0), sg * half(t) * Math.pow(Math.sin(a), 0.75) * k);
+  };
+  const nrm = (t, s, sg) => {
+    const e = 0.02, p = at(t, Math.min(1, s + e), sg).sub(at(t, Math.max(0, s - e), sg));
+    return new THREE.Vector3(0, -p.z * sg, p.y * sg).normalize();
+  };
+  const P = (t, s, sg, out = 0) => at(t, s, sg).addScaledVector(nrm(t, Math.min(0.995, Math.max(0.005, s)), sg), out);
+  // (faces flat-shaded, each with its own normal, but the plain shell smooth, so no ink is drawn along its folds)
+  const C = new THREE.Color(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  const skP = [], skC = [], skN = [], bdP = [], bdC = [], bdN = [];
+  const tri = (G, a, b, c, na) => {
+    const n = na ? null : e1.subVectors(b, a).cross(e2.subVectors(c, a)).normalize();
+    [a, b, c].forEach((p, k) => { G[0].push(p.x, p.y, p.z); G[1].push(C.r, C.g, C.b); const m = na ? na[k] : n; G[2].push(m.x, m.y, m.z); });
+  };
+  const SK = [skP, skC, skN], BD = [bdP, bdC, bdN];
+  const quad = (G, a, b, c, d, flip, ns = null) => {
+    const N = ns && (flip ? [ns[0], ns[3], ns[2], ns[0], ns[2], ns[1]] : [ns[0], ns[1], ns[2], ns[0], ns[2], ns[3]]);
+    if (flip) { tri(G, a, d, c, N && N.slice(0, 3)); tri(G, a, c, b, N && N.slice(3)); } else { tri(G, a, b, c, N && N.slice(0, 3)); tri(G, a, c, d, N && N.slice(3)); }
+  };
+  const shades = [0.86, 1.0, 0.91, 1.05, 0.95, 1.02];
+  const T = i => -1 + (2 * i) / stations;
+  for (const sg of [-1, 1]) for (let i = 0; i < stations; i++) {
+    const t0 = T(i), t1 = T(i + 1);
+    for (let j = 0; j < strakes; j++) {
+      const s0 = j / strakes, s1 = (j + 1) / strakes, top1 = j === strakes - 1;
+      C.set(top1 ? trim : paint).multiplyScalar(shades[j % shades.length]);
+      // (the strake: its lower edge lapped out over the one below, its upper edge tucked under the next)
+      quad(SK, P(t0, s0, sg, 0.005 + lap), P(t1, s0, sg, 0.005 + lap), P(t1, s1, sg, 0.005), P(t0, s1, sg, 0.005), sg < 0);
+      // (the narrow face under its lap, in shadow)
+      if (j > 0) { C.multiplyScalar(0.62); quad(SK, P(t0, s0, sg, 0.005), P(t1, s0, sg, 0.005), P(t1, s0, sg, 0.005 + lap), P(t0, s0, sg, 0.005 + lap), sg < 0); }
+      // the inside, in planks
+      C.set(inside).multiplyScalar(j % 2 ? 0.9 : 0.82);
+      quad(BD, at(t0, s0, sg, 0.9), at(t1, s0, sg, 0.9), at(t1, s1, sg, 0.9), at(t0, s1, sg, 0.9), sg > 0);
+    }
+    // the plain shell inside the planks, in three bands
+    C.set(paint);
+    for (const [s0, s1] of [[0, 0.4], [0.4, 0.75], [0.75, 1]]) quad(BD, at(t0, s0, sg), at(t1, s0, sg), at(t1, s1, sg), at(t0, s1, sg), sg < 0, [nrm(t0, Math.max(s0, 0.02), sg), nrm(t1, Math.max(s0, 0.02), sg), nrm(t1, s1 - 0.01, sg), nrm(t0, s1 - 0.01, sg)]);
+    // the rail across the top of the planks
+    C.set(wood).multiplyScalar(1.08);
+    quad(BD, P(t0, 1, sg, 0.005 + 0.002), P(t1, 1, sg, 0.007), at(t1, 1, sg, 0.9), at(t0, 1, sg, 0.9), sg < 0);
+  }
+  // the transom: painted outside with the stripe along its top, wood inside
+  for (let j = 0; j < strakes; j++) {
+    const s0 = j / strakes, s1 = (j + 1) / strakes;
+    C.set(j === strakes - 1 ? trim : paint).multiplyScalar(0.86);
+    const X = p => p.setX(-L / 2 - 0.006);
+    quad(BD, X(P(-1, s0, -1, 0.006)), X(P(-1, s0, 1, 0.006)), X(P(-1, s1, 1, 0.006)), X(P(-1, s1, -1, 0.006)), false);
+    C.set(inside).multiplyScalar(0.78);
+    quad(BD, at(-1, s0, -1, 0.9), at(-1, s0, 1, 0.9), at(-1, s1, 1, 0.9), at(-1, s1, -1, 0.9), true);
+  }
+  C.set(wood).multiplyScalar(1.08);
+  quad(BD, at(-1, 1, -1).setX(-L / 2 - 0.006), at(-1, 1, 1).setX(-L / 2 - 0.006), at(-1, 1, 1, 0.9), at(-1, 1, -1, 0.9), false);
+  const mk = ([pp, cc, nn]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+    return g;
+  };
+  return { skin: mk(SK), body: mk(BD), frame: { half, top, keel, at, P } };
+}

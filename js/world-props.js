@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo, parasolGeo, starfishGeo } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo, parasolGeo, starfishGeo, clinkerHull, torusGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1274,18 +1274,70 @@ function boatFrame(W, M0) {
   };
 }
 
-// a rowing boat: hull, two thwarts, ribs, oars shipped along the thwarts. M0 places it.
-export function rowboat(W, M0, { L = 2.8, wood = 0xb07a50, trim = 0xfff1dc, paint = null } = {}) {
-  const B = L * 0.42, D = L * 0.17, F = boatFrame(W, M0), g = hullGeo({ L, B, D, stations: 10, strakes: 4 });
-  const fr = g.userData.frame;
-  F.add(g, paint ?? wood);
-  for (const t of [-0.45, 0.1]) F.p(GEO.box(), shade(wood, 1.12), t * L / 2, D * 0.72, 0, { sx: L * 0.08, sy: 0.04, sz: fr.half(t) * 1.75 });
-  for (const t of [-0.7, -0.2, 0.35]) for (const sg of [-1, 1]) F.p(GEO.box(), shade(wood, 0.7), t * L / 2, D * 0.5, sg * fr.half(t) * 0.8, { sx: 0.04, sy: D * 0.9, sz: 0.04, rx: sg * -0.5 });
+// a rowing boat, clinker-built (clinkerHull): its overlapping planks each a shade apart, in `paint` with a painted
+// stripe along the top in `trim`, wood inside; a rolled gunwale round the top, the keel running up into the stem;
+// two thwarts and a seat in the stern, ribs inside and boards along the bottom; two oars resting in their rowlocks,
+// shipped, their blades out over the stern. M0 places it. moor: a point in the world (on a post of
+// radius moorR) its painter is tied to, from a ring at the bow, with a turn round the post
+export function rowboat(W, M0, { L = 2.8, wood = 0xb07a50, trim = 0xfff1dc, paint = null, moor = null, moorR = 0.15 } = {}) {
+  const low = W.quality === 'low', B = L * 0.42, D = L * 0.17, F = boatFrame(W, M0), iron = 0x5c5c6a, dark = shade(wood, 0.72);
+  const inside = paint === null ? wood : mix(paint, 0xfff4e4, 0.3);
+  const { skin, body, frame: fr } = clinkerHull({ L, B, D, stations: low ? 10 : 14, strakes: low ? 4 : 5, paint: paint ?? wood, trim, wood, inside });
+  F.add(body, 0xffffff);
+  F.add(skin, 0xffffff, 'fx');
+  const tube = (pts, r, n, rs) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, rs, false);
+  // the gunwale, rolled round the top of the planks; the keel running up into the stem
   for (const sg of [-1, 1]) {
-    F.p(GEO.cyl(6), 0xd9c49a, -L * 0.05, D * 0.82, sg * B * 0.22, { sx: 0.03, sy: L * 0.62, sz: 0.03, rz: Math.PI / 2 });
-    F.p(GEO.box(), trim, L * 0.29, D * 0.82, sg * B * 0.22, { sx: L * 0.14, sy: 0.02, sz: 0.11 });
+    const pts = [];
+    for (let k = 0; k <= 8; k++) { const t = -1 + (k / 8) * 1.97; pts.push(fr.P(t, 1, sg, 0.012).add(new THREE.Vector3(0, 0.004, 0))); }
+    F.add(tube(pts, 0.024, low ? 10 : 18, low ? 4 : 6), shade(wood, 1.05));
   }
-  F.p(GEO.box(), trim, L * 0.49, fr.top(0.98) + 0.02, 0, { sx: 0.06, sy: 0.14, sz: 0.06 });
+  const kp = [];
+  for (let k = 0; k <= 6; k++) kp.push(fr.at(-1 + (k / 6) * 1.9, 0, 1).add(new THREE.Vector3(0, -0.012, 0)));
+  for (const s of [0.25, 0.6, 1]) kp.push(fr.at(1, s, 1).add(new THREE.Vector3(0.012, s === 1 ? 0.07 : 0, 0)));
+  F.add(tube(kp, 0.028, low ? 10 : 18, low ? 4 : 6), dark);
+  // the thwarts, and a seat across the stern
+  for (const [t, y, w] of [[-0.45, 0.72, 0.085], [0.1, 0.72, 0.085], [-0.84, 0.66, 0.12]]) F.p(GEO.bevel(0.12), shade(wood, 1.12), t * L / 2, D * y, 0, { sx: L * w, sy: 0.045, sz: fr.half(t) * (t < -0.8 ? 1.62 : 1.74) });
+  // ribs inside, boards along the bottom (small: no ink)
+  if (!low) for (const t of [-0.72, -0.58, -0.3, -0.16, 0.26, 0.42, 0.6]) for (const sg of [-1, 1]) {
+    const pos = [];
+    for (let k = 0; k < 4; k++) {
+      const s0 = 0.06 + (k / 4) * 0.9, s1 = 0.06 + ((k + 1) / 4) * 0.9, a = fr.at(t, s0, sg, 0.87), b = fr.at(t, s1, sg, 0.87);
+      const w = 0.018, q = [[a.x - w, a.y, a.z], [a.x + w, a.y, a.z], [b.x + w, b.y, b.z], [b.x - w, b.y, b.z]];
+      for (const id of sg > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) pos.push(...q[id]);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    F.add(g, dark, 'fx');
+  }
+  for (const z of low ? [0] : [-0.13, 0, 0.13]) F.p(GEO.box(), shade(wood, 0.96), -L * 0.12, 0.07, z, { sx: L * 0.6, sy: 0.02, sz: 0.085, kind: 'fx' });
+  // the oars: each rests in a rowlock on the gunwale by the forward thwart, shipped, running aft across the boat to
+  // its blade out over the stern
+  for (const sg of [-1, 1]) {
+    const R = fr.P(0.2, 1, sg, 0).add(new THREE.Vector3(0, 0.045, -sg * 0.02)), E = new THREE.Vector3(-L / 2 - 0.28, fr.top(-1) + 0.035, sg * 0.15);
+    for (const dx of [-0.04, 0.04]) F.p(GEO.box(), iron, R.x + dx, R.y - 0.015, R.z, { sx: 0.014, sy: 0.07, sz: 0.014, kind: 'fx' });
+    F.p(GEO.box(), iron, R.x, R.y - 0.045, R.z, { sx: 0.1, sy: 0.014, sz: 0.016, kind: 'fx' });
+    const d = E.clone().sub(R).normalize(), H = R.clone().addScaledVector(d, -0.12), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'), shaft = E.clone().sub(H), len = shaft.length(), mid = H.clone().add(E).multiplyScalar(0.5);
+    F.p(GEO.cyl(6), 0xd9c49a, mid.x, mid.y, mid.z, { sx: 0.022, sy: len, sz: 0.022, rx: e.x, ry: e.y, rz: e.z });
+    F.p(GEO.cyl(6), shade(0xd9c49a, 0.8), H.x + d.x * 0.06, H.y + d.y * 0.06, H.z + d.z * 0.06, { sx: 0.026, sy: 0.12, sz: 0.026, rx: e.x, ry: e.y, rz: e.z });
+    const bl = E.clone().addScaledVector(d, -0.2);
+    F.p(GEO.bevel(0.25), 0xd9c49a, bl.x, bl.y + 0.005, bl.z, { sx: 0.12, sy: 0.4, sz: 0.018, rx: e.x, ry: e.y, rz: e.z });
+  }
+  // a ring at the stem for the painter
+  const ring = fr.at(1, 1, 1).add(new THREE.Vector3(0.03, 0.02, 0));
+  F.p(torusGeo(1, 0.2, 5, 12), iron, ring.x, ring.y, ring.z, { sx: 0.045, sy: 0.045, sz: 0.045, ry: Math.PI / 2, kind: 'fx' });
+  if (moor) {
+    // the painter: from the ring, sagging, to a turn round the post
+    const inv = M0.clone().invert(), A = ring.clone(), Bp = new THREE.Vector3(...moor);
+    const post = Bp.clone(), Bl = Bp.clone().applyMatrix4(inv), toB = Bl.clone().sub(A), dist = toB.length();
+    const end = A.clone().add(toB.clone().multiplyScalar(1 - (moorR + 0.02) / dist)), pts = [];
+    for (let k = 0; k <= 6; k++) { const u = k / 6; pts.push(A.clone().lerp(end, u).add(new THREE.Vector3(0, -Math.sin(u * Math.PI) * (0.1 + dist * 0.08), 0))); }
+    F.add(tube(pts, 0.016, low ? 8 : 14, low ? 4 : 5), 0xd9c49a);
+    const turn = new THREE.TorusGeometry(moorR + 0.018, 0.02, low ? 4 : 5, low ? 10 : 16).rotateX(Math.PI / 2).translate(post.x, post.y, post.z);
+    W.B.own(turn, 0xd9c49a, null, 'solid');
+  }
 }
 
 // a wrecked sailing boat lying on its side: a stove-in hull with its ribs showing through the hole, deck beams, a

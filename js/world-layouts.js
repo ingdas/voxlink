@@ -833,7 +833,7 @@ function reef(W) {
         putL(W, GEO.cyl(5), 0xd9c49a, ex + sx * hw, y + 0.5 - sag, ez - hd + t * hd * 2, { sx: 0.022, sy: hd / 2 + 0.03, sz: 0.022, rx: Math.PI / 2 + (0.5 - t) * 0.5 });
       }
       for (let k = 0; k < 3; k++) put(W, GEO.cyl(10), k % 2 ? 0xc9b48a : 0xd9c49a, ex + hw * 0.55, y + 0.05 + k * 0.045, ez + hd * 0.5, { sx: 0.22 - k * 0.03, sy: 0.045, sz: 0.22 - k * 0.03 });
-      rowboat(W, new THREE.Matrix4().compose(new THREE.Vector3(ex - hw - 0.75, -0.2, ez - 0.2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.06, Math.PI / 2 + 0.15, 0.03, 'YXZ')), new THREE.Vector3(1, 1, 1)), { paint: 0x4cc9f0 });
+      rowboat(W, new THREE.Matrix4().compose(new THREE.Vector3(ex - hw - 0.75, -0.2, ez - 0.2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.06, Math.PI / 2 + 0.15, 0.03, 'YXZ')), new THREE.Vector3(1, 1, 1)), { paint: 0x4cc9f0, moor: [ex - hw, y + 0.3, ez - hd] });
       W.box(ex - hw, -0.8, ez - hd, ex + hw, y, ez + hd, { top: true, sound: 'wood' });
       W.box(ex + hw - 0.15, y, ez + hd - 0.15, ex + hw + 0.15, y + 0.75, ez + hd + 0.15);
       W.box(ex - hw - 0.15, y, ez - hd - 0.15, ex - hw + 0.15, y + 0.75, ez - hd + 0.15);

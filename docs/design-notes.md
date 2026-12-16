@@ -953,6 +953,16 @@ islands against the build before each change.
   side as it climbs and drifts with the wind, fading out by the top. The puffs overlap into one soft column. They
   follow the path and pace they always had. Each chimney's smoke is still one instanced mesh (nine puffs, where it
   was five); phones keep five, as coarse as before.
+- **The rowing boat** (tied up at the end of the reef's pier) is clinker-built now, where it was a plain hull in one
+  colour inside and out. Its planks overlap, each lapped a little proud over the one below with a thin shadow under
+  its edge, and each is a shade apart. They are painted, with the top plank in cream for a stripe along the sheer,
+  and the inside is a paler wash of the same paint. A rolled wooden gunwale runs round the top, and the keel runs up
+  into the stem. Inside are two thwarts and a seat across the stern, with ribs and boards along the bottom. Two oars
+  rest in iron rowlocks on the gunwale, shipped, with their blades out over the stern. A rope runs from a ring at the
+  bow, sagging, to a turn round the pier's corner post (`rowboat` in `js/world-props.js`, `clinkerHull` in
+  `js/world-kit.js`). The planks and the small parts are in the kind with no ink, so they are drawn by their shades,
+  and a plain shell just inside them carries the boat's outline. The boat lies where it lay, and no collider or draw
+  call is added. Phones get fewer planks, coarser rails and no ribs.
 
 ### Worlds and landmarks
 
