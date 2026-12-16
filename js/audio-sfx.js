@@ -62,7 +62,7 @@ function fm(a, { f, f2 = 0, glide = 0, ratio = 3, index = 1, idur = 0.15, t = 0,
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g);
   finish(a, g, { out, pan, wet, verb });
-  m.start(t0); o.start(t0); m.stop(t0 + idur + 0.02); o.stop(t0 + dur + 0.02);
+  m.start(t0); o.start(t0); m.stop(t0 + Math.min(idur, dur) + 0.02); o.stop(t0 + dur + 0.02);
 }
 // one bus for a sound's voices, so they share one pan and one set of sends (a node or three, not that per voice)
 function bus(a, { pan = 0, wet = 0, verb = 0 } = {}) {
@@ -271,11 +271,26 @@ export class Sfx {
     this.sfxSide = this.sfxSide > 0 ? -1 : 1;
     foot(this, kind, { pan: 0.05 * this.sfxSide });
   }
-  // jump pad
+  // A bounce pad throws you high: the pad's own sound, then the air of the launch rising. The farm's straw mattress on
+  // steel springs (and any other pad) gives a soft thump and a springy "boing" that leaps up and wobbles as it settles
+  // (a sine whose pitch is shaken by a slower one that dies away); the cove's giant clam a hollow shell "clop" and a
+  // watery "bloop"; starfall's glowing pads a soft rising tone and two little bells in the music's key.
   boing() {
-    this.tone({ f: 170, f2: 720, type: 'sine', dur: 0.35, vol: 0.22 });
-    this.tone({ f: 340, f2: 1440, type: 'triangle', dur: 0.3, vol: 0.05 });
-    [0, 4, 7, 12].forEach((n, i) => this.tone({ f: this.midi(84 + n), type: 'sine', t: 0.05 + i * 0.05, dur: 0.25, vol: 0.04, wet: 0.5 }));
+    const g = lvl(1), p = jit(0.03), out = bus(this, { verb: 0.12 });
+    if (!out) return;
+    hiss(this, { t: 0.03, dur: 0.4, vol: 0.05 * g, freq: 450, f2: 1500, q: 0.8, attack: 0.08, out });
+    if (this.world === 'cove') {
+      osc(this, { f: 620 * p, f2: 470 * p, glide: 0.02, dur: 0.06, vol: 0.095 * g, attack: 0.003, out });
+      fm(this, { f: 240 * p, f2: 560 * p, glide: 0.12, ratio: 9 / 240, index: 30 / 9, idur: 0.6, dur: 0.3, vol: 0.12 * g, attack: 0.006, out });
+    } else if (this.world === 'starfall') {
+      const deg = linkScale(this.world);
+      osc(this, { f: 260 * p, f2: 620 * p, glide: 0.3, dur: 0.4, vol: 0.12 * g, attack: 0.02, out });
+      osc(this, { f: this.midi(deg(7)), t: 0.12, dur: 0.5, vol: 0.04 * g, attack: 0.004, out });
+      osc(this, { f: this.midi(deg(9)), t: 0.2, dur: 0.6, vol: 0.035 * g, attack: 0.004, out });
+    } else {
+      hiss(this, { dur: 0.07, vol: 0.11 * g, freq: 700, f2: 300, q: 0.7, type: 'lowpass', attack: 0.004, out });
+      fm(this, { f: 185 * p, f2: 300 * p, glide: 0.07, ratio: 13 / 185, index: 45 / 13, idur: 1, dur: 0.45, vol: 0.17 * g, attack: 0.006, out });
+    }
   }
   // wind gust (and the gentle float back after a fall)
   whoosh(soft = 0) {
@@ -293,15 +308,22 @@ export class Sfx {
     this.tone({ f: 520, f2: 180, type: 'sine', dur: 0.09, vol: v });
     this.noise({ dur: 0.12, vol: v * 0.6, freq: 1800, f2: 700, q: 0.8 });
   }
-  // Kubo's lift: a soft springy note under your feet
+  // Kubo's lift: he darts under your feet, squashes and springs you on: a soft little "bmf", a cute springy "pwip" and a
+  // tiny bell in the music's key
   hop() {
-    this.tone({ f: 420, f2: 840, type: 'triangle', dur: 0.14, vol: 0.14 });
-    this.tone({ f: 1260, type: 'sine', t: 0.04, dur: 0.12, vol: 0.05, wet: 0.4 });
+    const g = lvl(1), out = bus(this, { verb: 0.1 });
+    if (!out) return;
+    hiss(this, { dur: 0.06, vol: 0.09 * g, freq: 600, f2: 280, q: 0.7, type: 'lowpass', attack: 0.004, out });
+    osc(this, { f: 390 * jit(0.03), f2: 780, glide: 0.07, t: 0.02, dur: 0.13, vol: 0.105 * g, attack: 0.005, out });
+    osc(this, { f: this.midi(linkScale(this.world)(8)), t: 0.07, dur: 0.35, vol: 0.025 * g, attack: 0.004, out });
   }
-  // Kubo carries you: a breath of wind as the glide begins
+  // Kubo carries you: a breath of wind as the glide begins, and under it a soft warm fifth fading in and rising a step
   glide() {
-    this.noise({ dur: 0.5, vol: 0.05, freq: 500, f2: 1400, q: 0.6, attack: 0.12 });
-    this.tone({ f: 660, f2: 990, type: 'sine', dur: 0.25, vol: 0.04, wet: 0.5 });
+    const deg = linkScale(this.world), g = lvl(1), out = bus(this, { verb: 0.15 });
+    if (!out) return;
+    hiss(this, { dur: 0.8, vol: 0.042 * g, freq: 450, f2: 1000, q: 0.7, attack: 0.18, out });
+    osc(this, { f: this.midi(deg(3)), f2: this.midi(deg(4)), glide: 0.5, dur: 0.75, vol: 0.025 * g, attack: 0.12, out });
+    osc(this, { f: this.midi(deg(5)), f2: this.midi(deg(6)), glide: 0.5, t: 0.05, dur: 0.7, vol: 0.018 * g, attack: 0.12, out });
   }
   // a spark's breeze picking you up
   breeze() { this.noise({ t: 0.1, dur: 1.3, vol: 0.07, freq: 300, f2: 1300, q: 1.2, attack: 0.35 }); }

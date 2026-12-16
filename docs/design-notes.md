@@ -1397,6 +1397,16 @@ sake, and cheap enough for phones.
   "hup" under it, where it was a plain rising tone; a landing is both feet on that surface in one hit, louder,
   longer and with a bigger thump the harder you land, where it was the same dull thud on any ground. All stay dry.
 
+- **Bounce pads and Kubo's lift.** Each world's pad sounds like what it is, then the air of the launch rises under
+  it. The farm's straw mattress on steel springs is a soft thump and a springy "boi-oi-oing" that leaps up and
+  wobbles as it settles (a sine whose pitch is shaken by a slower one that dies away over a third of a second); the
+  cove's giant clam a hollow shell "clop" and a watery "bloop" sweeping up; starfall's glowing pads a soft rising
+  tone and two little bells in the music's key. Kubo's lift, when he darts under your feet in mid-air, is a soft
+  little "bmf" as he squashes, a cute springy "pwip" and a tiny bell; and when he carries you down, a breath of wind
+  and a soft warm fifth fading in and rising a step. They ring a little in the room. Where they were a sine
+  sweeping up two octaves with a run of four high notes (the same on every pad), a triangle chirp and a ping, and
+  a wind with a sine sweep.
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a
