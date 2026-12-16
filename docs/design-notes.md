@@ -791,6 +791,17 @@ islands against the build before each change.
   sea it is one plain face. The flat top, floorAt and every collider are as they were. The edge draws on a seeded source
   of its own; the layout's and the decoration's sources are drawn exactly as before. Phones get the roll in one bend
   and the layers as plain faces, cheaper than before.
+- **The cottage** (every little house: the Gale Cliffs' cottages, Frostwood's cabins, the farm's barn). The roof is
+  four courses of thick tiles a side, where it was a solid prism with thin dark lines drawn on. Each course is laid a
+  touch shallower than the roof, so its lower edge lifts over the course below as shingles do. Every other course has
+  its joints halfway along, and each tile is a shade of its own. A round ridge caps the top, and the gable edges have
+  thicker bargeboards. The roof's outline is where it was, so what callers put on it, like the barn's weathercock and
+  the cabin's icicles, still fits. A snowed-in roof is one smooth blanket of snow a side. The gables are filled in the
+  walls' colour, where they were the roof's, with a round window high in each. The walls, posts, frames and sills are
+  bevelled. The door is three boards under a little hood on brackets, the window panes are lighter towards the top,
+  the shutters have battens, and the chimney has a band and a clay pot. Walls, doors, windows and colliders stand
+  where they stood, so every caller's own details still sit on them. Phones get two courses of whole boards, plain
+  small parts, and no hood or battens.
 
 ### Worlds and landmarks
 

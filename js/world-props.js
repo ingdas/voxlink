@@ -575,53 +575,95 @@ export function house(W, x, z, ry, { w = 2.8, d = 2.4, h = 2.0, roofH = 1.0, wal
   const fwd = [Math.sin(ry), Math.cos(ry)], side = [Math.cos(ry), -Math.sin(ry)];
   // local (across, up, out) → the world
   const at = (a, up, o) => [x + side[0] * a + fwd[0] * o, y + up, z + side[1] * a + fwd[1] * o];
-  const frame = trim ?? shade(wall, 0.72), woodwork = shade(door ?? wall, 0.8);
+  const frame = trim ?? shade(wall, 0.72), woodwork = shade(door ?? wall, 0.8), low = W.quality === 'low';
+  // small parts: bevelled, or plain boxes on phones
+  const bit = low ? (c, px, py, pz, sx, sy, sz, { ry: r = 0, tint = null } = {}) => put(W, GEO.box(), c, px, py, pz, { sx, sy, sz, ry: r, tint }) : (c, px, py, pz, sx, sy, sz, o) => block(W, c, px, py, pz, sx, sy, sz, o);
   block(W, footing, x, y + 0.11, z, w + 0.14, 0.22, d + 0.14, { b: 0.04, ry });
-  put(W, GEO.box(), wall, x, y + h / 2, z, { sx: w, sy: h, sz: d, ry, tint: footTint(0.9, 1.03) });
+  block(W, wall, x, y + h / 2, z, w, h, d, { b: 0.04, ry, tint: footTint(0.9, 1.03) });
   // corner posts
-  for (const sa of [-1, 1]) for (const so of [-1, 1]) put(W, GEO.box(), frame, ...at(sa * (w / 2 - 0.02), h / 2 + 0.1, so * (d / 2 - 0.02)), { sx: 0.13, sy: h - 0.2, sz: 0.13, ry });
-  // roof: a prism tipped onto its side, apex up, ridge along the width; it overhangs the walls all round
-  const rs = (d / 2 + 0.34) / 0.866;
-  putQ(W, GEO.cyl(3), roof, V.set(x, y + h + roofH * 0.5 - 0.05, z), Q.setFromEuler(E.set(-Math.PI / 2, ry + Math.PI / 2, 0, 'YXZ')), new THREE.Vector3(rs, w + 0.5, roofH));
-  // rows of tiles down both slopes, a ridge beam, and bargeboards along the gable edges
+  for (const sa of [-1, 1]) for (const so of [-1, 1]) bit(frame, ...at(sa * (w / 2 - 0.02), h / 2 + 0.1, so * (d / 2 - 0.02)), 0.14, h - 0.2, 0.14, { b: 0.035, ry });
+  // the gables, in the walls' colour: the wall's outline up to the roof's underside (a pentagon), flush with the walls
   const hw = d / 2 + 0.34, rise = roofH * 1.5, eave = h - 0.05, slope = Math.atan2(rise, hw), run = Math.hypot(rise, hw), dark = shade(roof, 0.82);
-  for (const so of [-1, 1]) {
-    for (const t of [0.26, 0.52, 0.78]) {
-      putL(W, GEO.box(), dark, ...at(0, eave + rise * (1 - t) + 0.03, so * hw * t), { sx: w + 0.52, sy: 0.05, sz: 0.1, ry, rx: so * slope });
-    }
-    for (const sa of [-1, 1]) putL(W, GEO.box(), frame, ...at(sa * (w / 2 + 0.25), eave + rise * 0.5 + 0.01, so * hw * 0.5), { sx: 0.07, sy: 0.12, sz: run, ry, rx: so * slope });
+  const gable = new THREE.Shape(), knee = rise * (1 - (d / 2) / hw);
+  gable.moveTo(-d / 2, 0); gable.lineTo(d / 2, 0); gable.lineTo(d / 2, knee); gable.lineTo(0, rise); gable.lineTo(-d / 2, knee); gable.closePath();
+  const gg = new THREE.ExtrudeGeometry(gable, { depth: w + 0.01, bevelEnabled: false }).translate(0, 0, -(w + 0.01) / 2);
+  own(W, gg, wall, x, y + eave - 0.01, z, { ry: ry + Math.PI / 2 });
+  // a round window high in each gable
+  for (const sa of [-1, 1]) {
+    const up = eave + rise * 0.4, ga = sa * (w / 2 + 0.005), f = [side[0] * sa, side[1] * sa];
+    const p = at(ga, up, 0);
+    putL(W, GEO.cyl(low ? 8 : 14), frame, p[0] + f[0] * 0.02, p[1], p[2] + f[1] * 0.02, { sx: 0.24, sy: 0.06, sz: 0.24, ry: ry + sa * Math.PI / 2, rx: Math.PI / 2 });
+    putL(W, GEO.cyl(low ? 8 : 14), glass, p[0] + f[0] * 0.045, p[1], p[2] + f[1] * 0.045, { sx: 0.17, sy: 0.02, sz: 0.17, ry: ry + sa * Math.PI / 2, rx: Math.PI / 2, kind: lit ? 'glow' : 'solid' });
+    bit(frame, p[0] + f[0] * 0.06, p[1], p[2] + f[1] * 0.06, 0.05, 0.34, 0.03, { b: 0.01, ry: ry + sa * Math.PI / 2 });
   }
-  put(W, GEO.box(), dark, ...at(0, eave + rise - 0.02, 0), { sx: w + 0.56, sy: 0.1, sz: 0.16, ry });
-  // door (door: null leaves the wall plain, for a caller's own): frame, leaf, knob, a stone step
+  // roof: each slope four courses of thick tiles, each course laid a touch shallower than the roof so its lower edge
+  // lifts and steps over the course below (as shingles lie), and every other course's joints halfway along, each tile
+  // a shade of its own (from a seeded source of the house's own); under the eaves and gables they overhang the walls
+  // all round. Phones: two courses of whole boards. A snowed-in roof (with icicles) is one thick smooth blanket of
+  // snow on each slope.
+  const N = icicles ? 1 : low ? 2 : 4, th = icicles ? 0.16 : 0.09, step = icicles ? 0 : 0.05, RW = w + 0.5;
+  const tr = seeded(((Math.round(x * 31) * 977) ^ (Math.round(z * 29) * 131)) + 7);
+  const nt = low || icicles ? 1 : Math.max(3, Math.round(RW / 0.6)), tw = RW / nt, lift = (th / 2 + step / 2) * run / hw;
+  for (const so of [-1, 1]) {
+    for (let k = 0; k < N; k++) {
+      const t0 = k / N, t1 = Math.min(1.04, (k + 1) / N + (N > 1 ? 0.07 : 0)), tc = (t0 + t1) / 2, L = run * (t1 - t0), off = th / 2 + step / 2 - 0.01;
+      const o = so * (hw * tc + (rise / run) * off), up = eave + rise * (1 - tc) + (hw / run) * off, tilt = so * (slope - Math.atan2(step, L));
+      // (the tiles of a course, its ends cut to fit where the joints are staggered)
+      const stag = k % 2 && nt > 1, edges = [-RW / 2];
+      for (let j = 1; j < nt + (stag ? 1 : 0); j++) edges.push(-RW / 2 + (j - (stag ? 0.5 : 0)) * tw);
+      edges.push(RW / 2);
+      for (let j = 0; j < edges.length - 1; j++) {
+        const a0 = edges[j], a1 = edges[j + 1], sh = (k % 2 ? 0.9 : 1) * (nt > 1 ? 0.93 + tr() * 0.12 : 1), c = at((a0 + a1) / 2, up, o);
+        block(W, shade(roof, sh), c[0], c[1], c[2], a1 - a0, th, L, { b: icicles ? 0.06 : 0.028, ry, rx: tilt, tint: footTint(0.88, 1.05) });
+      }
+    }
+    // bargeboards along the gable edges
+    for (const sa of [-1, 1]) block(W, frame, ...at(sa * (w / 2 + 0.27), eave + rise * 0.5 + lift, so * hw * 0.5), 0.08, 0.2, run + 0.06, { b: 0.025, ry, rx: so * slope });
+  }
+  // a round ridge capping the top
+  putL(W, GEO.cyl(low ? 8 : 12), dark, ...at(0, eave + rise + th * run / hw - 0.03, 0), { sx: 0.11, sy: w + 0.6, sz: 0.11, ry, rz: Math.PI / 2 });
+  // door (door: null leaves the wall plain, for a caller's own): frame, a leaf of three boards, knob, a little hood
+  // on brackets over it, a stone step
   const out = d / 2 + 0.01;
   if (door !== null) {
-    put(W, GEO.box(), frame, ...at(0, 0.68, out), { sx: 0.9, sy: 1.36, sz: 0.07, ry });
-    put(W, GEO.box(), door, ...at(0, 0.64, out + 0.03), { sx: 0.7, sy: 1.24, sz: 0.06, ry });
-    for (const t of [-0.17, 0.17]) put(W, GEO.box(), woodwork, ...at(t, 0.64, out + 0.065), { sx: 0.025, sy: 1.2, sz: 0.01, ry });
+    bit(frame, ...at(0, 0.68, out), 0.9, 1.36, 0.07, { b: 0.025, ry });
+    for (const t of [-1, 0, 1]) bit(t ? door : shade(door, 0.93), ...at(t * 0.234, 0.64, out + 0.03), 0.232, 1.24, 0.06, { b: 0.015, ry, tint: footTint(0.88, 1.04) });
     put(W, GEO.ico(), 0xffd23f, ...at(0.24, 0.64, out + 0.09), { sx: 0.045, sy: 0.045, sz: 0.045 });
+    if (!low) {
+      putL(W, GEO.box(), roof, ...at(0, 1.56, out + 0.2), { sx: 1.12, sy: 0.07, sz: 0.44, ry, rx: 0.32 });
+      for (const t of [-0.46, 0.46]) putL(W, GEO.box(), frame, ...at(t, 1.42, out + 0.12), { sx: 0.06, sy: 0.06, sz: 0.3, ry, rx: -0.7 });
+    }
     block(W, footing, ...at(0, 0.06, out + 0.28), 1.0, 0.12, 0.46, { b: 0.03, ry });
   }
-  // windows: frame, pane with a cross, sill, shutters (front), and one in each side wall
+  // windows: frame, pane (lighter towards its top, as the sky shows in it) with a cross, sill, shutters (front), and
+  // one in each side wall
+  const pane = (p, n, c, box) => c.multiplyScalar(0.86 + 0.28 * (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y));
   const win = (a, up, o, turn) => {
     const r2 = ry + turn, f = turn ? [side[0] * Math.sign(a), side[1] * Math.sign(a)] : fwd;
-    const p = turn ? at(a, up, o) : at(a, up, o);
-    put(W, GEO.box(), frame, p[0], p[1], p[2], { sx: 0.66, sy: 0.66, sz: 0.07, ry: r2 });
-    put(W, GEO.box(), glass, p[0] + f[0] * 0.03, p[1], p[2] + f[1] * 0.03, { sx: 0.5, sy: 0.5, sz: 0.05, ry: r2, kind: lit ? 'glow' : 'solid' });
-    put(W, GEO.box(), frame, p[0] + f[0] * 0.06, p[1], p[2] + f[1] * 0.06, { sx: 0.04, sy: 0.5, sz: 0.012, ry: r2 });
-    put(W, GEO.box(), frame, p[0] + f[0] * 0.06, p[1], p[2] + f[1] * 0.06, { sx: 0.5, sy: 0.04, sz: 0.012, ry: r2 });
-    put(W, GEO.box(), frame, p[0] + f[0] * 0.07, p[1] - 0.36, p[2] + f[1] * 0.07, { sx: 0.78, sy: 0.07, sz: 0.16, ry: r2 });
+    const p = at(a, up, o);
+    bit(frame, p[0], p[1], p[2], 0.68, 0.68, 0.08, { b: 0.025, ry: r2 });
+    put(W, GEO.box(), glass, p[0] + f[0] * 0.03, p[1], p[2] + f[1] * 0.03, { sx: 0.5, sy: 0.5, sz: 0.05, ry: r2, kind: lit ? 'glow' : 'solid', tint: lit ? null : pane });
+    bit(frame, p[0] + f[0] * 0.06, p[1], p[2] + f[1] * 0.06, 0.06, 0.5, 0.025, { b: 0.01, ry: r2 });
+    bit(frame, p[0] + f[0] * 0.06, p[1], p[2] + f[1] * 0.06, 0.5, 0.06, 0.025, { b: 0.01, ry: r2 });
+    bit(frame, p[0] + f[0] * 0.07, p[1] - 0.37, p[2] + f[1] * 0.07, 0.8, 0.08, 0.17, { b: 0.025, ry: r2 });
   };
   for (const sa of [-1, 1]) {
     const a = sa * w * 0.3;
     win(a, 1.2, out, 0);
-    if (shutters) for (const e of [-1, 1]) put(W, GEO.box(), shutters, ...at(a + e * 0.44, 1.2, out + 0.03), { sx: 0.2, sy: 0.62, sz: 0.04, ry });
+    if (shutters) for (const e of [-1, 1]) {
+      bit(shutters, ...at(a + e * 0.44, 1.2, out + 0.03), 0.2, 0.62, 0.045, { b: 0.015, ry, tint: footTint(0.9, 1.04) });
+      if (!low) for (const up of [1.02, 1.38]) block(W, shade(shutters, 0.85), ...at(a + e * 0.44, up, out + 0.06), 0.2, 0.05, 0.02, { b: 0.008, ry });
+    }
     win(sa * (w / 2 + 0.01), 1.2, 0, Math.PI / 2);
   }
-  if (trim) put(W, GEO.box(), trim, x, y + h - 0.06, z, { sx: w + 0.08, sy: 0.12, sz: d + 0.08, ry });
+  if (trim) block(W, trim, x, y + h - 0.06, z, w + 0.08, 0.12, d + 0.08, { b: 0.03, ry });
   if (chimney) {
     const p = at(-w * 0.28, h + roofH * 0.55, -d * 0.2);
     block(W, chimney, p[0], p[1], p[2], 0.42, 1.1, 0.42, { b: 0.04, ry, tint: footTint(0.88, 1.02) });
     block(W, shade(chimney, 0.8), p[0], p[1] + 0.58, p[2], 0.54, 0.12, 0.54, { b: 0.03, ry });
+    // a band of darker brick under the cap, and a clay pot on it
+    bit(shade(chimney, 0.9), p[0], p[1] + 0.38, p[2], 0.46, 0.08, 0.46, { b: 0.02, ry });
+    put(W, GEO.taper(low ? 8 : 12, 0.8), 0xc0704f, p[0], p[1] + 0.72, p[2], { sx: 0.12, sy: 0.18, sz: 0.12, tint: footTint(0.85, 1.05) });
     if (smoke) chimneySmoke(W, p[0], p[1] + 0.7, p[2]);
   }
   if (icicles) {
