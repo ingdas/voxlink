@@ -1377,6 +1377,14 @@ sake, and cheap enough for phones.
   the toss's air are heard only faintly in the room, enough to place them, not to make them ring. The links' echo
   now follows the effects' volume (it went straight into the echo, so at a low effects volume it stayed as loud).
 
+- **Buttons, a look at a block, and "can't do that".** A button is a soft rounded "tok", like pressing a wooden
+  button, a little higher and lighter than a block's knock, where it was a bright upward blip. Looking at a block in
+  reach (or picking out a carried one) is a tiny light "tik", as if tapped with a fingernail, its pitch a little
+  different each time. "Can't do that" (out of reach, a number you don't carry, no charges left, the workshop's
+  limits) was two square-wave buzzes falling low; it is now a soft, friendly "uh-uh": two muted notes falling a third
+  in the world's scale, so it never clashes with the music, each sagging a little in pitch as it fades. All three
+  are as loud to the ear as before and stay dry and centred: they speak to you, not from the world.
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a

@@ -47,12 +47,13 @@ function hiss(a, { t = 0, dur = 0.08, vol = 0.05, freq = 1200, f2 = 0, glide = 0
 }
 // A struck tone: a sine whose pitch is wobbled by another sine `ratio` times as fast, the wobble (its depth, `index`)
 // dying away within `idur`, so the note starts bright with overtones and mellows to a pure tone: a pluck or a bell.
-function fm(a, { f, ratio = 3, index = 1, idur = 0.15, t = 0, dur = 0.5, vol = 0.1, attack = 0.004, out = null, pan = 0, wet = 0, verb = 0 }) {
+function fm(a, { f, f2 = 0, glide = 0, ratio = 3, index = 1, idur = 0.15, t = 0, dur = 0.5, vol = 0.1, attack = 0.004, out = null, pan = 0, wet = 0, verb = 0 }) {
   const c = a.ctx; if (!c || c.state !== 'running') return;
   const t0 = c.currentTime + t, dev = index * f * ratio;
   const o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), g = c.createGain();
   if (!out) vol *= a.panLift(pan);
-  o.frequency.value = f; m.frequency.value = f * ratio;
+  o.frequency.setValueAtTime(f, t0); m.frequency.setValueAtTime(f * ratio, t0);
+  if (f2) { o.frequency.exponentialRampToValueAtTime(f2, t0 + (glide || dur)); m.frequency.exponentialRampToValueAtTime(f2 * ratio, t0 + (glide || dur)); }
   mg.gain.setValueAtTime(dev, t0);
   mg.gain.exponentialRampToValueAtTime(dev * 0.001, t0 + idur);
   m.connect(mg).connect(o.frequency);
@@ -98,8 +99,17 @@ function linkScale(world) {
 }
 
 export class Sfx {
-  click() { this.tone({ f: 900, f2: 1300, type: 'triangle', dur: 0.06, vol: 0.12 }); }
-  hover() { this.tone({ f: 1400, type: 'sine', dur: 0.03, vol: 0.04 }); }
+  // a button: a soft rounded "tok", like pressing a wooden button, a little higher and lighter than a block's knock
+  click() {
+    const p = jit(0.02), g = lvl(1), f = 760 * p;
+    osc(this, { f: f * 1.18, f2: f, glide: 0.02, dur: 0.07, vol: 0.085 * g, attack: 0.003 });
+    osc(this, { f: f * 2.4, f2: f * 2.3, dur: 0.025, vol: 0.018 * g, attack: 0.002 });
+  }
+  // a block in reach under your eye (or a carried block picked out): a tiny light "tik", as if tapped with a fingernail
+  hover() {
+    const p = jit(0.04), f = 1500 * p;
+    osc(this, { f: f * 1.1, f2: f, glide: 0.01, dur: 0.035, vol: 0.034 * lvl(1), attack: 0.002 });
+  }
   // The blocks are wooden toys. A knock is a sine that drops a little in pitch as it dies away fast, a fainter
   // overtone at an inharmonic ratio (the way a wooden bar rings, not a string) and a soft tap of filtered noise. The
   // main knock of each (and the toss's air) is heard faintly in the room too.
@@ -157,9 +167,13 @@ export class Sfx {
     osc(this, { f: f2, t: 0.06, dur: 0.45, vol: 0.065 * g * soft(f2), attack: 0.006, out });
     if (big) fm(this, { f: f * 2, ratio: 3.5, index: 0.8 * bright, idur: 0.35, t: 0.16, dur: 1.5, vol: 0.075 * soft(f * 2), attack: 0.006, out });
   }
+  // can't do that: a soft, friendly "uh-uh", two muted notes falling a third in the world's scale (so it never clashes
+  // with the music), each sagging a little in pitch as it fades; where it was two square-wave buzzes
   wrong() {
-    this.tone({ f: 220, f2: 150, type: 'square', dur: 0.12, vol: 0.07 });
-    this.tone({ f: 180, f2: 120, type: 'square', t: 0.09, dur: 0.14, vol: 0.06 });
+    const deg = linkScale(this.world), g = lvl(1);
+    const f = this.midi(deg(0)), f2 = this.midi(deg(-1));
+    fm(this, { f, f2: f * 0.98, ratio: 1, index: 0.7, idur: 0.07, dur: 0.2, vol: 0.058 * g, attack: 0.006 });
+    fm(this, { f: f2, f2: f2 * 0.97, t: 0.13, ratio: 1, index: 0.6, idur: 0.07, dur: 0.26, vol: 0.052 * g, attack: 0.006 });
   }
   jump() { this.tone({ f: 260, f2: 420, type: 'sine', dur: 0.1, vol: 0.06 }); }
   land(v) { this.noise({ dur: 0.07, vol: Math.min(0.25, v * 0.02), freq: 400, q: 0.7 }); }
