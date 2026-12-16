@@ -973,6 +973,16 @@ islands against the build before each change.
   stack's height and its collider are exactly as they were, the decoration source is drawn exactly as before (the
   new detail has seeded sources of its own): same layout on all 50 islands. Phones get fewer, plainer springs and
   posts.
+- **The pumpkin patch** (the Bunny's landmark): each pumpkin is one ribbed shape (`pumpkinGeo`): eight ribs bulging
+  between deep grooves, squat, dimpled at its top and foot, smooth-shaded, its grooves and foot darker, where it was
+  four overlapping blobs; on its top a thick curved stem in two bends. One of them is pale, and the biggest near the
+  front turns a rib to the pedestal and grins at it: two triangle eyes, a nose and a wide carved grin with two
+  teeth, dark as carved holes are. Broad leaves lie round each, round and five-lobed, cupped and rippled, paler at
+  the middle and down their veins (`pumpkinLeafGeo`), where they were flat green hexagons, and each pumpkin's vine
+  curls in from the patch's middle as a soft tube with a tendril on it, where it was a straight stick. Sizes still
+  come from the layout source and turns from the decoration source, in the order they always did; the new detail
+  has a seeded source of its own and nothing has a collider: same layout on all 50 islands. The scarecrow is as it
+  was. Phones get coarser pumpkins, two leaves each and no tendrils.
 
 ### Places, Kubo, the sky and the sea
 

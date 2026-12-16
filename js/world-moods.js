@@ -3,7 +3,7 @@
 // mushrooms, an ancient oak, a wreck…). A world's islands get its moods in campaign order, so no two match.
 // The layout calls W.landmark() before its trees and rocks, so they grow around the landmark.
 import * as THREE from 'three';
-import { GEO, bevelBox, wedgeGeo, torusGeo, menhirGeo, ivyLeaf, wave3, seeded, smoothNormals, Lumps } from './world-kit.js';
+import { GEO, bevelBox, wedgeGeo, torusGeo, menhirGeo, ivyLeaf, wave3, seeded, smoothNormals, Lumps, pumpkinGeo, pumpkinLeafGeo } from './world-kit.js';
 import { shade, mix, footTint, capTint, leafTint, crownTint, capOf, igloo as buildIgloo, shipwreck, barrel } from './world-props.js';
 
 // tint: theme colour overrides; trees / rocks: multipliers on the layout's counts; fruit: colour of fruit in
@@ -935,21 +935,52 @@ const BUILD = {
     L.box(0, 1.75, 0.55, 0.5, 0, 1.0, { sound: 'snow' });
   },
 
-  // a pumpkin patch with a scarecrow: ribbed pumpkins on a trailing vine with big leaves; the scarecrow has a sack
-  // head with button eyes under a floppy hat, straw at its cuffs, and a crow on its arm
+  // a pumpkin patch with a scarecrow: ribbed pumpkins (deep grooves, a curved stem, one of them pale), the biggest at
+  // the front carved with a grinning face, on curling vines with broad lobed leaves; the scarecrow has a sack head with
+  // button eyes under a floppy hat, straw at its cuffs, and a crow on its arm
   pumpkins(W, L) {
-    const d = W.drng, vine = 0x5a7a3a;
+    const d = W.drng, vine = 0x5a7a3a, low = W.quality === 'low', pk = pumpkinGeo(low), leaf = pumpkinLeafGeo();
+    const e = seeded(((Math.round(L.x * 97) * 131) ^ (Math.round(L.z * 89) * 7919)) + 0x9b7);
+    // (sizes from the layout source, turns from the decoration source, drawn in the order they always were)
+    const pks = [];
     for (let k = 0; k < 9; k++) {
       const a = k * 2.4, dd = 0.9 + (k % 3) * 0.6, s = 0.3 + W.rng() * 0.25;
-      const lx = Math.sin(a) * dd, lz = Math.cos(a) * dd + 0.3, c = k % 4 ? 0xf28c28 : 0xe8a33b, turn = d() * 3;
-      for (let j = 0; j < 4; j++) L.p(GEO.blob(), j % 2 ? c : shade(c, 0.93), lx, s * 0.58, lz, { sx: s * 0.72, sy: s * 0.82, sz: s * 1.2, ry: turn + (j / 4) * Math.PI, tint: footTint(0.86, 1.05) });
-      L.p(GEO.taper(5, 0.6), vine, lx, s * 1.36, lz, { sx: 0.06, sy: 0.22, sz: 0.06, rz: 0.3, ry: turn });
-      // a leaf or two and a length of vine
-      for (let j = 0; j < 2; j++) {
-        const la = turn + j * 2.6, lr = s * 1.25;
-        L.p(GEO.mound(), j ? 0x5fae4f : 0x4f9a44, lx + Math.sin(la) * lr, 0.03, lz + Math.cos(la) * lr, { sx: 0.3, sy: 0.07, sz: 0.24, ry: la });
+      pks.push({ k, s, lx: Math.sin(a) * dd, lz: Math.cos(a) * dd + 0.3, turn: d() * 3 });
+    }
+    const face = pks.reduce((m, p) => (p.s + 0.08 * p.lz > m.s + 0.08 * m.lz ? p : m), pks[0]);
+    for (const { k, s, lx, lz, turn } of pks) {
+      const c = k === 4 && face.k !== 4 ? 0xf1e4c8 : k % 4 ? 0xf28c28 : 0xe8a33b, R = s * 1.05, Hh = s * 1.15;
+      // (the carved one turns a rib's bulge to the front for its face)
+      L.p(pk, c, lx, -0.04, lz, k === face.k ? { sx: R, sy: Hh, sz: R, ry: -Math.PI / 8 } : { sx: R, sy: Hh, sz: R * 0.96, ry: turn });
+      // a curved stem
+      const top = Hh * 1.03 - 0.04;
+      L.p(GEO.taper(6, 0.7), 0x6b6a35, lx, top + 0.06, lz, { sx: 0.07 * (0.8 + s), sy: 0.16, sz: 0.07 * (0.8 + s), rz: 0.25, ry: turn, tint: footTint(0.8, 1.1) });
+      L.p(GEO.taper(5, 0.5), 0x7d7a40, lx + Math.cos(turn) * 0.04, top + 0.15, lz - Math.sin(turn) * 0.04, { sx: 0.045 * (0.8 + s), sy: 0.1, sz: 0.045 * (0.8 + s), rz: 0.9, ry: turn });
+      // broad leaves round it, and its vine curling in from the patch's middle, a tendril on it
+      for (let j = 0; j < (low ? 2 : 3); j++) {
+        const la = turn + j * 2.2 + 0.4, lr = R * 0.75, ls = 0.55 + e() * 0.25;
+        L.p(leaf, j % 2 ? 0x5fae4f : 0x4f9a44, lx + Math.sin(la) * lr, 0.02, lz + Math.cos(la) * lr, { sx: ls, sy: ls, sz: ls, ry: la, rx: -0.12 - e() * 0.15 });
       }
-      L.p(GEO.cyl(5), vine, lx * 0.6, 0.04, lz * 0.6, { sx: 0.025, sy: Math.hypot(lx, lz) * 0.8, sz: 0.025, rx: Math.PI / 2, ry: Math.atan2(lx, lz) });
+      const len = Math.hypot(lx, lz - 0.3), ux = lx / len, uz = (lz - 0.3) / len, w = (k % 2 ? 1 : -1) * 0.18, pts = [];
+      for (let i = 0; i <= 4; i++) {
+        const t = 0.1 + (i / 4) * 0.8, sw = Math.sin(t * Math.PI * 1.5) * w;
+        pts.push(new THREE.Vector3(ux * len * t * 0.9 - uz * sw, 0.05 + 0.03 * Math.sin(t * 7), 0.3 + uz * len * t * 0.9 + ux * sw));
+      }
+      L.own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), low ? 5 : 10, 0.03, 4), vine, 0, 0, 0);
+      if (!low) { const q = pts[2]; L.p(torusGeo(0.07, 0.01, 4, 10), 0x6e9a48, q.x + uz * 0.1, 0.12, q.z - ux * 0.1, { rx: 0.4, ry: Math.atan2(ux, uz) }); }
+    }
+    // the carved face, grinning at the pedestal: two triangle eyes and a nose, a wide grin with two teeth
+    {
+      const { lx, lz, s } = face, R = s * 1.05, Hh = s * 1.15, hole = 0x3a1d10;
+      // (a point on its skin: c from its foot (1) to its top (-1), round from the front by ang)
+      const skin = (c, ang) => { const sn = Math.sqrt(1 - c * c), r = R * Math.pow(sn, 0.75) + 0.012; return [lx + Math.sin(ang) * r, -0.04 + Hh * 0.55 * (1 - c), lz + Math.cos(ang) * r]; };
+      for (const sg of [-1, 1]) { const [ex, ey, ez] = skin(-0.42, sg * 0.38); L.p(GEO.cyl(3), hole, ex, ey, ez, { sx: R * 0.25, sy: 0.05, sz: R * 0.25, rx: -Math.PI / 2 - 0.42, ry: sg * 0.38 }); }
+      { const [nx, ny, nz] = skin(-0.12, 0); L.p(GEO.cyl(3), hole, nx, ny, nz, { sx: R * 0.12, sy: 0.05, sz: R * 0.12, rx: -Math.PI / 2 - 0.12 }); }
+      for (let i = 0; i < 7; i++) {
+        const t = (i - 3) / 3, ang = t * 0.66, [mx, my, mz] = skin(0.2 - 0.16 * t * t, ang);
+        L.p(GEO.box(), hole, mx, my, mz, { sx: R * 0.2, sy: R * 0.14, sz: 0.05, ry: ang, rx: 0.15 });
+      }
+      for (const t of [-0.3, 0.3]) { const [mx, my, mz] = skin(0.2 - 0.16 * t * t - 0.06, t * 0.66); L.p(GEO.box(), 0xf28c28, mx, my, mz, { sx: R * 0.1, sy: R * 0.07, sz: 0.06, ry: t * 0.66, rx: 0.15 }); }
     }
     // the scarecrow
     const wood = W.T.trunk, z0 = -1.8;

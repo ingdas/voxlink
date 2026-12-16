@@ -1148,6 +1148,68 @@ export function cabbageGeo() {
   return cabbage;
 }
 
+// A pumpkin: eight ribs bulging between deep grooves, a unit round and `H` high on y = 0, squat, its top and foot
+// dimpled; smooth-shaded, its grooves and foot darker (shades multiply its colour). Phones: half the columns. Cached.
+const pumpkins = {};
+export function pumpkinGeo(low = false) {
+  const key = low ? 'low' : 'hi';
+  if (pumpkins[key]) return pumpkins[key];
+  const NC = low ? 16 : 32, NR = low ? 6 : 9, H = 1.1, pos = [], col = [], idx = [];
+  for (let i = 0; i <= NR; i++) {
+    const th = (i / NR) * Math.PI, c = Math.cos(th), sn = Math.sin(th);
+    const y = (H / 2) * (1 - c) + (c > 0 ? 0.05 * Math.pow(c, 8) : -0.13 * Math.pow(-c, 8));
+    for (let j = 0; j <= NC; j++) {
+      const ph = (j / NC) * Math.PI * 2, u = ((j / NC) * 8) % 1, b = Math.pow(Math.sin(Math.PI * u), 0.6);
+      const r = Math.pow(sn, 0.75) * (1 - 0.13 * (1 - b));
+      pos.push(Math.sin(ph) * r, y, Math.cos(ph) * r);
+      const k = (0.8 + 0.2 * b) * (0.86 + 0.18 * y / H);
+      col.push(k, k, k);
+    }
+  }
+  for (let i = 0; i < NR; i++) for (let j = 0; j < NC; j++) {
+    const a = i * (NC + 1) + j, b2 = a + NC + 1;
+    idx.push(a, a + 1, b2, a + 1, b2 + 1, b2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // (the seam's two columns share one normal, so it doesn't show)
+  const n = g.attributes.normal;
+  for (let i = 0; i <= NR; i++) {
+    const a = i * (NC + 1), e = a + NC, x = n.getX(a) + n.getX(e), y = n.getY(a) + n.getY(e), z = n.getZ(a) + n.getZ(e), l = Math.hypot(x, y, z) || 1;
+    n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(e, x / l, y / l, z / l);
+  }
+  g.userData.shared = true;
+  return (pumpkins[key] = g);
+}
+
+// A pumpkin leaf: broad and round with five shallow lobes, its stalk at the origin and the leaf reaching out along +z
+// about a unit, lying flat with its edges cupped up and rippled; paler at its middle and down five veins, darker at
+// its edge; seen from both sides. Shades multiply its colour. Cached.
+let pleaf = null;
+export function pumpkinLeafGeo() {
+  if (pleaf) return pleaf;
+  const pos = [], col = [], n = 20, mid = [0, 0.06, 0.5];
+  const edge = i => {
+    const a = (i / n) * Math.PI * 2, lobe = 1 - 0.16 * Math.pow(Math.abs(Math.sin(a * 2.5)), 0.7), r = 0.5 * lobe * (Math.abs(Math.sin(a / 2)) < 0.12 ? 0.6 : 1);
+    return [Math.sin(a) * r, 0.1 + 0.05 * Math.sin(a * 9), 0.5 - Math.cos(a) * r];
+  };
+  const shadeAt = i => 0.82 + (i % 4 === 0 ? 0.16 : 0);
+  for (let i = 0; i < n; i++) {
+    const A = edge(i), B = edge(i + 1), km = 1.16, ka = shadeAt(i), kb = shadeAt(i + 1);
+    pos.push(...mid, ...A, ...B, ...mid, ...B, ...A);
+    col.push(km, km, km, ka, ka, ka, kb, kb, kb, km, km, km, kb, kb, kb, ka, ka, ka);
+  }
+  pleaf = new THREE.BufferGeometry();
+  pleaf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  pleaf.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  pleaf.computeVertexNormals();
+  pleaf.userData.shared = true;
+  return pleaf;
+}
+
 // A cattail's head: a velvety sausage, 1 across and 2 long round its middle, rounded at both ends. Cached.
 let cattail = null;
 export function cattailGeo() {
