@@ -90,9 +90,12 @@ function warp(color, fn, ad = false) {
   ctx.input.enabled = false;
   ctx.input.reset();
   ctx.audio.whoosh?.();
-  ctx.audio.tone({ f: 420, f2: 980, type: 'sine', dur: 0.5, vol: 0.07, wet: 0.5 });
+  ctx.audio.warpGo?.();
   const swap = () => {
-    try { fn(); } finally {
+    try {
+      fn();
+      if (ctx.app !== 'cinema') ctx.audio.warpArrive?.(); // the flash clears on the new place
+    } finally {
       warping = false;
       requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('on')));
     }

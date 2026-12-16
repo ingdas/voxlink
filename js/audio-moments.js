@@ -21,8 +21,9 @@ const kuboNotes = world => scale(world, 72, 84);
 
 // A struck or blown note: a sine whose pitch is wobbled by another sine `ratio` times as fast, the wobble (index)
 // dying away within idur, so it starts with overtones and mellows to a pure tone; f2: a glide over the note. It rises
-// in a straight line from silence over the attack and goes out through the core's send (pan, verb, wet).
-function note(a, { f, f2 = 0, ratio = 2, index = 0.8, idur = 0.08, t = 0, dur = 0.3, vol = 0.05, attack = 0.005, verb = 0, wet = 0, pan = 0 }) {
+// in a straight line from silence over the attack and goes out through the core's send (pan, verb, wet), or into out
+// (a bus several notes share: see bus).
+function note(a, { f, f2 = 0, ratio = 2, index = 0.8, idur = 0.08, t = 0, dur = 0.3, vol = 0.05, attack = 0.005, verb = 0, wet = 0, pan = 0, out = null }) {
   const c = a.ctx; if (!c || c.state !== 'running') return;
   const t0 = c.currentTime + t, dev = index * f * ratio;
   const o = c.createOscillator(), g = c.createGain();
@@ -41,8 +42,15 @@ function note(a, { f, f2 = 0, ratio = 2, index = 0.8, idur = 0.08, t = 0, dur = 
   g.gain.linearRampToValueAtTime(vol, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g);
-  a.send(g, { pan, verb, wet });
+  if (out) g.connect(out); else a.send(g, { pan, verb, wet });
   o.start(t0); o.stop(t0 + dur + 0.02);
+}
+// one gain several notes go into, sent once (its echo and room sends shared); null without a running context
+function bus(a, opts) {
+  const c = a.ctx; if (!c || c.state !== 'running') return null;
+  const g = c.createGain();
+  a.send(g, opts);
+  return g;
 }
 
 // One voice for a run of syllables, [{ at, d, f, f2, i, vol }] (at: seconds from now), played by the game's Audio a:
@@ -330,5 +338,38 @@ export class Moments {
     const n = scale(this.world, 72, 100), f = this.midi(n[((k % n.length) + n.length) % n.length]);
     this.tone({ f: f * 1.06, f2: f, dur: 0.07, vol: 0.05, attack: 0.003, lin: true });
     this.tone({ f: f * 3.9, dur: 0.025, vol: 0.008, attack: 0.002, lin: true });
+  }
+
+  // ---- going places (the flash of light between the Keeper's Isle, the worlds and the Garden: nexus.js warp) ----
+  // the flash fills: a quick harp-like run up the scale of the world you leave, six soft notes in 0.2 s rising into
+  // the light (under the gust of air that carries you), gone before the new world's chord comes in
+  warpGo() {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const n = scale(this.world, 69, 88).slice(0, 6), t0 = c.currentTime + 0.01, step = 0.04, g = lvl(1);
+    const out = bus(this, { wet: 0.12 });
+    // two voices taking turns, so each note rings on under the next and has died away before its voice plays again
+    [0, 1].forEach(v => {
+      const o = c.createOscillator(), k = c.createGain();
+      k.gain.setValueAtTime(0, t0);
+      for (let i = v; i < n.length; i += 2) {
+        const t = t0 + i * step, last = i >= n.length - 2;
+        o.frequency.setValueAtTime(this.midi(n[i]), t);
+        k.gain.setValueAtTime(0, t);
+        k.gain.linearRampToValueAtTime((0.024 + i * 0.005) * g, t + 0.004);
+        k.gain.exponentialRampToValueAtTime(0.0001, t + (last ? 0.22 : 2 * step - 0.004));
+      }
+      o.connect(k).connect(out);
+      o.start(t0); o.stop(t0 + n.length * step + 0.25);
+    });
+  }
+  // the flash clears on the new place: a soft warm chord in its music's key, its root, third and fifth swelling in
+  // one after another from below and the octave above blooming last, like a breath in ("you're here"); dry, it is
+  // short, and softer than a star
+  warpArrive() {
+    const key = KEY[this.world] ?? 0, r = 60 + key, g = lvl(1);
+    const out = bus(this, { wet: 0.08 });
+    if (!out) return;
+    [0, 4, 7].forEach((d, i) => note(this, { f: this.midi(r + d), index: 0, t: 0.05 + i * 0.035, attack: 0.06, dur: 1.3 - i * 0.1, vol: 0.027 * g, out }));
+    note(this, { f: this.midi(r + 12), ratio: 2, index: 0.5, idur: 0.25, t: 0.17, attack: 0.05, dur: 1.2, vol: 0.021 * g, out });
   }
 }

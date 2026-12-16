@@ -1495,6 +1495,14 @@ sake, and cheap enough for phones.
   "plip" of paint with a breath of a brush; picking a colour plays its own soft note, so the palette is a little
   xylophone; focusing the view on a spot is a small bell (they were plain sine and triangle beeps). The magnet is
   about 3 dB louder than in the change before, still well under what it was.
+- **Going places.** The flash of light that carries you between the Keeper's Isle, the worlds and the Garden now
+  arrives somewhere. As it fills, a quick harp-like run of six soft notes climbs the scale of the world you are
+  leaving, under the gust of air that carries you (it was a plain sine sweeping up through an echo); as it clears on
+  the new place, a soft warm chord in that world's key swells in, its notes one after another from below and the
+  octave blooming last, like a breath in: "you're here". It is softer than a star and short and dry, since the
+  Keeper's Isle has no room to spare. Stepping onto a figure's island got no phrase of its own after all: Kubo
+  usually has something to say there (the island's story the first time, what's left to earn on a finished one),
+  and a finished figure already greets you.
 
 ### Ambience
 
