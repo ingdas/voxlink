@@ -1424,6 +1424,16 @@ sake, and cheap enough for phones.
   chime, bright as it is struck and mellowing to a pure tone, its octave blooming above it; the three stars of a
   card ring the third, the fifth and the octave of the key, a major chord, and the last one blooms a little more.
 
+- **The figure finished.** The biggest moment is a quick joyful run up the music's scale that lands on a warm chord,
+  with a soft puff of air as the confetti bursts and two little glints above. The chord is the one the music is
+  playing as it lands, so the two never clash; over a minor bar it is that chord's relative major, a minor third
+  up (over A minor, C major: the two share two notes and sound together as a seventh chord, and the win stays
+  bright). The run climbs to one of its notes near the same height in every world; with the music off it is the
+  key's own chord. It was a C major arpeggio in every world, under a
+  burst of hiss and a loud echo: over the storm's music (A minor, F, D minor, E) it clashed. It is as loud at its
+  height as it was but no longer rings on, and the run is played by one voice whose notes are struck one after
+  another, so the whole of it takes half the nodes.
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a

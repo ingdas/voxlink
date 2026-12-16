@@ -98,6 +98,35 @@ function drift(a, { t = 0, dur = 2, from = 0, via = null, to = 0, wet = 0, verb 
   a.send(p, { wet, verb });
   return g;
 }
+// One voice playing a quick run of notes ([t, f, vol] each, t rising): an FM pluck (see fm) whose pitch steps and whose
+// level and brightness are struck again at every note, each note fading to a quarter by the next so they join without
+// a click; the last one dies away over `tail`. Four nodes for the whole run, where a voice per note would take
+// four each.
+function run(a, notes, { ratio = 2, index = 1, idur = 0.05, attack = 0.004, tail = 0.6, out = null, pan = 0, wet = 0, verb = 0 }) {
+  const c = a.ctx; if (!c || c.state !== 'running' || !notes.length) return;
+  const now = c.currentTime, o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), g = c.createGain();
+  const k = out ? 1 : a.panLift(pan);
+  g.gain.setValueAtTime(0, now + notes[0][0]);
+  notes.forEach(([t, f, vol], i) => {
+    const t0 = now + t, next = notes[i + 1] ? now + notes[i + 1][0] : t0 + tail, dev = index * f * ratio;
+    o.frequency.setValueAtTime(f, t0); m.frequency.setValueAtTime(f * ratio, t0);
+    mg.gain.setValueAtTime(dev, t0); mg.gain.exponentialRampToValueAtTime(dev * 0.01, t0 + Math.min(idur, next - t0 - 0.002));
+    g.gain.linearRampToValueAtTime(vol * k, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(notes[i + 1] ? vol * k * 0.25 : 0.0001, next);
+  });
+  m.connect(mg).connect(o.frequency); o.connect(g);
+  finish(a, g, { out, pan, wet, verb });
+  const end = now + notes[notes.length - 1][0] + tail + 0.02;
+  m.start(now + notes[0][0]); o.start(now + notes[0][0]); m.stop(end); o.stop(end);
+}
+// the chord the music is playing at time T (the context's clock), or null when it is silent: its bars are scheduled
+// one ahead, the last from nextNote - 8 beats to nextNote with chordIdx - 1
+function musicChord(a, T) {
+  const P = MUSIC[a.world];
+  if (!P || !(a.musicVol > 0) || !(a.chordIdx > 0) || typeof a.nextNote !== 'number') return null;
+  const bar = P.beat * 8, n = P.chords.length, i = a.chordIdx - 1 + Math.floor((T - (a.nextNote - bar)) / bar);
+  return P.chords[((i % n) + n) % n];
+}
 // one bus for a sound's voices, so they share one pan and one set of sends (a node or three, not that per voice)
 function bus(a, { pan = 0, wet = 0, verb = 0 } = {}) {
   const c = a.ctx; if (!c || c.state !== 'running') return null;
@@ -414,10 +443,34 @@ export class Sfx {
     this.noise({ t: delay, dur: 2.2, vol: 0.35, freq: 140, q: 0.4, type: 'lowpass' });
     this.noise({ t: delay + 0.05, dur: 0.5, vol: 0.2, freq: 900, q: 0.3, type: 'lowpass' });
   }
+  // The figure finished, the biggest moment: a quick joyful run up the music's scale that lands on a warm chord, a
+  // soft puff of air as the confetti bursts, and two little glints above it. The chord is the one the music is
+  // playing as it lands (so it never clashes with it; over a minor one, its relative major), else the key's own; the
+  // run climbs to a note of it.
   win() {
-    const seq = [60, 64, 67, 72, 76, 79, 84];
-    seq.forEach((n, i) => this.tone({ f: this.midi(n), type: 'triangle', t: i * 0.08, dur: 0.5, vol: 0.18, wet: 0.5 }));
-    [72, 76, 79].forEach(n => this.tone({ f: this.midi(n), type: 'sine', t: 0.62, dur: 1.6, vol: 0.12, attack: 0.03, wet: 0.6 }));
-    this.noise({ t: 0.6, dur: 0.6, vol: 0.05, freq: 6000, q: 0.5, type: 'highpass' });
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const deg = linkScale(this.world), r = rootOf(deg), land = 0.33, g = 1.2 * lvl(0.5);
+    // over a minor bar it lands on the relative major, a minor third up (Am → C): the two share two notes, so it sits
+    // over the music as a seventh chord, without a clash, and stays bright
+    let ch = (musicChord(this, c.currentTime + land) || [deg(r), deg(r + 2), deg(r + 3)]).slice(0, 3).map(n => n % 12);
+    if ((ch[1] - ch[0] + 12) % 12 === 3 && (ch[2] - ch[0] + 12) % 12 === 7) ch = [3, 7, 10].map(i => (ch[0] + i) % 12);
+    const pent = [];
+    for (let i = r - 10; i < r + 17; i++) pent.push(deg(i));
+    // the top: the chord's note nearest the key's root an octave up, one of the scale's if it can be
+    const home = deg(r + 5) + 12 * Math.round((84 - deg(r + 5)) / 12), near = []; // (C6 or within a fifth of it)
+    for (let n = home - 6; n <= home + 6; n++) if (ch.includes(n % 12)) near.push(n);
+    near.sort((x, y) => (pent.includes(y) - pent.includes(x)) || Math.abs(x - home) - Math.abs(y - home));
+    const top = near[0] ?? home;
+    const up = pent.filter(n => n < top).slice(-5).concat(top);
+    const out = bus(this, { wet: 0.06, verb: 0.28 });
+    if (!out) return;
+    run(this, up.map((n, i) => [i * 0.066, this.midi(n), (0.072 + i * 0.009) * g]).concat(
+      ch.map(p => top + (((p - top) % 12 + 12) % 12 || 12)).sort((x, y) => x - y).slice(0, 2)
+        .map((n, i) => [land + 0.17 + i * 0.12, this.midi(n), 0.042 * g])), { ratio: 2, index: 1.2, idur: 0.05, tail: 0.7, out });
+    // (the glints: the chord's next two notes above the top) the chord under the top note, from an octave below it,
+    // and its root an octave lower still
+    ch.forEach((p, i) => osc(this, { f: this.midi(top - 12 + ((p - top) % 12 + 12) % 12), type: 'triangle', t: land + i * 0.012, dur: 1.9, vol: 0.072 * g, attack: 0.01, out }));
+    osc(this, { f: this.midi(top - 24 + ((ch[0] - top) % 12 + 12) % 12), t: land, dur: 1.6, vol: 0.085 * g, attack: 0.02, out });
+    blow(this, { t: land - 0.02, dur: 0.6, peak: 0.12, vol: 0.04 * g, f0: 700, top: 1800, end: 900, q: 1, out });
   }
 }
