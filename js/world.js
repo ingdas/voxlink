@@ -409,18 +409,28 @@ export function buildWorld({ rng, radius: R, seed, quality, theme: themeId = 'me
   return api;
 }
 
+// Ambient particles that follow the camera: snow, pollen, fireflies, rain. Each is a soft sprite drawn in its
+// shader (moteMaterial), its own size and a gentle twinkle of its own: six-armed snowflakes among soft round ones,
+// fluffy pollen with now and then a drifting seed (a fan of tufted rays on a stalk), fireflies that glow and fade
+// each in their own time, rain as thin streaks. The layout's source is drawn as it always was (four numbers a
+// particle, for the old count); the green worlds' extra pollen on bigger screens comes from a source of its own.
 function addParticles(T, rng, group, updaters, W) {
   const kind = T.particles;
   const rain = kind === 'rain';
-  const n = kind === 'snow' ? 700 : rain ? 900 : kind === 'fireflies' ? 110 : 60;
+  const n0 = kind === 'snow' ? 700 : rain ? 900 : kind === 'fireflies' ? 110 : 60;
+  const n = kind === 'pollen' && W.quality !== 'low' ? 110 : n0;
   const span = kind === 'snow' ? 30 : 36;
-  const pos = new Float32Array(n * 3), seeds = new Float32Array(n);
-  for (let i = 0; i < n; i++) { pos.set([(rng() - 0.5) * span, rng() * 14, (rng() - 0.5) * span], i * 3); seeds[i] = rng() * 100; }
+  const pos = new Float32Array(n * 3), seeds = new Float32Array(n), more = seeded(((W.seed | 0) * 7919) ^ 0x9011e);
+  for (let i = 0; i < n; i++) {
+    const r = i < n0 ? rng : more;
+    pos.set([(r() - 0.5) * span, r() * 14, (r() - 0.5) * span], i * 3); seeds[i] = r() * 100;
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
   const color = kind === 'snow' ? 0xffffff : rain ? 0xc8d8ff : kind === 'fireflies' ? 0xffee88 : 0xfff4b0;
-  const pm = new THREE.PointsMaterial({
-    color, size: kind === 'snow' ? 0.13 : rain ? 0.07 : 0.16, opacity: rain ? 0.7 : 1, map: sharedDot(), transparent: true, depthWrite: false,
+  const pm = moteMaterial(kind, {
+    color, size: kind === 'snow' ? 0.17 : rain ? (W.quality === 'low' ? 0.2 : 0.3) : kind === 'fireflies' ? 0.2 : 0.18, opacity: rain ? 0.55 : 1,
     blending: kind === 'snow' ? THREE.NormalBlending : THREE.AdditiveBlending,
   });
   const pts = new THREE.Points(g, pm);
@@ -430,6 +440,8 @@ function addParticles(T, rng, group, updaters, W) {
   group.add(pts);
   updaters.push((dt, t, cam) => {
     if (!cam) return;
+    pm.userData.u.uTime.value = t;
+    pm.userData.u.uCalm.value = document.body.classList.contains('reduce-motion') ? 1 : 0;
     const a = g.attributes.position.array;
     const wx = W.wind ? W.wind.x : 0, wz = W.wind ? W.wind.z : 0;
     for (let i = 0; i < n; i++) {
@@ -457,8 +469,89 @@ function addParticles(T, rng, group, updaters, W) {
       a[i * 3] = x; a[i * 3 + 1] = y; a[i * 3 + 2] = z;
     }
     g.attributes.position.needsUpdate = true;
-    if (kind === 'fireflies') pm.opacity = 0.7 + 0.3 * Math.sin(t * 3);
   });
   return pts;
+}
+
+// The particles' material: three's points, sized and shaped in its shader. Each particle (its seed: aSeed) takes a
+// size of its own, a slow twinkle (its brightness, and a little its size) and, for snowflakes and seeds, a slow turn;
+// with reduced motion they hold still. The sprite is drawn, not a texture: a snowflake's six chunky arms, each
+// crossed by a short bar, round a hexagonal heart in a soft halo (some flakes are only soft round ones); pollen, a
+// fluffy ball with a brighter heart, or now and then a seed (bigger): a fan of fine tufted rays on a short stalk; a
+// firefly, a bright core in a wide soft glow; rain, a thin streak fading at both ends.
+const MOTE_KINDS = { snow: 0, pollen: 1, fireflies: 2, rain: 3 };
+function moteMaterial(kind, { color, size, opacity, blending }) {
+  const pm = new THREE.PointsMaterial({ color, size, opacity, transparent: true, depthWrite: false, blending });
+  const u = { uTime: { value: 0 }, uCalm: { value: 0 } };
+  pm.userData.u = u;
+  pm.defines = { MOTE_KIND: MOTE_KINDS[kind] ?? 1 };
+  pm.customProgramCacheKey = () => `vx-motes-${kind}`;
+  pm.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('uniform float size;', `uniform float size;
+uniform float uTime, uCalm;
+attribute float aSeed;
+varying float vSeed, vTw, vRot;`)
+      .replace('gl_PointSize = size;', `float f1 = fract(aSeed * 0.618034), f2 = fract(aSeed * 0.381966 + 0.27), f3 = fract(aSeed * 0.1234 + 0.61);
+  float live = 1.0 - uCalm, tw = sin(uTime * (0.6 + f2 * 1.0) + aSeed * 6.2831);
+  vSeed = f1;
+  #if MOTE_KIND == 2
+    vTw = mix(0.85, 0.55 + 0.45 * (0.5 + 0.5 * tw), live);
+  #else
+    vTw = mix(1.0, 0.8 + 0.2 * (0.5 + 0.5 * tw), live);
+  #endif
+  vRot = aSeed * 6.2831 + live * uTime * (f3 - 0.5) * 1.2;
+  gl_PointSize = size * (0.7 + 0.6 * f2) * mix(1.0, 0.95 + 0.05 * tw, live);
+  #if MOTE_KIND == 1
+    if (f1 > 0.75) gl_PointSize *= 1.8;
+  #endif`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vSeed, vTw, vRot;`)
+      .replace('#include <map_particle_fragment>', `vec2 p = gl_PointCoord * 2.0 - 1.0;
+  float r = length(p), al = 0.0;
+  #if MOTE_KIND == 0
+    // a snowflake: six chunky arms, each crossed by a short bar two thirds out, round a hexagonal heart, in a soft
+    // halo; some flakes are only soft round ones (the old dot: full to near half way, fading to the rim)
+    float c = cos(vRot), s = sin(vRot);
+    vec2 q = mat2(c, -s, s, c) * p;
+    float ang = atan(q.y, q.x), d = r * abs(sin(3.0 * ang)), along = r * abs(cos(3.0 * ang));
+    float arms = smoothstep(0.21, 0.1, d) * smoothstep(1.0, 0.74, r);
+    float bars = smoothstep(0.11, 0.04, abs(along - 0.6)) * smoothstep(0.36, 0.24, d);
+    float heart = smoothstep(0.38, 0.24, r * (1.0 + 0.12 * cos(6.0 * ang)));
+    float flake = max(max(arms, bars), heart) + 0.3 * smoothstep(1.0, 0.15, r);
+    float soft = r < 0.45 ? 1.0 - 0.1 * r / 0.45 : 0.9 * smoothstep(1.0, 0.45, r);
+    al = vSeed < 0.4 ? soft : min(1.0, flake);
+  #elif MOTE_KIND == 1
+    // pollen: a fluffy ball, its rim scalloped, with a brighter heart; now and then a seed drifting by (drawn
+    // bigger): a fan of fine rays, each tipped with a tuft, on a short stalk with the seed at its foot, whiter
+    float ang = atan(p.y, p.x), al2 = 0.0;
+    if (vSeed > 0.75) {
+      float c = cos(vRot * 0.3), s = sin(vRot * 0.3);
+      vec2 q = mat2(c, -s, s, c) * p, o = q - vec2(0.0, -0.15);
+      float ro = length(o), ao = atan(o.y, o.x);
+      float rays = smoothstep(0.1, 0.035, ro * abs(sin(6.0 * (ao - 1.5708)))) * smoothstep(0.82, 0.7, ro) * smoothstep(-0.05, 0.12, o.y);
+      float tufts = smoothstep(0.16, 0.08, ro * abs(sin(6.0 * (ao - 1.5708))) + abs(ro - 0.74)) * smoothstep(0.0, 0.2, o.y);
+      float stalk = smoothstep(0.055, 0.02, abs(q.x)) * step(-0.72, q.y) * step(q.y, -0.15);
+      float body = smoothstep(0.15, 0.07, length((q - vec2(0.0, -0.78)) * vec2(1.7, 1.0)));
+      al2 = max(max(rays * 0.8, tufts * 0.7), max(stalk * 0.75, max(body, smoothstep(0.12, 0.05, ro))));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), 0.6);
+    } else {
+      float edge = r * (1.0 + 0.05 * sin(7.0 * ang + vSeed * 40.0));
+      al2 = smoothstep(1.0, 0.2, edge) * 0.7 + smoothstep(0.45, 0.0, r) * 0.3;
+    }
+    al = al2;
+  #elif MOTE_KIND == 2
+    // a firefly: a bright core in a wide soft glow
+    al = smoothstep(0.32, 0.0, r) * 0.75 + pow(max(0.0, 1.0 - r), 2.4) * 0.45;
+  #else
+    // rain: a thin streak, fading at both ends
+    al = smoothstep(0.11, 0.025, abs(p.x)) * smoothstep(1.0, 0.35, abs(p.y));
+  #endif
+  diffuseColor.a *= al * vTw;
+  if (diffuseColor.a < 0.004) discard;`);
+  };
+  return pm;
 }
 

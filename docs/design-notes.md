@@ -898,6 +898,16 @@ islands against the build before each change.
   the side, and the snow lies as a thin, soft patch to one side of the cut face, so the rings show. The body and the
   cut face are one cached shape each (`stumpGeo`); the top is at the same height and the colliders are unchanged.
   Phones get fewer sides and rings, four plainer roots, no cracks and one shelf of fungus.
+- **The motes in the air** (the snow over the frost islands, the pollen over the green ones, the fireflies of
+  Starfall and the storm's rain) are drawn in their own shader now, where each was the same soft white dot. Most
+  snowflakes are six chunky arms, each crossed by a short bar, round a hexagonal heart in a soft halo, turning
+  slowly as they fall; the rest are soft round flakes. Pollen is a fluffy ball with a softly scalloped rim and a
+  brighter heart, and now and then a dandelion seed drifts among it, drawn bigger: a fan of fine rays tipped with
+  tufts on a short stalk. Each mote takes a size of its own (0.7 to 1.3 of the kind's) and twinkles gently in its
+  own time; fireflies fade in and out each on their own, where they all pulsed together. Rain falls as thin streaks
+  where it was dots. They move as before; with reduced motion the twinkle and turn hold still. Still one draw call
+  for each world's motes; the green worlds get a few more pollen on bigger screens (60 → 110, from a source of
+  their own), phones the same 60 as before.
 
 ### Worlds and landmarks
 
