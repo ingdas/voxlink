@@ -1363,3 +1363,14 @@ sake, and cheap enough for phones.
 ### Ambience
 
 ### Music and mix
+
+- **One shared space, and sounds can sit to one side.** Every sound can now be placed: `tone()`, `noise()` and a
+  `send()` for sounds built by hand take a `pan` (-1 left … 1 right, a panner only when not 0, and a panned sound
+  stays as loud as it was centred) and a `verb`, a send into one shared reverb, so things that happen in the same
+  world sound as if they happen in the same place. The reverb is a soft, damped room generated in the browser:
+  decaying noise after a few hundredths of a second, fading in rather than starting with a crack, darker as it dies
+  away and kept clear of boom, its tail opened out to both sides. Each world has its own room: big and airy in the
+  Frost islands, Starfall, the moon and the Keeper's Isle (2.4 s), close and woody on the farm and in the cove
+  (0.9 s), wide in Frostwood and on the cliffs, in between elsewhere. Its sends, and the old echo's, follow the effects
+  and music volumes (the echo used to ring on at full level with the effects turned down). Calls that don't ask for
+  any of this sound exactly as before.
