@@ -1415,6 +1415,15 @@ sake, and cheap enough for phones.
   gust, softer, under five bells in a key of their own. A spark's breeze swirls round you from one side to the other
   and back as it lifts you, a warm rising breath with a lighter one above it, under the spark's bells.
 
+- **Hints, sparks and stars in the music's key.** They were sine and triangle notes in keys of their own (a star was
+  always E, G or C; a spark's run started on A, B or C sharp), most with a loud echo repeating them. Now they are
+  in the key of the world's music, with a little room around them and only a faint echo. A hint is a little twinkle
+  that says "look!": a soft note leaping a sixth up to a glassy bell, with a flick of air rising as the beam shoots
+  out. A spark caught is three soft notes running up onto a shimmering bell (an inharmonic one, its overtones off
+  the harmonic series like a real bell's), a step higher for each spark of the island you hold. A star is a warm
+  chime, bright as it is struck and mellowing to a pure tone, its octave blooming above it; the three stars of a
+  card ring the third, the fifth and the octave of the key, a major chord, and the last one blooms a little more.
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a

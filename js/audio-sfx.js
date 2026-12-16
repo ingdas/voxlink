@@ -131,6 +131,9 @@ function linkScale(world) {
   for (let i = -5; i < 10; i++) if ([0, 2, 3].includes(((i % 5) + 5) % 5) && Math.abs(deg(i) - 67) < Math.abs(deg(start) - 67)) start = i;
   return (SCALES[world] = i => deg(start + i));
 }
+// where the scale's root is: the step i (0…4) from which it rises two whole tones (only the root of a major pentatonic
+// does), so deg(rootOf(deg) + 2) is the major third, + 3 the fifth, + 5 the octave
+const rootOf = deg => [0, 1, 2, 3, 4].find(i => deg(i + 1) - deg(i) === 2 && deg(i + 2) - deg(i + 1) === 2) ?? 0;
 
 // Footsteps. Each surface is a texture (white noise, or crackle: sparse grains of all sizes, for crunch and grit) through
 // a filter whose cutoff falls a little, with a heel and then a toe (two rises in one envelope), and a tone under it:
@@ -344,8 +347,14 @@ export class Sfx {
     blow(this, { dur, peak: 0.36, vol: 0.075 * g, f0: 240 * p, top: 720 * p, end: 300 * p, q: 1.6, out });
     blow(this, { t: 0.1, dur: dur - 0.15, peak: 0.4, vol: 0.022 * g, f0: 620 * p, top: 1100 * p, end: 700 * p, q: 6, type: 'bandpass', out });
   }
+  // A hint (the beam points at a block or its bubble): a little twinkle that says "look!", a soft note leaping a sixth
+  // up to a glassy bell in the music's key, and a flick of air rising as the beam shoots out
   hint() {
-    [0, 4, 7, 12].forEach((n, i) => this.tone({ f: this.midi(76 + n), type: 'sine', t: i * 0.06, dur: 0.3, vol: 0.08, wet: 0.6 }));
+    const deg = linkScale(this.world), g = lvl(1), out = bus(this, { wet: 0.08, verb: 0.2 });
+    if (!out) return;
+    blow(this, { dur: 0.4, peak: 0.35, vol: 0.02 * g, f0: 1100, top: 2400, end: 1800, q: 3, type: 'bandpass', out });
+    osc(this, { f: this.midi(deg(5)), dur: 0.25, vol: 0.06 * g, attack: 0.004, out });
+    fm(this, { f: this.midi(deg(9)), t: 0.08, ratio: 3.5, index: 0.6, idur: 0.15, dur: 0.65, vol: 0.065 * g, attack: 0.004, out });
   }
   // a fish breaking the water d metres away: a small plop, fainter with distance
   plop(d = 10) {
@@ -380,16 +389,25 @@ export class Sfx {
     blow(this, { t: 0.05, dur: 1.5, peak: 0.3, vol: 0.034 * g, f0: 330 * p, top: 1050 * p, end: 450 * p, q: 1.8, out });
     blow(this, { t: 0.1, dur: 1.35, peak: 0.35, vol: 0.012 * g, f0: 900 * p, top: 1800 * p, end: 1100 * p, q: 4, type: 'bandpass', out });
   }
-  // a spark caught: a quick run of bells, a step higher for each one you hold
+  // A spark caught: a quick sparkle of three soft notes running up the music's scale onto a shimmering bell that rings
+  // on in the room, all a step higher for each spark of the island you hold (n: 1…3)
   spark(n = 1) {
-    const base = 79 + Math.min(3, n) * 2;
-    [0, 5, 9, 12].forEach((d, i) => this.tone({ f: this.midi(base + d), type: 'sine', t: i * 0.055, dur: 0.28, vol: 0.1, wet: 0.6 }));
-    this.tone({ f: this.midi(base + 24), type: 'triangle', t: 0.2, dur: 0.4, vol: 0.05, wet: 0.7 });
+    const deg = linkScale(this.world), r = rootOf(deg) + 2 + Math.min(3, Math.max(1, n)), g = lvl(1);
+    const out = bus(this, { verb: 0.25 });
+    if (!out) return;
+    [0, 2, 4].forEach((d, i) => osc(this, { f: this.midi(deg(r + d)), t: i * 0.055, dur: 0.3, vol: 0.069 * g, attack: 0.005, out }));
+    fm(this, { f: this.midi(deg(r + 5)), t: 0.165, ratio: 1.4, index: 0.9, idur: 0.3, dur: 1.1, vol: 0.069 * g, attack: 0.004, out });
   }
+  // A star (on the results card one by one, k = 0, 1, 2; and for a district done, an unlock, a figure saved): a warm
+  // chime, bright as it is struck and mellowing to a pure tone, its octave blooming above it; the three are the third,
+  // the fifth and the octave of the music's key, so the stars of a card ring a major chord, and the last one blooms
+  // a little more
   star(k) {
-    const n = [76, 79, 84][k] ?? 84;
-    this.tone({ f: this.midi(n), type: 'triangle', dur: 0.35, vol: 0.18, wet: 0.5 });
-    this.tone({ f: this.midi(n + 12), type: 'sine', t: 0.03, dur: 0.3, vol: 0.07, wet: 0.5 });
+    const deg = linkScale(this.world), r = rootOf(deg), f = this.midi(deg(r + ([2, 3, 5][k] ?? 5)));
+    const out = bus(this, { wet: 0.08, verb: 0.2 });
+    if (!out) return;
+    fm(this, { f, ratio: 2, index: 1.1, idur: 0.12, dur: 0.9, vol: 0.098, attack: 0.006, out });
+    osc(this, { f: f * 2, t: 0.03, dur: k >= 2 ? 0.9 : 0.6, vol: k >= 2 ? 0.029 : 0.021, attack: 0.015, out });
   }
   thunder() {
     const delay = 0.3 + Math.random() * 0.8;
