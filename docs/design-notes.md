@@ -1532,3 +1532,18 @@ sake, and cheap enough for phones.
   wide worlds an octave above it swells more slowly into the reverb. The bass is round, with a soft thumb at the start
   and enough of its overtones that a phone can suggest it. Everything sits in the world's room, the long-ringing
   voices further into it, and the music is as loud as it was.
+- **A melody in phrases, and a pad that breathes.** The melody used to be a chord tone picked at random on each beat;
+  now it is sung in phrases of four bars, one per turn of the chords. A short motif (a rhythm, its notes likelier on
+  the bar's strong beats, and a shape of mostly steps to the next note of the scale, now and then a skip, a repeat or
+  a leap that steps back after it) is played, then played again from where it ended, then turned upside down or given
+  a new shape on the same rhythm, and the fourth bar lands on the chord's root or third and rests; in the meadow, the
+  reef, the cliffs and on the Keeper's Isle a quiet broken chord answers in that rest. Notes on the strong beats move
+  to the nearest tone of the chord, the melody keeps to an octave and a half around its world's register, and a note
+  a chord brings wins over its neighbour a semitone away, so the storm's G♯ is heard only over its E. Each phrase keeps
+  the last one's motif with a small change, and every few phrases finds a new one, so a long session never loops; the
+  worlds' chords, tempos and swing are unchanged. The chord pad now really breathes: it swells over the first quarter
+  of the bar, sinks to under half by its middle and is gone before the next chord, so there is a gap each bar where
+  the reverb's tail hangs, and it is softer still under a busy bar. It is meant to be felt more than heard: its share
+  of the music's loudness fell from a third to a half of it to a tenth to a fifth, so the music alone is 1 to 3 dBA
+  softer while the melody and bass are about as loud as before. A note's level is now silent before the note starts, which stops one
+  sample of the marimba's tock sometimes leaking through as a tiny click.

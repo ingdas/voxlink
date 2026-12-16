@@ -1,10 +1,14 @@
-// The music: per world, soft notes over slow chords (MUSIC), scheduled a bar ahead by updateMusic, which the game
-// calls every frame. Copied onto Audio (js/audio.js), so `this` is the game's Audio.
+// The music: per world, a melody in phrases over slow chords (MUSIC), scheduled a bar ahead by updateMusic, which the
+// game calls every frame. Copied onto Audio (js/audio.js), so `this` is the game's Audio.
 export const PENTA = [0, 2, 4, 7, 9];
 
+// Each world: its four chords (a bar each, MIDI notes), the length of a beat (s; eight to a bar), the melody's voice,
+// how busy it is (density: about that share of the beats has a note), how far above the chords it sings (up), the
+// swing of its offbeats, a bass (offbeat or pulse), a wide pad, answer: a quiet broken chord in the gap after a
+// phrase lands, and scale: the melody's pitch classes, if not simply every note of the chords.
 export const MUSIC = {
   // C G Am F: bright plucks
-  meadow: { chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], beat: 0.4, voice: 'pluck', density: 0.55, up: 12 },
+  meadow: { chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], beat: 0.4, voice: 'pluck', density: 0.55, up: 12, answer: true },
   // G D Em C: a bouncy country pluck with a swing
   farm: { chords: [[55, 59, 62], [62, 66, 69], [52, 55, 59], [60, 64, 67]], beat: 0.34, voice: 'pluck', density: 0.6, up: 12, swing: 0.12, bass: 'offbeat' },
   // Dmaj7 Bm7 Gmaj7 A: slow music-box bells
@@ -12,7 +16,7 @@ export const MUSIC = {
   // Am F C G: soft bells drifting through a quiet forest
   frostwood: { chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], beat: 0.6, voice: 'bell', density: 0.32, up: 24, pad: 'wide' },
   // F Bb C Dm: bouncy marimba with a swing and a little bass line
-  reef: { chords: [[53, 57, 60], [58, 62, 65], [60, 64, 67], [62, 65, 69]], beat: 0.33, voice: 'marimba', density: 0.62, up: 12, swing: 0.1, bass: 'offbeat' },
+  reef: { chords: [[53, 57, 60], [58, 62, 65], [60, 64, 67], [62, 65, 69]], beat: 0.33, voice: 'marimba', density: 0.62, up: 12, swing: 0.1, bass: 'offbeat', answer: true },
   // Dm Bb F C: a swaying sea shanty
   cove: { chords: [[62, 65, 69], [58, 62, 65], [53, 57, 60], [60, 64, 67]], beat: 0.38, voice: 'marimba', density: 0.55, up: 12, swing: 0.16, bass: 'offbeat' },
   // Cmaj7#11 D/C Em7 D: floaty glass tones over wide pads
@@ -20,11 +24,11 @@ export const MUSIC = {
   // Fmaj7 G6 Em7 Am: very slow, sparse glass in the void
   moon: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [52, 55, 59, 62], [57, 60, 64, 67]], beat: 0.75, voice: 'glass', density: 0.24, up: 12, pad: 'wide' },
   // D A Bm G: a brisk folk pluck over a pulse
-  cliffs: { chords: [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]], beat: 0.33, voice: 'pluck', density: 0.55, up: 12, bass: 'pulse' },
+  cliffs: { chords: [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]], beat: 0.33, voice: 'pluck', density: 0.55, up: 12, bass: 'pulse', answer: true },
   // Am F Dm E: a steady pulse under minor plucks
-  storm: { chords: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]], beat: 0.36, voice: 'pluck', density: 0.5, up: 12, bass: 'pulse' },
+  storm: { chords: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]], beat: 0.36, voice: 'pluck', density: 0.5, up: 14, bass: 'pulse', scale: [9, 11, 0, 2, 4, 5, 7] },
   // Fmaj7 G6 Am7 Em7: warm, unhurried bells on the Keeper's Isle
-  nexus: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [57, 60, 64, 67], [52, 55, 59, 62]], beat: 0.5, voice: 'bell', density: 0.4, up: 12, pad: 'wide' },
+  nexus: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [57, 60, 64, 67], [52, 55, 59, 62]], beat: 0.5, voice: 'bell', density: 0.4, up: 12, pad: 'wide', answer: true },
 };
 
 // --- the voices: plain functions of the Audio (a), not methods, so nothing new lands on Audio. Each plays one note at
@@ -48,6 +52,7 @@ function voiceOut(a, g, verb = 0, wet = 0) {
 // a note's level: a straight rise over atk to pk, then an exponential fall with time constant tau; it is -56 dB
 // after 6.5 tau, when its sources stop
 function shape(g, t0, pk, atk, tau) {
+  g.gain.value = 0; // silent before t0 too (a new gain is 1 until its first event, which can let one sample through)
   g.gain.setValueAtTime(0, t0);
   g.gain.linearRampToValueAtTime(pk, t0 + atk);
   g.gain.setTargetAtTime(0, t0 + atk, tau);
@@ -134,26 +139,160 @@ function bass(a, f, t0, len, vol) {
 }
 
 // the chord pad, one per bar: each chord note a warm tone (a sine with a few soft harmonics), the three breathing in
-// together over the first third of the bar, easing back towards its end and fading out over half the next bar, so
-// the chords flow into each other. Wide worlds add the chord an octave up in sines a few cents off, swelling more
-// slowly and sent further into the reverb, which spreads them to both sides. (Few nodes: a pad sounds all the time.)
-function pad(a, ch, t0, bar, P) {
-  const c = a.ctx, t1 = t0 + bar * 1.45, g = c.createGain(), os = [];
+// together over the first quarter of the bar and fading away by its end, so there is a breath of near silence between
+// chords where the reverb's tail hangs; softer still under a busy bar (busy: 0…1). Wide worlds add the chord an
+// octave up in sines a few cents off, swelling more slowly and sent further into the reverb, which spreads them to
+// both sides. It is meant to be felt more than heard. (Few nodes: a pad sounds all the time.)
+function pad(a, ch, t0, bar, P, busy) {
+  const c = a.ctx, t1 = t0 + bar * 0.96, g = c.createGain(), os = [], pk = 0.014 * (1 - 0.35 * busy);
   g.gain.setValueAtTime(0, t0);
-  g.gain.linearRampToValueAtTime(0.02, t0 + bar * 0.35);
-  g.gain.linearRampToValueAtTime(0.012, t0 + bar);
+  g.gain.linearRampToValueAtTime(pk, t0 + bar * 0.25);
+  g.gain.linearRampToValueAtTime(pk * 0.45, t0 + bar * 0.6);
   g.gain.linearRampToValueAtTime(0, t1);
   for (const n of ch.slice(0, 3)) { const o = osc(a, 'warm', a.midi(n)); o.connect(g); os.push(o); }
   voiceOut(a, g, 0.3);
   if (P.pad === 'wide') {
     const w = c.createGain();
     w.gain.setValueAtTime(0, t0);
-    w.gain.linearRampToValueAtTime(0.0075, t0 + bar * 0.65);
+    w.gain.linearRampToValueAtTime(0.006 * (1 - 0.35 * busy), t0 + bar * 0.45);
     w.gain.linearRampToValueAtTime(0, t1);
     voiceOut(a, w, 0.5);
     ch.forEach((n, i) => { const o = osc(a, 'sine', a.midi(n + 12) * (i % 2 ? 1.004 : 0.997)); o.connect(w); os.push(o); });
   }
   run(t0, t1, ...os);
+}
+
+// --- the melody: phrases of four bars, one per turn of the chords. A motif (a rhythm over the bar's eight beats and
+// a contour of scale steps, mostly to the next note of the scale, now and then a skip, a repeat or a leap that steps
+// back after it) is played in the first bar, played again from where it ended in the second (a sequence), turned
+// upside down or given a new contour on the same rhythm in the third, and the fourth lands: on the chord's root or
+// third, on its first beat or its fifth after two steps towards it, and then rests (in some worlds a quiet broken chord
+// answers in the gap). Notes on the bar's strong beats move to the nearest tone of the chord, and no leap is a
+// tritone; the melody keeps to an octave and a half around its world's register (a little above its chords), turning
+// back at the edges. Each new phrase keeps its motif with a small change (a step, a note moved, one added or dropped)
+// or, every few phrases, finds a new one, so a long session never loops. All of it from Math.random. ---
+
+// the melody's scale over a chord, MIDI 36 to 108: the world's scale (every pitch class of its chords, or its own),
+// where a note the chord brings wins over its neighbour a semitone away (the storm's G♯ over its E chord, G elsewhere)
+const SCALES = new Map();
+function scale(P, ch) {
+  const m = SCALES.get(P) || SCALES.set(P, new Map()).get(P);
+  if (!m.has(ch)) {
+    const base = P.scale || P.chords.flat().map(n => n % 12), cp = ch.map(n => n % 12);
+    const added = cp.filter(x => !base.includes(x));
+    const pcs = new Set([...base.filter(x => !added.some(y => (x - y + 13) % 12 === 0 || (y - x + 13) % 12 === 0)), ...cp]);
+    const S = [];
+    for (let n = 36; n <= 108; n++) if (pcs.has(n % 12)) S.push(n);
+    m.set(ch, S);
+  }
+  return m.get(ch);
+}
+const nearest = (S, n) => S.reduce((b, x, i) => Math.abs(x - n) < Math.abs(S[b] - n) ? i : b, 0);
+// the index of the chord tone nearest scale index i (only pcs among pcs count)
+function toChord(S, i, pcs) {
+  for (let d = 0; d < 4; d++) for (const j of [i - d, i + d]) if (S[j] !== undefined && pcs.includes(S[j] % 12)) return j;
+  return i;
+}
+const R = Math.random;
+// k beats of the eight, the strong ones (the first and fifth, then the third and seventh) likelier
+function rhythm(k) {
+  const w = [6, 1.2, 3, 1.4, 4.5, 1.2, 3, 1.4], on = [];
+  for (let n = 0; n < k; n++) {
+    let x = R() * w.reduce((p, q) => p + q, 0), b = 0;
+    for (; b < 7; b++) { if (x < w[b]) break; x -= w[b]; }
+    if (!w[b]) b = w.findIndex(v => v > 0);
+    on.push(b); w[b] = 0;
+  }
+  if (!on.includes(0) && !on.includes(4)) on[0] = R() < 0.6 ? 0 : 4; // at least one note on a strong beat
+  return [...new Set(on)].sort((p, q) => p - q);
+}
+// a contour of k steps (the first 0): an arch, up early and down late; after a leap, a step back
+function contour(k) {
+  const st = [0];
+  let back = 0;
+  for (let n = 1; n < k; n++) {
+    if (back) { st.push(back); back = 0; continue; }
+    const r = R(), size = r < 0.1 ? 0 : r < 0.72 ? 1 : r < 0.9 ? 2 : 3 + (R() < 0.4 ? 1 : 0);
+    const s = size * (R() < (n < k / 2 ? 0.65 : 0.35) ? 1 : -1);
+    if (Math.abs(s) >= 3) back = -Math.sign(s);
+    st.push(s);
+  }
+  return st;
+}
+function motif(P) {
+  const k = Math.max(1, Math.min(7, Math.round(P.density * 8 * 1.15 + (R() - 0.5) * 1.6)));
+  return { on: rhythm(k), st: contour(k) };
+}
+// a small change to a motif: a step, a note moved to a free neighbouring beat, or a note added or dropped
+function vary(m) {
+  for (let n = 0; n < 4; n++) { const v = vary1(m); if (v.on.join() !== m.on.join() || v.st.join() !== m.st.join()) return v; }
+  return { on: m.on, st: m.st.map((x, i) => i ? -x : 0) };
+}
+function vary1(m) {
+  const on = [...m.on], st = [...m.st], r = R();
+  if (r < 0.45 && st.length > 1) { const i = 1 + Math.floor(R() * (st.length - 1)); st[i] += R() < 0.5 ? 1 : -1; }
+  else if (r < 0.75) {
+    const i = Math.floor(R() * on.length), b = on[i] + (R() < 0.5 ? 1 : -1);
+    if (b >= 0 && b < 8 && !on.includes(b)) on[i] = b;
+  } else if (r < 0.88 && on.length < 7) {
+    const free = [0, 1, 2, 3, 4, 5, 6, 7].filter(b => !on.includes(b)), b = free[Math.floor(R() * free.length)];
+    const i = on.filter(x => x < b).length;
+    on.splice(i, 0, b); st.splice(Math.max(1, i), 0, R() < 0.5 ? 1 : -1);
+  } else if (on.length > 1) { const i = 1 + Math.floor(R() * (on.length - 1)); on.splice(i, 1); st.splice(i, 1); }
+  const order = on.map((b, i) => [b, st[i]]).sort((p, q) => p[0] - q[0]);
+  return { on: order.map(x => x[0]), st: order.map((x, i) => i ? x[1] : 0) };
+}
+// this bar's notes: [beat, MIDI note, level 0…1]; M is the melody's state, kept on the Audio between bars
+function phraseBar(a, P, ch, bar) {
+  const S = scale(P, ch), pcs = ch.map(n => n % 12);
+  let M = a.melody;
+  if (!M || M.P !== P) {
+    const all = P.chords.flat();
+    M = a.melody = { P, mid: all.reduce((p, q) => p + q, 0) / all.length + P.up + 3, m: null, age: 0, note: 0 };
+  }
+  // positions are indices into this bar's scale; between bars the melody keeps its note
+  const mid = nearest(S, M.mid), lo = mid - 5, hi = mid + 5, out = [];
+  M.pos = nearest(S, M.note || S[mid]);
+  const accent = b => b % 4 === 0 ? 1 : b % 2 === 0 ? 0.88 : 0.76;
+  const play = (m, flip) => {
+    m.on.forEach((b, k) => {
+      let s = flip ? -m.st[k] : m.st[k];
+      if ((M.pos + s > hi && s > 0) || (M.pos + s < lo && s < 0)) s = -s;
+      const from = S[M.pos];
+      M.pos = Math.max(lo, Math.min(hi, M.pos + s));
+      if (b % 4 === 0) M.pos = toChord(S, M.pos, pcs);
+      if (Math.abs(S[M.pos] - from) === 6) M.pos += M.pos > lo && S[M.pos] > from ? -1 : 1; // no tritone leaps
+      out.push([b, S[M.pos], accent(b)]);
+    });
+  };
+  if (bar === 0 || !M.m) {
+    M.age++;
+    M.m = !M.m || M.age > 3 || R() < 0.3 ? (M.age = 1, motif(P)) : vary(M.m);
+    // start on a tone of the chord near the middle of the register
+    M.pos = toChord(S, mid + Math.floor(R() * 5) - 2, pcs);
+    play(M.m, false);
+  } else if (bar === 1) play(M.m, false);
+  else if (bar === 2) play(R() < 0.5 ? { on: M.m.on, st: contour(M.m.on.length) } : M.m, true);
+  else {
+    // land on the root or the third, whichever is nearer
+    const roots = [pcs[0], pcs[1]], ok = j => j >= lo && j <= hi && roots.includes(S[j] % 12);
+    let T = toChord(S, mid, pcs);
+    for (let d = 0; d < 11; d++) { if (ok(M.pos + d)) { T = M.pos + d; break; } if (ok(M.pos - d)) { T = M.pos - d; break; } }
+    if (R() < 0.5) {
+      out.push([0, S[T], 0.95]);
+      if (P.answer) {
+        // a quiet broken chord rising from an octave below the note it landed on answers
+        const up = []; for (let n = S[T] - 12; up.length < 3; n++) if (pcs.slice(0, 3).includes(n % 12)) up.push(n);
+        [3, 4, 5].forEach((b, k) => out.push([b, up[k], 0.5]));
+      }
+    } else {
+      const d = (M.pos >= T && T + 2 <= hi) || T - 2 < lo ? 1 : -1;
+      out.push([0, S[T + 2 * d], 0.85], [2, S[T + d], 0.8], [4, S[T], 0.95]);
+    }
+    M.pos = T;
+  }
+  M.note = S[M.pos];
+  return out;
 }
 
 export class Music {
@@ -171,22 +310,21 @@ export class Music {
     const P = MUSIC[this.world] || MUSIC.meadow;
     const beat = P.beat;
     const ch = P.chords[this.chordIdx % P.chords.length];
+    const notes = phraseBar(this, P, ch, this.chordIdx % 4);
+    const at = i => this.nextNote + i * beat + (i % 2 ? (P.swing || 0) * beat : 0);
+    pad(this, ch, at(0), beat * 8, P, Math.min(1, Math.max(0, notes.length - 2) / 4));
     for (let i = 0; i < 8; i++) {
-      const t = this.nextNote - now + i * beat + (i % 2 ? (P.swing || 0) * beat : 0), t0 = now + t;
-      if (i === 0) pad(this, ch, t0, beat * 8, P);
-      if (P.bass === 'pulse') bass(this, this.midi(ch[0] - 12), t0, beat * 0.7, 0.03);
-      else if (P.bass === 'offbeat' && i % 2 === 0) bass(this, this.midi(ch[i % 4 === 0 ? 0 : 2] - 12), t0, beat * 0.8, 0.04);
-      if (Math.random() < P.density) {
-        const n = ch[Math.floor(Math.random() * ch.length)] + P.up + (Math.random() < 0.3 ? 12 : 0);
-        const f = this.midi(n);
-        if (P.voice === 'bell') bell(this, f, t0, 0.05);
-        else if (P.voice === 'marimba') marimba(this, f, t0, 0.06);
-        else if (P.voice === 'glass') glass(this, f, t0, 0.09);
-        else pluck(this, f, t0, 0.035);
-      }
+      if (P.bass === 'pulse') bass(this, this.midi(ch[0] - 12), at(i), beat * 0.7, 0.03);
+      else if (P.bass === 'offbeat' && i % 2 === 0) bass(this, this.midi(ch[i % 4 === 0 ? 0 : 2] - 12), at(i), beat * 0.8, 0.04);
+    }
+    for (const [i, n, v] of notes) {
+      const f = this.midi(n), t0 = at(i);
+      if (P.voice === 'bell') bell(this, f, t0, 0.046 * v);
+      else if (P.voice === 'marimba') marimba(this, f, t0, 0.065 * v);
+      else if (P.voice === 'glass') glass(this, f, t0, 0.1 * v);
+      else pluck(this, f, t0, 0.038 * v);
     }
     this.nextNote += beat * 8;
     this.chordIdx++;
   }
 }
-export { pluck, bell, marimba, glass, bass, pad };
