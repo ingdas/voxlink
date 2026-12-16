@@ -1573,3 +1573,13 @@ sake, and cheap enough for phones.
   of the music's loudness fell from a third to a half of it to a tenth to a fifth, so the music alone is 1 to 3 dBA
   softer while the melody and bass are about as loud as before. A note's level is now silent before the note starts, which stops one
   sample of the marimba's tock sometimes leaking through as a tiny click.
+- **Hand percussion in the meadow and on the farm.** The two upbeat worlds of the first chapters now have soft hand
+  percussion, from the second phrase on, so the music still starts gently when you arrive. In the meadow a brushed
+  shaker plays the offbeats, a little stronger on the second and fourth, just under the plucks and a little to the
+  right. On the farm the shaker plays every swung eighth, "chk-a chk-a", and a woodblock to the left knocks the
+  backbeat on the fifth of the key, over the oom-pah bass. The shaker is a soft band of noise around 3–4 kHz with
+  little above 6 kHz, swelling in over 12–18 ms like a brush rather than clicking; the woodblock is a hollow tone
+  that drops a little in pitch as it is struck and is gone in a few hundredths of a second. Each hit varies a little
+  in level (and the woodblock in pitch); now and then a phrase goes without, never two in a row, and in each
+  phrase's last bar the percussion stops halfway and rests with the melody. It is a twenty-fifth of the meadow's
+  music and a tenth of the farm's.

@@ -5,12 +5,13 @@ export const PENTA = [0, 2, 4, 7, 9];
 // Each world: its four chords (a bar each, MIDI notes), the length of a beat (s; eight to a bar), the melody's voice,
 // how busy it is (density: about that share of the beats has a note), how far above the chords it sings (up), the
 // swing of its offbeats, a bass (offbeat or pulse), a wide pad, answer: a quiet broken chord in the gap after a
-// phrase lands, and scale: the melody's pitch classes, if not simply every note of the chords.
+// phrase lands, scale: the melody's pitch classes, if not simply every note of the chords, and perc: hand percussion,
+// a pattern per instrument (see percBar).
 export const MUSIC = {
   // C G Am F: bright plucks
-  meadow: { chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], beat: 0.4, voice: 'pluck', density: 0.55, up: 12, answer: true },
+  meadow: { chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], beat: 0.4, voice: 'pluck', density: 0.55, up: 12, answer: true, perc: { shaker: '.o.x.o.x' } },
   // G D Em C: a bouncy country pluck with a swing
-  farm: { chords: [[55, 59, 62], [62, 66, 69], [52, 55, 59], [60, 64, 67]], beat: 0.34, voice: 'pluck', density: 0.6, up: 12, swing: 0.12, bass: 'offbeat' },
+  farm: { chords: [[55, 59, 62], [62, 66, 69], [52, 55, 59], [60, 64, 67]], beat: 0.34, voice: 'pluck', density: 0.6, up: 12, swing: 0.12, bass: 'offbeat', perc: { shaker: 'oxoxoxox', wood: '..x...x.' } },
   // Dmaj7 Bm7 Gmaj7 A: slow music-box bells
   frost: { chords: [[62, 66, 69, 73], [59, 62, 66, 69], [55, 59, 62, 66], [57, 61, 64, 69]], beat: 0.56, voice: 'bell', density: 0.38, up: 24 },
   // Am F C G: soft bells drifting through a quiet forest
@@ -66,6 +67,7 @@ const WAVES = {
   bass: [1, 0.45, 0.2, 0.08], // its second and third harmonics let phones' small speakers suggest the note
   warm: [1, 0.25, 0.12, 0.05, 0.02],
   glass: { raw: [0.35, 0.2] }, // beside a sine of strength 1: a gentle shimmer, not a wobble
+  wood: [1, 0, 0.12],
 };
 function osc(a, type, f) {
   const o = a.ctx.createOscillator();
@@ -160,6 +162,74 @@ function pad(a, ch, t0, bar, P, busy) {
     ch.forEach((n, i) => { const o = osc(a, 'sine', a.midi(n + 12) * (i % 2 ? 1.004 : 0.997)); o.connect(w); os.push(o); });
   }
   run(t0, t1, ...os);
+}
+
+// --- hand percussion for the upbeat worlds, played from patterns (one character per beat of the bar: x a hit, o a
+// softer one or, for the woodblock, its lower block; . a rest). Each instrument has one bus, made once, a little to one
+// side and with a share of the room; a hit is a source and a gain. ---
+
+// a brushed shaker's sound: a second of noise made once per context with its own generator (it draws nothing from
+// Math.random), through two highpasses at 2.2 kHz and two lowpasses at 5.5 kHz, so it is a soft band around 3–4 kHz
+// with little above 6 kHz
+function shakerBuf(a) {
+  if (a.musicShaker) return a.musicShaker;
+  const c = a.ctx, sr = c.sampleRate, buf = c.createBuffer(1, sr, sr), d = buf.getChannelData(0);
+  const kl = 1 - Math.exp(-2 * Math.PI * 5500 / sr), kh = 1 - Math.exp(-2 * Math.PI * 2200 / sr);
+  let s = 0x2545f491, l1 = 0, l2 = 0, h1 = 0, h2 = 0, e = 0;
+  for (let i = 0; i < sr; i++) {
+    s = (s + 0x6d2b79f5) >>> 0; let r = Math.imul(s ^ (s >>> 15), s | 1); r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
+    l1 += kl * (((r ^ (r >>> 14)) >>> 0) / 2147483648 - 1 - l1); l2 += kl * (l1 - l2);
+    h1 += kh * (l2 - h1); const y1 = l2 - h1; h2 += kh * (y1 - h2);
+    d[i] = y1 - h2; e += d[i] * d[i];
+  }
+  const g = 0.5 / Math.sqrt(e / sr);
+  for (let i = 0; i < sr; i++) d[i] *= g;
+  return (a.musicShaker = buf);
+}
+const PERC = { shaker: { pan: 0.3, verb: 0.12 }, wood: { pan: -0.25, verb: 0.2 } };
+function percBus(a, k) {
+  const m = a.musicPerc || (a.musicPerc = {});
+  if (!m[k]) {
+    const g = m[k] = a.ctx.createGain(), { pan, verb } = PERC[k];
+    g.gain.value = a.panLift(pan);
+    a.send(g, { out: a.music, pan, verb, lifted: true });
+  }
+  return m[k];
+}
+// a shake of the brushed shaker: a soft swell over 15 ms (the brush's sweep, not a click) and a short fall; an
+// accented one is a little longer. It starts somewhere different in its noise each time (from t0, not Math.random).
+function shaker(a, t0, vol, acc) {
+  const c = a.ctx, s = c.createBufferSource(), g = c.createGain();
+  s.buffer = shakerBuf(a);
+  const t1 = shape(g, t0, vol, acc ? 0.018 : 0.012, acc ? 0.04 : 0.026);
+  s.connect(g).connect(percBus(a, 'shaker'));
+  s.start(t0, (t0 * 7.31) % 0.8); s.stop(t1);
+}
+// a woodblock's knock: a hollow tone (a sine with a touch of its third harmonic) dropping 5 % in pitch in the first
+// hundredth of a second and gone in a few hundredths
+function wood(a, f, t0, vol) {
+  const c = a.ctx, o = osc(a, 'wood', f * 1.05), g = c.createGain();
+  o.frequency.setValueAtTime(f * 1.05, t0);
+  o.frequency.exponentialRampToValueAtTime(f, t0 + 0.012);
+  const t1 = shape(g, t0, vol, 0.0015, 0.02);
+  o.connect(g).connect(percBus(a, 'wood'));
+  run(t0, t1, o);
+}
+// this bar's percussion (bar: 0…3 in the phrase). The first phrase in a world has none, so the music starts gently;
+// after it, now and then a phrase goes without (never two running), and in each phrase's last bar it stops after its
+// first half, resting with the melody.
+function percBar(a, P, bar, at) {
+  const M = a.melody;
+  if (bar === 0) { M.phrases = (M.phrases || 0) + 1; M.percRest = M.phrases < 2 || (!M.percRest && R() < 0.22); }
+  if (M.percRest) return;
+  const lo = 72 + P.chords[0][0] % 12; // the low block on the key's root, the high one a fifth above
+  for (const [k, pat] of Object.entries(P.perc)) for (let i = 0; i < 8; i++) {
+    const ch = pat[i];
+    if (ch === '.' || (bar === 3 && i >= 4)) continue;
+    const v = 0.84 + R() * 0.32; // ±1.5 dB
+    if (k === 'shaker') shaker(a, at(i), 0.03 * v * (ch === 'x' ? 1 : 0.5), ch === 'x');
+    else wood(a, a.midi(ch === 'x' ? lo + 7 : lo) * (0.99 + R() * 0.02), at(i), 0.04 * v);
+  }
 }
 
 // --- the melody: phrases of four bars, one per turn of the chords. A motif (a rhythm over the bar's eight beats and
@@ -317,6 +387,7 @@ export class Music {
       if (P.bass === 'pulse') bass(this, this.midi(ch[0] - 12), at(i), beat * 0.7, 0.03);
       else if (P.bass === 'offbeat' && i % 2 === 0) bass(this, this.midi(ch[i % 4 === 0 ? 0 : 2] - 12), at(i), beat * 0.8, 0.04);
     }
+    if (P.perc) percBar(this, P, this.chordIdx % 4, at);
     for (const [i, n, v] of notes) {
       const f = this.midi(n), t0 = at(i);
       if (P.voice === 'bell') bell(this, f, t0, 0.046 * v);
