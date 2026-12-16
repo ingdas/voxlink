@@ -175,6 +175,119 @@ function shingleGeo() {
   shingle.userData.shared = true;
   return shingle;
 }
+// ----- toadstool parts -----
+// a shape whose triangles face inwards turned round (so its skin faces out), then smooth-shaded
+function outward(geo, crease = 60) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  const p = g.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  let vol = 0;
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a);
+    vol += a.dot(b.cross(c));
+  }
+  if (vol < 0) for (const k of Object.keys(g.attributes)) {
+    const t = g.attributes[k], s = t.itemSize;
+    for (let i = 0; i < t.count; i += 3) for (let j = 0; j < s; j++) {
+      const v = t.array[(i + 1) * s + j]; t.array[(i + 1) * s + j] = t.array[(i + 2) * s + j]; t.array[(i + 2) * s + j] = v;
+    }
+  }
+  return smoothNormals(g, crease);
+}
+// how a cap's rim waves (round its edge, in and out and up and down), for a point at (x, z) on a cap of radius cr
+function capWave(v, cr, ph) {
+  const rr = Math.hypot(v.x, v.z) / cr, k = Math.max(0, Math.min(1, (rr - 0.6) / 0.4)), s = k * k * (3 - 2 * k), th = Math.atan2(v.x, v.z);
+  const f = 1 + s * (0.035 * Math.sin(5 * th + ph) + 0.015 * Math.sin(9 * th + ph * 2));
+  v.x *= f; v.z *= f; v.y += cr * s * 0.025 * Math.sin(3 * th + ph);
+  return v;
+}
+// a cap's top (height and outward slope) at a share rr of its radius, in units of its radius
+const capAt = (rr) => {
+  const u = Math.min(0.999, rr ** 2.2);
+  return [0.06 + 0.56 * (1 - u) ** 0.55, 0.56 * 0.55 * (1 - u) ** -0.45 * 2.2 * Math.max(rr, 1e-3) ** 1.2];
+};
+// its underside, from the rim in to the stem (r and y in units of its radius)
+const UNDER = [[0.88, -0.005], [0.7, 0.04], [0.45, 0.08], [0.2, 0.11], [0, 0.115]];
+const underAt = (rr) => {
+  for (let i = 0; i < UNDER.length - 1; i++) {
+    const [r0, y0] = UNDER[i], [r1, y1] = UNDER[i + 1];
+    if (rr >= r1) return y0 + ((y1 - y0) * (r0 - rr)) / (r0 - r1);
+  }
+  return UNDER[UNDER.length - 1][1];
+};
+// a toadstool's cap of radius cr, its base at y = 0: full and round on top (deeper in colour in the middle, warmer
+// towards the rim), its rim rolled under and gently wavy, a pale underside; in its own colours
+function capGeo(cr, rs, c, gill, seg, ph, glow) {
+  const prof = [], cols = [];
+  const deep = new THREE.Color(shade(c, 0.86)), warm = new THREE.Color(glow ? mix(c, 0xffffff, 0.25) : mix(c, 0xff8a4a, 0.14));
+  const lip = new THREE.Color(shade(c, 0.78)), under = new THREE.Color(glow ? 0xe8f6ff : 0xf3e2c4), inner = new THREE.Color(shade(gill, 0.9));
+  for (const u of [0, 0.15, 0.3, 0.45, 0.58, 0.7, 0.8, 0.88, 0.94, 0.98]) { prof.push([u, capAt(u)[0]]); cols.push(deep.clone().lerp(warm, u ** 1.5)); }
+  for (const [r, y] of [[1.0, 0.045], [0.995, 0.0], [0.965, -0.03], [0.92, -0.03]]) { prof.push([r, y]); cols.push(lip); }
+  for (const [r, y] of UNDER) { prof.push([r, y]); cols.push(r > 0.3 ? under : inner); }
+  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r * cr, y * cr)), seg);
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const j = i % prof.length;
+    capWave(v.fromBufferAttribute(p, i), cr, ph); p.setXYZ(i, v.x, v.y, v.z);
+    col.set([cols[j].r, cols[j].g, cols[j].b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.deleteAttribute('uv'); g.deleteAttribute('normal');
+  return outward(g, 55);
+}
+// fine gills fanning out under a cap of radius cr: n thin fins from the stem to near the rim, seen from both sides
+function gillGeo(cr, rs, n, ph) {
+  const pos = [], r1 = rs * 1.15, r2 = cr * 0.9, m = 3, v = new THREE.Vector3();
+  const at = (th, r, dy) => { capWave(v.set(Math.sin(th) * r, (underAt(r / cr) + 0.004) * cr + dy, Math.cos(th) * r), cr, ph); return [v.x, v.y, v.z]; };
+  for (let k = 0; k < n; k++) {
+    const th = (k / n) * Math.PI * 2;
+    for (let i = 0; i < m; i++) {
+      const ra = r1 + ((r2 - r1) * i) / m, rb = r1 + ((r2 - r1) * (i + 1)) / m;
+      const da = 0.05 * cr * Math.sin((Math.PI * i) / m) ** 0.6 + 0.005, db = 0.05 * cr * Math.sin((Math.PI * (i + 1)) / m) ** 0.6 + 0.005;
+      const A = at(th, ra, 0), B = at(th, rb, 0), C = at(th, rb, -db), D = at(th, ra, -da);
+      pos.push(...A, ...B, ...C, ...A, ...C, ...D, ...A, ...C, ...B, ...A, ...D, ...C);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+// a toadstool's stem h high: a bulb at its foot (radius rb there), narrowing to rt and flaring a little under the
+// cap, bowing out by (bx, bz) half way up
+function stemGeo(h, rb, rt, bx, bz, nr, nt) {
+  const pos = [], ring = [];
+  for (let i = 0; i <= nt; i++) {
+    const t = (i / nt) ** 1.25, s = Math.sin(Math.PI * t);
+    const r = rb + (rt - rb) * t + rb * 0.32 * Math.exp(-t * 9) + rt * 0.22 * Math.max(0, (t - 0.86) / 0.14) ** 2;
+    const row = [];
+    for (let j = 0; j <= nr; j++) {
+      const a = (j / nr) * Math.PI * 2;
+      row.push([bx * s + Math.sin(a) * r, t * h - (i === 0 ? 0.03 : 0), bz * s + Math.cos(a) * r]);
+    }
+    ring.push(row);
+  }
+  for (let i = 0; i < nt; i++) for (let j = 0; j < nr; j++) {
+    const a = ring[i][j], b = ring[i][j + 1], c = ring[i + 1][j + 1], d = ring[i + 1][j];
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return outward(g, 70);
+}
+// the ring round a stem (its inside r0 across), drooping, its edge frilled
+function skirtGeo(r0, cr, seg, ph) {
+  const prof = [[0, 0], [0.07, -0.03], [0.14, -0.1], [0.19, -0.19], [0.2, -0.215], [0.18, -0.2], [0.12, -0.11], [0.05, -0.05], [-0.005, -0.035]];
+  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r0 + r * cr, y * cr)), seg);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z), th = Math.atan2(x, z), k = Math.max(0, (r - r0) / (0.2 * cr)) ** 2;
+    const f = 1 + 0.07 * k * Math.sin(9 * th + ph + 1);
+    p.setXYZ(i, x * f, p.getY(i) + 0.045 * cr * k * Math.sin(9 * th + ph), z * f);
+  }
+  g.deleteAttribute('uv'); g.deleteAttribute('normal');
+  return outward(g, 60);
+}
 const stoneOf = (W, o) => o.stone ?? W.T.rock;
 // a standing stone's weathering: its stone a shade lighter and darker in broad patches, darker at the foot, moss
 // creeping up from the grass (or snow banked against it), lichen in pale and rusty patches on its sides where
@@ -430,33 +543,53 @@ const BUILD = {
     L.box(0, 0, 0.6, 0.6, 0, 0.44, { top: true, sound: 'stone' });
   },
 
-  // giant toadstools of rising heights: hop from cap to cap. Each has a stout stem with a ring, a cap with a rolled
-  // rim and spots, gills underneath, and little ones coming up at its foot
+  // giant toadstools of rising heights: hop from cap to cap. Each stem swells to a bulb at its foot, bows a little
+  // on its way up and wears a drooping ring with a frilled edge; the cap is full and round with its rim rolled under
+  // and gently wavy, deeper in colour on top and warmer towards the rim, raised round warts on it (snow lying on it
+  // in the snow), fine gills fanning out underneath; small toadstools come up in clusters at their feet
   mushrooms(W, L, o) {
     const caps = o.glow ? [0x6ee7ff, 0xff9ee8, 0xb693f5] : [0xe8413b, 0xff6b4a, 0xd9443b], d = W.drng;
     const list = [[0.4, -0.2, 2.5, 1.3], [1.6, 0.9, 1.7, 0.95], [-1.4, 1.0, 0.9, 0.75], [-0.9, -1.4, 1.5, 0.8], [1.3, -1.5, 0.5, 0.5]];
-    const kind = o.glow ? 'glow' : 'solid', stem = 0xf5ecd8, gill = o.glow ? 0xc9e4f5 : 0xdcc49c;
+    const kind = o.glow ? 'glow' : 'solid', stem = 0xf5ecd8, gill = o.glow ? 0xc9e4f5 : 0xdcc49c, low = W.quality === 'low';
+    const e = seeded(((W.seed | 0) * 7919) ^ (Math.round(L.x * 97) * 131) ^ Math.round(L.z * 89) ^ 0x3c3c);
+    const snow = W.T.step === 'snow' ? new THREE.Color(capOf(W.T).color) : null, wart = o.glow ? 0xf4fbff : 0xfff6e6;
+    const snowy = snow && ((p, n, c) => { const k = n.y - 0.62 - 0.2 * wave3(p.x * 2.6, p.y * 2.6, p.z * 2.6, 6); if (k > 0) c.lerp(snow, Math.min(1, k / 0.1)); });
     for (const [lx, lz, h, cr] of list) {
-      L.p(GEO.taper(9, 0.62), stem, lx, h / 2, lz, { sx: cr * 0.37, sy: h, sz: cr * 0.37, tint: footTint(0.84, 1.03) });
-      if (h > 0.8) L.p(GEO.taper(9, 0.45), shade(stem, 0.93), lx, h * 0.72, lz, { sx: cr * 0.42, sy: cr * 0.2, sz: cr * 0.42 });
       const c = pick(W, caps);
-      L.p(GEO.dome(), c, lx, h - 0.05, lz, { sx: cr, sy: cr * 0.6, sz: cr, kind, tint: footTint(0.86, 1.08) });
-      L.p(GEO.cyl(12), shade(c, 0.84), lx, h - 0.045, lz, { sx: cr * 1.035, sy: cr * 0.09, sz: cr * 1.035, kind });
-      // the underside (the dome is open at the bottom: from below you'd look straight into it): gills, a darker
-      // ring round the stem
-      L.p(GEO.cyl(12), o.glow ? 0xe8f6ff : 0xf3e2c4, lx, h - 0.08, lz, { sx: cr * 0.99, sy: 0.06, sz: cr * 0.99, kind });
-      L.p(GEO.cyl(12), gill, lx, h - 0.12, lz, { sx: cr * 0.55, sy: 0.04, sz: cr * 0.55 });
-      for (let k = 0; k < 8; k++) L.p(GEO.box(), gill, lx, h - 0.112, lz, { sx: 0.035 * cr, sy: 0.012, sz: cr * 1.9, ry: (k / 8) * Math.PI });
-      for (let k = 0; k < 5; k++) {
-        const a = k * 1.26 + W.rng(), rr = cr * (0.35 + W.rng() * 0.35), ss = cr * (0.09 + d() * 0.07);
-        L.p(GEO.ico(), 0xffffff, lx + Math.cos(a) * rr, h - 0.05 + cr * 0.6 * Math.sqrt(1 - (rr / cr) ** 2), lz + Math.sin(a) * rr, { sx: ss, sy: ss * 0.5, sz: ss });
+      const ba = e() * 6.283, bow = cr * (0.05 + e() * 0.06), bx = Math.sin(ba) * bow, bz = Math.cos(ba) * bow;
+      const rs = cr * 0.24, ph = e() * 6;
+      // the stem: a bulb at its foot, bowing a little, flaring under the cap
+      L.own(stemGeo(h + 0.06, cr * 0.36, rs, bx, bz, low ? 8 : 14, low ? 6 : 12), stem, lx, 0, lz, { tint: footTint(0.8, 1.03) });
+      // a drooping ring with a frilled edge
+      if (h > 0.8) {
+        const t = 0.7, rr = cr * 0.36 + (rs - cr * 0.36) * t + 0.01;
+        L.own(skirtGeo(rr, cr, low ? 12 : 22, e() * 6), shade(stem, 0.94), lx + bx * Math.sin(Math.PI * t), h * t, lz + bz * Math.sin(Math.PI * t), { tint: footTint(0.86, 1.04) });
       }
-      L.p(GEO.ico(), 0xffffff, lx, h - 0.05 + cr * 0.6, lz, { sx: cr * 0.16, sy: cr * 0.07, sz: cr * 0.16 });
-      // little ones at its foot
-      for (let k = 0; k < 2; k++) {
-        const a = d() * 6.283, rr = cr * 0.5 + 0.15, bh = 0.12 + d() * 0.14, bx = lx + Math.cos(a) * rr, bz = lz + Math.sin(a) * rr;
-        L.p(GEO.cyl(6), stem, bx, bh / 2, bz, { sx: 0.035, sy: bh, sz: 0.035 });
-        L.p(GEO.mound(), c, bx, bh - 0.01, bz, { sx: 0.1, sy: 0.075, sz: 0.1, kind });
+      // the cap, its gills under it
+      const top = h - 0.06;
+      L.own(capGeo(cr, rs, c, gill, low ? 12 : 24, ph, o.glow), 0xffffff, lx, top, lz, { kind, tint: snowy });
+      if (!low) L.own(gillGeo(cr, rs, 36, ph), o.glow ? 0xd8eefc : 0xeedcb8, lx, top, lz);
+      // raised round warts
+      const warts = [];
+      for (let k = 0; k < 5; k++) {
+        const a = k * 1.26 + W.rng(), rr = (0.35 + W.rng() * 0.35), ss = cr * (0.09 + d() * 0.07);
+        warts.push([Math.PI / 2 - a, rr, ss * 0.8]);
+      }
+      if (!low) for (let k = 0; k < 7; k++) warts.push([e() * 6.283, 0.15 + e() * 0.7, cr * (0.035 + e() * 0.05)]);
+      warts.push([0, 0, cr * 0.13]);
+      for (const [th, rr, ss] of warts) {
+        const [y, sl] = capAt(rr), v = capWave(new THREE.Vector3(Math.sin(th) * rr * cr, y * cr - ss * 0.12, Math.cos(th) * rr * cr), cr, ph);
+        L.p(GEO.bead(), shade(wart, 0.94 + e() * 0.08), lx + v.x, top + v.y, lz + v.z, { sx: ss, sy: ss * 0.45, sz: ss, ry: th, rx: Math.atan(sl) });
+      }
+      // little ones at its foot, in a cluster
+      const n = low ? 2 : 3;
+      for (let k = 0; k < n; k++) {
+        const a = k < 2 ? d() * 6.283 : e() * 6.283, rr = cr * 0.5 + 0.15 + (k === 2 ? 0.08 : 0), bh = k < 2 ? 0.12 + d() * 0.14 : 0.08 + e() * 0.06;
+        const mx = lx + Math.cos(a) * rr, mz = lz + Math.sin(a) * rr, mc = 0.07 + bh * 0.25;
+        L.own(stemGeo(bh, 0.035, 0.026, Math.cos(a) * 0.01, Math.sin(a) * 0.01, 6, 3), stem, mx, 0, mz, { tint: footTint(0.82, 1.03) });
+        const rx = Math.sin(a) * 0.25, rz = -Math.cos(a) * 0.25, Y = mc * 0.62;
+        L.own(capGeo(mc, 0.026, c, gill, low ? 7 : 10, e() * 6, o.glow), 0xffffff, mx, bh - 0.02, mz, { rx, rz, kind, tint: snowy });
+        if (!low) L.p(GEO.bead(), wart, mx - Math.sin(rz) * Y, bh - 0.02 + Math.cos(rz) * Math.cos(rx) * Y, mz + Math.cos(rz) * Math.sin(rx) * Y, { sx: mc * 0.25, sy: mc * 0.1, sz: mc * 0.25, rx, rz });
       }
       L.skirt(lx, lz, cr * 0.45);
       L.box(lx, lz, cr * 0.3, cr * 0.3, 0, h);

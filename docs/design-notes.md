@@ -793,6 +793,15 @@ islands against the build before each change.
   (water, snow, or a glowing orb in the worlds of light, where a gem used to sit) and, where flowers grow, a little
   posy tied with grass. Same heights, leans and
   colliders. Phones get fewer rows, chamfered edges, coarser spirals and no ivy or posy.
+- **The giant toadstools** (the Mushroom's island, the Polar Bear's, the Robot's in Starfall) are grown rather than
+  stacked: each stem swells to a bulb at its foot, bows a little on its way up and flares under the cap, and wears
+  a drooping ring with a frilled edge; the cap is a full round dome whose rim rolls under and waves gently, deeper
+  red in the middle and warmer towards the rim, with raised round warts of different sizes sitting on its curve,
+  and fine pale gills fan out underneath. On the snowy island snow lies on the caps in patches. Small toadstools of
+  the same make come up in clusters at their feet, tipped this way and that. The parts (`capGeo`, `gillGeo`,
+  `stemGeo`, `skirtGeo` in `js/world-moods.js`) are vertex-coloured, so a toadstool is still a handful of shapes
+  in the island's batches. Same heights, cap sizes, colours and colliders. Phones get coarser caps and stems, no
+  gills (the underside is still pale) and fewer warts.
 
 ### Places, Kubo, the sky and the sea
 
