@@ -920,6 +920,19 @@ islands against the build before each change.
   into one part of the batch and its lights into one of the glow, so no draw call is added. No collider, as before.
   Phones get one row of treads, four spokes, plainer sides, no glints and fewer small parts.
 
+- **The beach things** (on Sunset Reef). Each **parasol's** canopy (`parasolGeo`) bellies over a gentle dome between
+  its eight ribs and sags a little between them, most towards the rim, so its edge is scalloped, where it was eight
+  flat triangles. A valance hangs from the rim in the other colour, deeper in the middle of each panel, and the
+  underside is the same fabric, darker. Under it the ribs run along the seams, their tips showing at the rim, with
+  stretchers from a runner on the pole and a round finial on top; a little sand is heaped round the pole's foot. The
+  **sandcastle** sits on a soft heap of sand in its ring of wet sand. Its four corner towers are moulded in a bucket,
+  a little narrower at the top with the bucket's rings round them and crenels on top, where they were pointed
+  spires. The keep has crenels too, a dark arched door and two shells pressed into its front, and a taller tower on
+  it flies a red pennant; a blue toy spade is stuck in the sand beside it. The **starfish** are one smooth, puffy
+  body each (`starfishGeo`), their arms rounding off at the tips and lighter along their ridges, where each was five
+  cones round a bump. The pole's collider is unchanged, and the decoration source is drawn as before. Phones get a
+  coarser canopy without stretchers, plainer towers and a plainer keep.
+
 ### Worlds and landmarks
 
 - **Kubo** (`kuboModel` in `js/features/companion.js`, which builds the Garden's big Kubo too) is a soft cube now:

@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo, snowmanGeo, stumpGeo, snowMoundGeo, roverPodGeo, roverWheelGeo, dishGeo, parasolGeo, starfishGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1306,13 +1306,9 @@ export function shipwreck(W, M0, { L = 5.2, wood = 0x9a6b4f, dark = 0x6b4a36, sa
 }
 
 // ---------- the beach ----------
-// a starfish lying on (x, y, z): five tapering arms round a middle
+// a starfish lying on (x, y, z): one smooth, puffy body, five arms rounding off at their tips (starfishGeo)
 export function starfish(W, x, y, z, color, turn = 0, s = 1, kind = 'fx') {
-  for (let k = 0; k < 5; k++) {
-    const a = turn + k * 1.2566;
-    putL(W, GEO.cone(4), k % 2 ? color : shade(color, 0.92), x + Math.cos(a) * 0.1 * s, y + 0.012, z - Math.sin(a) * 0.1 * s, { sx: 0.022 * s, sy: 0.2 * s, sz: 0.06 * s, ry: a, rz: -Math.PI / 2, kind });
-  }
-  put(W, GEO.mound(), shade(color, 1.08), x, y, z, { sx: 0.06 * s, sy: 0.035 * s, sz: 0.06 * s, kind });
+  put(W, starfishGeo(W.quality === 'low'), color, x, y, z, { sx: 0.22 * s, sy: 0.045 * s, sz: 0.22 * s, ry: turn, kind });
 }
 // a wooden crate: plank faces in a frame, a brace across each side
 export function crate(W, x, y, z, s, ry, wood = 0xb07a50) {
@@ -1366,41 +1362,59 @@ export function crab(W, x, y, z, ry, s = 1, color = 0xe8553b) {
     for (let k = 0; k < 3; k++) putL(W, GEO.box(), shade(color, 0.85), x + sx * e * 0.16 * s + fx * (k - 1.2) * 0.05 * s, y + 0.04 * s, z + sz * e * 0.16 * s + fz * (k - 1.2) * 0.05 * s, { sx: 0.11 * s, sy: 0.018 * s, sz: 0.018 * s, ry, rz: -e * 0.5 });
   }
 }
-// a beach parasol: a pole, a canopy of eight panels in two colours with a rim, a finial
-let _panels = null;
-const panelGeo = () => _panels || (_panels = [0, 1].map(odd => {
-  const pos = [], N = 8;
-  for (let i = odd; i < N; i += 2) {
-    const a0 = (i / N) * 6.283, a1 = ((i + 1) / N) * 6.283;
-    const A = [Math.cos(a0), 0, Math.sin(a0)], B = [Math.cos(a1), 0, Math.sin(a1)], T = [0, 1, 0], lo = p => [p[0] * 1.0, -0.12, p[2] * 1.0];
-    pos.push(...T, ...B, ...A, ...A, ...B, ...lo(B), ...A, ...lo(B), ...lo(A), ...T, ...A, ...B);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  g.userData.shared = true;
-  return g;
-}));
+// a beach parasol: a canopy of eight panels in two colours, bellied and sagging a little between the ribs, a
+// scalloped valance in the other colour (parasolGeo), on a white pole with a runner and stretchers under it, the ribs'
+// tips showing at the rim, a round finial; a little sand heaped round the pole's foot
 export function parasol(W, x, y, z, [c0, c1], turn = 0) {
-  put(W, GEO.cyl(6), 0xf5f0e8, x, y + 1.1, z, { sx: 0.045, sy: 2.2, sz: 0.045 });
-  const [even, odd] = panelGeo();
+  const low = W.quality === 'low', pole = 0xf5f0e8, sand = W.T.grass, [even, odd] = parasolGeo(low);
+  put(W, GEO.cyl(8), pole, x, y + 1.1, z, { sx: 0.045, sy: 2.2, sz: 0.045 });
+  put(W, low ? GEO.mound() : snowMoundGeo(), sand, x, y - 0.01, z, { sx: 0.3, sy: 0.1, sz: 0.27, ry: turn });
   put(W, even, c0, x, y + 2.0, z, { sx: 1.42, sy: 0.52, sz: 1.42, ry: turn });
   put(W, odd, c1, x, y + 2.0, z, { sx: 1.42, sy: 0.52, sz: 1.42, ry: turn });
-  put(W, GEO.ico(), c1, x, y + 2.58, z, { sx: 0.07, sy: 0.09, sz: 0.07 });
-  for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283 - turn; putL(W, GEO.box(), 0xf5f0e8, x + Math.cos(a) * 0.7, y + 2.2, z + Math.sin(a) * 0.7, { sx: 1.42, sy: 0.02, sz: 0.02, ry: -a, rz: -0.35 }); }
-}
-// a sandcastle: a keep with four corner towers, each with a pointed top, a flag on the keep, a moat ring
-export function sandcastle(W, x, y, z, s = 1, sand = 0xf0d08a) {
-  const dark = shade(sand, 0.86);
-  put(W, GEO.cyl(12), dark, x, y + 0.01, z, { sx: 0.62 * s, sy: 0.02, sz: 0.62 * s, kind: 'fx' });
-  block(W, sand, x, y + 0.15 * s, z, 0.5 * s, 0.3 * s, 0.5 * s, { b: 0.03 * s, tint: footTint(0.88, 1.04) });
-  for (const [ax, az] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-    put(W, GEO.cyl(8), sand, x + ax * 0.26 * s, y + 0.2 * s, z + az * 0.26 * s, { sx: 0.1 * s, sy: 0.4 * s, sz: 0.1 * s, tint: footTint(0.88, 1.04) });
-    put(W, GEO.cone(8), dark, x + ax * 0.26 * s, y + 0.47 * s, z + az * 0.26 * s, { sx: 0.12 * s, sy: 0.16 * s, sz: 0.12 * s });
+  put(W, GEO.blob(), c1, x, y + 2.57, z, { sx: 0.075, sy: 0.085, sz: 0.075 });
+  put(W, GEO.cyl(8), pole, x, y + 1.66, z, { sx: 0.075, sy: 0.08, sz: 0.075 });
+  // the ribs under the seams, their tips at the rim; stretchers from the runner up to each rib
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * 6.283 - turn, ca = Math.cos(a), sa = Math.sin(a);
+    putL(W, GEO.box(), pole, x + ca * 0.72, y + 2.22, z + sa * 0.72, { sx: 1.42, sy: 0.022, sz: 0.022, ry: -a, rz: -0.33 });
+    if (!low) {
+      put(W, GEO.ico(), pole, x + ca * 1.43, y + 1.99, z + sa * 1.43, { sx: 0.03, sy: 0.03, sz: 0.03 });
+      putL(W, GEO.box(), pole, x + ca * 0.36, y + 1.92, z + sa * 0.36, { sx: 0.78, sy: 0.016, sz: 0.016, ry: -a, rz: 0.62 });
+    }
   }
-  put(W, GEO.cyl(8), sand, x, y + 0.38 * s, z, { sx: 0.14 * s, sy: 0.2 * s, sz: 0.14 * s });
-  put(W, GEO.cyl(4), 0x8a5a3c, x, y + 0.62 * s, z, { sx: 0.01 * s, sy: 0.3 * s, sz: 0.01 * s });
-  put(W, GEO.box(), 0xff6b6b, x + 0.06 * s, y + 0.72 * s, z, { sx: 0.12 * s, sy: 0.07 * s, sz: 0.01 });
+}
+// a sandcastle on a soft heap of sand in a ring of wet sand: a keep with crenels, a door and two shells pressed into
+// its front, four bucket-moulded towers at its corners (the bucket's rings round them, crenels on top), a taller
+// tower on the keep with a pennant, a toy spade stuck in the sand beside it (phones: plainer towers, no rings, no
+// crenels on the keep, no shells)
+export function sandcastle(W, x, y, z, s = 1, sand = 0xf0d08a) {
+  const dark = shade(sand, 0.86), low = W.quality === 'low', ft = footTint(0.86, 1.04);
+  put(W, GEO.cyl(20), dark, x, y + 0.01, z, { sx: 0.64 * s, sy: 0.02, sz: 0.64 * s, kind: 'fx' });
+  put(W, low ? GEO.mound() : snowMoundGeo(true), sand, x, y - 0.01, z, { sx: 0.52 * s, sy: 0.08 * s, sz: 0.52 * s, tint: ft });
+  block(W, sand, x, y + 0.17 * s, z, 0.46 * s, 0.26 * s, 0.46 * s, { b: 0.05 * s, tint: ft });
+  // crenels along the keep's top, between the towers
+  if (!low) for (const e of [-1, 1]) for (const f of [-1, 1]) {
+    put(W, GEO.box(), sand, x + e * 0.1 * s, y + 0.33 * s, z + f * 0.205 * s, { sx: 0.08 * s, sy: 0.07 * s, sz: 0.05 * s });
+    put(W, GEO.box(), sand, x + f * 0.205 * s, y + 0.33 * s, z + e * 0.1 * s, { sx: 0.05 * s, sy: 0.07 * s, sz: 0.08 * s });
+  }
+  // the door, and two shells pressed into the wall
+  put(W, GEO.cyl(10), shade(sand, 0.55), x, y + 0.14 * s, z + 0.232 * s, { sx: 0.055 * s, sy: 0.01, sz: 0.055 * s, rx: Math.PI / 2 });
+  put(W, GEO.box(), shade(sand, 0.55), x, y + 0.09 * s, z + 0.232 * s, { sx: 0.11 * s, sy: 0.1 * s, sz: 0.01 });
+  if (!low) for (const e of [-1, 1]) put(W, GEO.mound(), e > 0 ? 0xffc2d4 : 0xfff1dc, x + e * 0.14 * s, y + 0.2 * s, z + 0.228 * s, { sx: 0.035 * s, sy: 0.018 * s, sz: 0.03 * s, rx: Math.PI / 2 });
+  // the towers, moulded in a bucket: a little narrower at the top, its rings round them, crenels on top
+  const tower = (tx, tz, r, h, y0) => {
+    put(W, GEO.taper(low ? 8 : 12, 0.84), sand, tx, y0 + h / 2, tz, { sx: r, sy: h, sz: r, tint: ft });
+    if (!low) for (const t of [0.3, 0.62]) put(W, GEO.cyl(12), dark, tx, y0 + h * t, tz, { sx: r * (1.02 - t * 0.16), sy: 0.012 * s, sz: r * (1.02 - t * 0.16) });
+    const n = low ? 3 : 4;
+    for (let k = 0; k < n; k++) { const a = (k / n) * 6.283; putL(W, GEO.box(), sand, tx + Math.cos(a) * r * 0.66, y0 + h + 0.025 * s, tz + Math.sin(a) * r * 0.66, { sx: r * 0.42, sy: 0.05 * s, sz: r * 0.3, ry: -a }); }
+  };
+  for (const [ax, az] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) tower(x + ax * 0.26 * s, z + az * 0.26 * s, 0.11 * s, 0.4 * s, y);
+  tower(x, z, 0.14 * s, 0.2 * s, y + 0.3 * s);
+  put(W, GEO.cyl(4), 0x8a5a3c, x, y + 0.66 * s, z, { sx: 0.01 * s, sy: 0.3 * s, sz: 0.01 * s });
+  putL(W, GEO.cone(4), 0xff6b6b, x + 0.07 * s, y + 0.76 * s, z, { sx: 0.045 * s, sy: 0.14 * s, sz: 0.008 * s, rz: -Math.PI / 2 });
+  // a toy spade stuck in the sand
+  putL(W, GEO.cyl(6), 0x4cc9f0, x + 0.46 * s, y + 0.2 * s, z + 0.12 * s, { sx: 0.018 * s, sy: 0.34 * s, sz: 0.018 * s, ry: 0.5, rz: 0.35 });
+  putL(W, GEO.bevel(0.2), 0xffd23f, x + 0.52 * s, y + 0.06 * s, z + 0.12 * s, { sx: 0.12 * s, sy: 0.14 * s, sz: 0.025 * s, ry: 0.5 + Math.PI / 2, rx: 0.35 });
 }
 
 // ---------- the Moon ----------

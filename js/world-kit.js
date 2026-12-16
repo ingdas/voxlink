@@ -2067,6 +2067,78 @@ export function stumpGeo(low = false) {
   return (stumps[key] = { body, top, at });
 }
 
+// A beach parasol's canopy, apex at (0, 1, 0), its rim of radius 1 at y = 0 (scale it): eight panels of fabric, the
+// two returned geometries the even and the odd ones (put them in two colours). Each panel bellies over a gentle dome
+// between its two ribs and sags a little between them, most towards the rim, so its edge is scalloped; a valance
+// hangs from the rim, deeper in the middle of each panel and in the other panel's colour (so it's in the other
+// geometry); the underside is the same fabric, darker. Seams at the ribs stay crisp. Phones: fewer steps. Cached.
+const parasols = {};
+export function parasolGeo(low = false) {
+  const key = low ? 'low' : 'hi';
+  if (parasols[key]) return parasols[key];
+  const N = 8, M = low ? 2 : 4, K = low ? 3 : 5, out = [[[], [], []], [[], [], []]];
+  const add = (g, pts, rows, cols, sh, flip) => {
+    const [pos, col, idx] = out[g], k0 = pos.length / 3;
+    for (const p of pts) { pos.push(...p); col.push(sh, sh, sh); }
+    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+      const a = k0 + j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+      if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+    }
+  };
+  for (let p = 0; p < N; p++) {
+    const a0 = (p / N) * 6.2832, da = 6.2832 / N, top = [], val = [];
+    const at = (u, t) => {
+      const a = a0 + t * da, sag = Math.sin(Math.PI * t), r = u * (Math.cos(da / 2) / Math.cos(a - a0 - da / 2)) * (1 - 0.05 * sag * u);
+      return [Math.cos(a) * r, 1 - Math.pow(u, 1.4) - 0.09 * sag * u * u, Math.sin(a) * r];
+    };
+    for (let j = 0; j < K; j++) for (let i = 0; i <= M; i++) top.push(at(j / (K - 1), i / M));
+    for (let j = 0; j < 2; j++) for (let i = 0; i <= M; i++) {
+      const t = i / M, [x, y, z] = at(1, t);
+      val.push([x * (1 + 0.012 * j), y - j * 0.3 * (0.55 + 0.45 * Math.sin(Math.PI * t)), z * (1 + 0.012 * j)]);
+    }
+    add(p % 2, top, K, M + 1, 1, false);
+    add(p % 2, top, K, M + 1, 0.78, true);
+    add((p + 1) % 2, val, 2, M + 1, 1, true);
+    add((p + 1) % 2, val, 2, M + 1, 0.8, false);
+  }
+  return (parasols[key] = out.map(([pos, col, idx]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    g.userData.shared = true;
+    return g;
+  }));
+}
+
+// A starfish lying on y = 0, its arms' tips at radius 1 (scale it): one smooth, puffy body, its five arms rounding
+// off at the tips, highest (y = 1) in the middle and along each arm's ridge; the tips and ridges a touch lighter, the
+// hollows between the arms darker (shades that multiply its colour). Open underneath. Phones: fewer steps. Cached.
+const stars = {};
+export function starfishGeo(low = false) {
+  const key = low ? 'low' : 'hi';
+  if (stars[key]) return stars[key];
+  const N = low ? 15 : 25, U = [0, 0.55, 1], pos = [], col = [], idx = [];
+  for (const u of U) for (let i = 0; i <= N; i++) {
+    const a = (i / N) * 6.2832, arm = Math.pow(0.5 + 0.5 * Math.cos(5 * a), 1.6), r = (0.4 + 0.6 * arm) * u;
+    pos.push(Math.cos(a) * r, Math.pow(Math.max(0, 1 - u * u), 0.7) * (0.7 + 0.3 * arm), Math.sin(a) * r);
+    const sh = 0.86 + 0.18 * arm * (0.4 + 0.6 * u);
+    col.push(sh, sh, sh);
+  }
+  for (let j = 0; j < U.length - 1; j++) for (let i = 0; i < N; i++) {
+    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.userData.shared = true;
+  return (stars[key] = g);
+}
+
 // ---------- second pass helpers: places, Kubo and the sky ----------
 
 // one stone of an arch (a voussoir): it fills the ring between radii ri and ro across `span` radians (less `gap`
