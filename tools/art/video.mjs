@@ -33,6 +33,8 @@ const orbit = (a0, a1, r, y, ly, fov, r1 = r, y1 = y) =>
 // the player; `still`: the moment (0..1) for the press-kit screenshot of this beat; `video: false`: a still only.
 // The cut is mostly play, seen through the player's eyes with the HUD: carrying and linking, grabbing, the tools,
 // the updraft, a walk to a portal; one look at the Keeper Colossus closes it.
+// Kubo hovering at a spot with his gentle bob (a function source of game time, for __art.kubo)
+const bob = (x, y, z) => `t => ({ pos: [${x}, ${y} + Math.sin(t * 2.4) * 0.08, ${z}], ground: 0.5 })`;
 const yawTo = (from, to) => Math.atan2(-(to[0] - from[0]), -(to[1] - from[1])); // the player's yaw facing a point
 export const BEATS = [
   {
@@ -83,6 +85,7 @@ export const BEATS = [
   },
   {
     name: 'tools', fig: 'lighthouse', fresh: true, dur: 2.7, hud: true, still: { at: 0.3, name: 'tools' },
+    kubo: H => bob(-2.6, H * 0.35, 2.4), // beside the lighthouse (following you, he'd sit cut off in a corner)
     // the magnet pulls every block that fits into the backpack, then Kubo Express sends them across to the figure
     async setup(p) {
       await p.evaluate(yawSrc => {
@@ -107,6 +110,7 @@ export const BEATS = [
   },
   {
     name: 'reef', fig: 'clownfish', fresh: true, dur: 2.1, hud: true, still: { at: 0.15, name: 'reef-link' },
+    kubo: H => bob(-3.6, H * 0.6, -0.4), // by the fish (following you, his face filled a corner)
     // at sunset on the reef: three blocks carried, one link and the other two chain in after it
     async setup(p) {
       await p.evaluate(() => {
@@ -163,7 +167,8 @@ export const BEATS = [
   },
   {
     name: 'storm', fig: 'colossus', dur: 2.3, still: { at: 0.8, name: 'storm' },
-    cam: (H, f) => glide({ pos: [4, H * 0.5, H * 1.6 + 6], look: [0, H * 0.5, 0] }, { pos: [2.5, H * 0.45, H * 1.1 + 5], look: [0, H * 0.6, 0] }, f(46)),
+    // close in among the columns (from further back a mossy ruin slab filled the bottom of the frame)
+    cam: (H, f) => glide({ pos: [3.4, H * 0.5, H * 1.2 + 3], look: [0, H * 0.5, 0] }, { pos: [2.2, H * 0.42, H * 0.95 + 2], look: [0, H * 0.6, 0] }, f(46)),
   },
   // stills only: the worlds at their prettiest
   {
@@ -173,13 +178,15 @@ export const BEATS = [
   },
   {
     name: 'starfall', fig: 'castle', video: false, dur: 2.4, still: { at: 0.5, name: 'starfall' },
-    cam: (H, f) => orbit(0.42, 0.8, 9.2, 2.5, H * 0.5 + 0.8, f(42), 8.4, 2.2),
-    kubo: H => ({ pos: [-2.6, H * 0.4 + 0.9, 2.4], ground: 0.5 }),
+    // round on the moon's side, the ruins behind (the old arc passed through a crystal spire)
+    cam: (H, f) => orbit(1.0, 1.4, 9.0, 2.4, H * 0.5 + 0.8, f(42), 8.6, 2.2),
+    kubo: H => bob(2.2, H * 0.4 + 0.9, 2.6),
   },
   {
     name: 'reef-view', fig: 'clownfish', video: false, dur: 2.4, still: { at: 0.5, name: 'reef' },
-    cam: (H, f) => orbit(0.3, 0.7, 9.5, 2.2, H * 0.5 + 0.7, f(40)),
-    kubo: H => ({ pos: [-2.2, H * 0.5 + 0.9, 2.6], ground: 0.5 }),
+    // towards the ruins, the pier and the lagoon (the old arc had a palm trunk and a beach hut up close)
+    cam: (H, f) => orbit(-1.1, -0.9, 9.6, 2.2, H * 0.5 + 0.7, f(40)),
+    kubo: H => bob(-2.6, H * 0.5 + 0.9, -2.6), // to the left of the fish as this camera sees it
   },
   {
     name: 'isle', isle: true, video: false, dur: 3.0, still: { at: 0.5, name: 'keepers-isle' },

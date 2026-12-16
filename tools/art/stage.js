@@ -52,7 +52,7 @@
     // Kubo: { pos, face?, ground?, tilt? } (or a function source); null lets him follow the player again
     kubo(k) { kuboPose = k ? (typeof k === 'string' ? (0, eval)(k) : k) : null; },
     // hide the way-on beacon over the next island or the portal (true), or let the game show it again (false)
-    beacon(on) { noBeacon = !on; if (on) game.updateBeacon?.(); },
+    beacon(on) { noBeacon = !on; if (on && game.arch) game.updateBeacon?.(); },
     hud(on) {
       document.getElementById('hud').classList.toggle('off', !on);
       document.body.classList.toggle('art-clean', !on);
