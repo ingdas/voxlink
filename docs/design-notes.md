@@ -863,6 +863,15 @@ islands against the build before each change.
   against the dome's foot all round, rising and falling as it goes, and a few soft heaps lie round it. It is one
   cached shape, the same size on the same colliders. Phones get fewer, plainer blocks.
 
+- **Penguins** (on the bigger ice floes round the frost islands) are one soft body now, where each was a lumpy navy
+  ball with a white blob, a box for each flipper and foot and diamond eyes. The body runs up into the head over a
+  slight neck, navy, darker towards the feet and lighter on the crown. The front is white from the feet up to a
+  heart round the face, with the navy coming down to a point between the eyes. That white is a thin skin that
+  follows the body's own curve, so its edge is a crisp smooth line with no ink. The oval eyes sit in the heart's
+  lobes with a glint each. A plump orange beak points a little down, the flippers are held a little out from the
+  sides, the orange feet are splayed, and there is a little tail. Each penguin is one cached shape put in one
+  piece, so no draw call is added. They stand where they stood. Phones get a coarser body and no glints or tail.
+
 ### Worlds and landmarks
 
 - **Kubo** (`kuboModel` in `js/features/companion.js`, which builds the Garden's big Kubo too) is a soft cube now:

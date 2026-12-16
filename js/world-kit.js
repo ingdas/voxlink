@@ -713,6 +713,82 @@ export function iglooGeo({ R = 2, H = 1.6, k = 1, tunnel = 2.4, low = false } = 
   return (_igloos[key] = { body, glow });
 }
 
+// A penguin, 0.78 tall standing on y = 0 and facing +z, as one shape in its own colours (put it in white): one soft
+// body that runs up into its head over a slight neck, navy, darker at the foot and lighter on the crown; its front
+// white from its feet up to a heart round its face (a thin skin following the body's own curve, its outline a
+// smooth curve, so its edge is crisp and draws no ink); oval eyes in the heart's lobes with a glint, an orange beak,
+// flippers held a little out, orange feet splayed, a little tail. low: coarser, no glints or tail. Cached.
+const _penguins = {};
+export function penguinGeo(low = false) {
+  if (_penguins[low]) return _penguins[low];
+  const NAVY = 0x2f3550, ORANGE = 0xffa94d, EYE = 0x1d1a2a, FZ = 0.9;
+  // the body's outline (radius by height), smooth
+  const curve = new THREE.SplineCurve([[0.001, 0.035], [0.1, 0.045], [0.168, 0.1], [0.2, 0.19], [0.205, 0.28], [0.19, 0.37], [0.16, 0.45], [0.142, 0.52], [0.14, 0.57], [0.144, 0.63], [0.132, 0.69], [0.1, 0.745], [0.05, 0.775], [0.001, 0.785]].map(([r, y]) => new THREE.Vector2(r, y)));
+  const dense = curve.getSpacedPoints(160);
+  const rAt = y => { for (let i = 1; i < dense.length; i++) if (dense[i].y >= y) { const a = dense[i - 1], b = dense[i]; return a.x + ((b.x - a.x) * (y - a.y)) / Math.max(1e-6, b.y - a.y); } return 0.001; };
+  const surf = (th, y, off = 0) => {
+    const e = 0.002, P = (t, h) => { const r = rAt(h); return new THREE.Vector3(r * Math.sin(t), h, FZ * r * Math.cos(t)); };
+    const p = P(th, y), n = new THREE.Vector3().crossVectors(P(th, y + e).sub(P(th, y - e)), P(th + e, y).sub(P(th - e, y))).normalize();
+    if (n.x * Math.sin(th) + n.z * Math.cos(th) < 0) n.negate();
+    return { p: p.addScaledVector(n, off), n };
+  };
+  const body = new THREE.LatheGeometry(curve.getSpacedPoints(low ? 8 : 11), low ? 10 : 12).toNonIndexed();
+  {
+    const pa = body.attributes.position, na = body.attributes.normal, col = new Float32Array(pa.count * 3);
+    for (let i = 0; i < pa.count; i++) {
+      const y = pa.getY(i), f = 0.76 + 0.32 * Math.min(1, y / 0.6) + 0.14 * Math.max(0, na.getY(i)) * (y > 0.5 ? 1 : 0);
+      col[i * 3] = f * 0.98; col[i * 3 + 1] = f; col[i * 3 + 2] = f * 1.04;
+    }
+    body.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  // the white front: its outline round (angle on the body, height), a smooth closed curve; filled as rings in from it
+  // towards a middle, every point on the body's skin a few millimetres out
+  const half = [[0, 0.065], [0.55, 0.08], [0.95, 0.15], [1.12, 0.27], [1.02, 0.39], [0.7, 0.48], [0.52, 0.545], [0.6, 0.605], [0.7, 0.66], [0.56, 0.712], [0.3, 0.722], [0.1, 0.69], [0, 0.675]];
+  const ctrl = [...half, ...half.slice(1, -1).reverse().map(([t, y]) => [-t, y])].map(([t, y]) => new THREE.Vector3(t, y, 0));
+  const rim = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal').getSpacedPoints(low ? 20 : 28).slice(0, -1);
+  const front = { pos: [], nor: [], col: [] }, mid = [0, 0.36], rings = low ? [0, 0.55, 1] : [0, 0.45, 0.8, 1];
+  {
+    const P = [], N = [], C = [];
+    for (let i = 0; i <= rim.length; i++) {
+      const q = rim[i % rim.length], pr = [], nr = [], cr = [];
+      for (const t of rings) {
+        const { p, n } = surf(mid[0] + (q.x - mid[0]) * t, mid[1] + (q.y - mid[1]) * t, low ? 0.014 : 0.007);
+        pr.push(p); nr.push(n);
+        const y = p.y; cr.push(y < 0.2 ? [0.9, 0.93, 0.98].map(c => c + (1 - c) * (y / 0.2)) : [1, 1, 1]);
+      }
+      P.push(pr); N.push(nr); C.push(cr);
+    }
+    gridTris(front, P, N, C, N);
+  }
+  const frontGeo = triGeo(front);
+  const M = (x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
+  // a part set on the body's skin at (th, y), standing `off` out of it, turned to face out along it
+  const onSkin = (th, y, off, sx, sy, sz, tilt = 0) => {
+    const { p, n } = surf(th, y, off);
+    return M(p.x, p.y, p.z, sx, sy, sz, -Math.asin(Math.max(-1, Math.min(1, n.y))) + tilt, Math.atan2(n.x, n.z));
+  };
+  const small = geo('ovoid', () => new THREE.SphereGeometry(1, 8, 5)), bead = GEO.bead();
+  const parts = [
+    [body, NAVY, M(0, 0, 0, 1, 1, FZ)],
+    [frontGeo, 0xfafcff, new THREE.Matrix4()],
+    // flippers, held a little out from the sides; feet splayed; the beak, pointing a little down
+    [small, NAVY, M(-0.19, 0.31, -0.01, 0.034, 0.15, 0.075, 0, 0, -0.3)],
+    [small, NAVY, M(0.19, 0.31, -0.01, 0.034, 0.15, 0.075, 0, 0, 0.3)],
+    [small, ORANGE, M(-0.072, 0.02, 0.075, 0.055, 0.026, 0.088, 0, -0.32)],
+    [small, ORANGE, M(0.072, 0.02, 0.075, 0.055, 0.026, 0.088, 0, 0.32)],
+  ];
+  { const { p } = surf(0, 0.612, 0); parts.push([GEO.softCone(low ? 6 : 9), ORANGE, M(p.x, p.y - 0.004, p.z + 0.03, 0.032, 0.085, 0.026, Math.PI / 2 + 0.22)]); }
+  for (const e of [-1, 1]) {
+    parts.push([bead, EYE, onSkin(e * 0.34, 0.654, 0.004, 0.021, 0.029, 0.012)]);
+    if (!low) parts.push([bead, 0xffffff, onSkin(e * 0.34 + 0.07, 0.664, 0.014, 0.008, 0.008, 0.005)]);
+  }
+  if (!low) parts.push([GEO.softCone(6), NAVY, M(0, 0.075, -0.15, 0.05, 0.1, 0.025, -2.0)]);
+  const g = mergeColored(parts);
+  body.dispose(); frontGeo.dispose();
+  g.userData.shared = true;
+  return (_penguins[low] = g);
+}
+
 // ---------- second pass helpers: Frostwood, the reef and the blocks ----------
 
 // the material of the batch's 'glow' kind (toon in vertex colours, lit from within by its own colour), for a glowing

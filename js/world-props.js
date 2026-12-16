@@ -5,7 +5,7 @@
 // A layout places these with its own random source (W.rng); every draw from it is made here in the order it always
 // was, and all added detail draws from W.drng instead, so richer models never move what a layout places.
 import * as THREE from 'three';
-import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo } from './world-kit.js';
+import { GEO, bevelBox, mergeGeos, seeded, Lumps, smoothNormals, mossTongues, iglooGeo, penguinGeo } from './world-kit.js';
 import { toon, LAYER_FX } from './render.js';
 
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -1030,18 +1030,9 @@ export function igloo(W, x, z, ry, { R = 2, H = 1.6, y = 0, k = 1, tunnel = 2.4,
   }
 }
 
-// a penguin: an upright dark body with a white belly, a beak, two orange feet, little wings
+// a penguin (penguinGeo: one soft body with a white belly and face, eyes with a glint, beak, flippers, feet), one shape
 export function penguin(W, x, y, z, ry, s = 1) {
-  const fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry), dark = 0x2f3550;
-  put(W, GEO.lump(1), dark, x, y + 0.3 * s, z, { sx: 0.2 * s, sy: 0.3 * s, sz: 0.18 * s, ry });
-  put(W, GEO.blob(), 0xfafcff, x + fx * 0.06 * s, y + 0.27 * s, z + fz * 0.06 * s, { sx: 0.15 * s, sy: 0.24 * s, sz: 0.14 * s, ry });
-  put(W, GEO.blob(), dark, x, y + 0.6 * s, z, { sx: 0.14 * s, sy: 0.13 * s, sz: 0.14 * s });
-  putL(W, GEO.cone(4), 0xffa94d, x + fx * 0.15 * s, y + 0.59 * s, z + fz * 0.15 * s, { sx: 0.04 * s, sy: 0.1 * s, sz: 0.04 * s, ry, rx: Math.PI / 2 });
-  for (const e of [-1, 1]) {
-    put(W, GEO.ico(), 0xffffff, x + fx * 0.11 * s + sx * e * 0.06 * s, y + 0.63 * s, z + fz * 0.11 * s + sz * e * 0.06 * s, { sx: 0.025 * s, sy: 0.025 * s, sz: 0.025 * s });
-    putL(W, GEO.box(), dark, x + sx * e * 0.2 * s, y + 0.32 * s, z + sz * e * 0.2 * s, { sx: 0.04 * s, sy: 0.26 * s, sz: 0.1 * s, ry, rz: e * 0.3 });
-    put(W, GEO.box(), 0xffa94d, x + sx * e * 0.08 * s + fx * 0.07 * s, y + 0.02 * s, z + sz * e * 0.08 * s + fz * 0.07 * s, { sx: 0.08 * s, sy: 0.035 * s, sz: 0.13 * s, ry });
-  }
+  put(W, penguinGeo(W.quality === 'low'), 0xffffff, x, y, z, { sx: s, sy: s, sz: s, ry });
 }
 
 // smoke from a chimney: a few puffs that swell as they rise and drift, then thin away (one instanced mesh)
