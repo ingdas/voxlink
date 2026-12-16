@@ -1111,3 +1111,9 @@ islands against the build before each change.
   deeper at its edge, with a five-pointed star on it, white at its heart, in a fine ring. The pulse rings rising from
   it are soft-edged, and motes of light swirl up over it (`starPad`, `pulseTexture` in `js/world-layouts.js`). The
   launch spot, its size and the pad's colours are as they were. Phones get fewer sides and no motes.
+- **Starfall Peak's crystal spires.** Each spire at the rim is a cluster of crystals now, where it was a tall
+  five-sided spike with a smaller one leaning off it. One great six-sided crystal rises from a mound of dark rock,
+  its point cut in six facets, deep in colour at its foot and pale towards its tip. Three smaller crystals lean
+  from its foot, one of them paler, and little ones lie round the mound, knee high at most. The great crystal
+  stands within the spire's collider, and the leaning ones stay within its reach up to head height
+  (`crystalSpire`, `crystalGeo` in `js/world-layouts.js`). Phones get fewer little crystals and coarser rock.

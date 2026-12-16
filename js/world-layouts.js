@@ -948,10 +948,9 @@ function starfall(W) {
   scatterProps(W, 3, (x, z) => main(x, z) < -1.2 && main(x, z) > -3.5 && okTree(W, x, z, 1.2), (x, z) => {
     const c = T.leaves[Math.floor(rng() * 3)], h = 4 + rng() * 3;
     const turn = rng() * 3, d = W.drng;
-    put(W, GEO.shard(), c, x, -0.1, z, { sx: 0.62, sy: h * 0.72, sz: 0.62, ry: turn, kind: 'glow', tint: footTint(0.7, 1.18) });
-    put(W, GEO.shard(), c, x + 0.7, -0.05, z + 0.3, { sx: 0.34, sy: h * 0.36, sz: 0.34, rz: -0.3, kind: 'glow', tint: footTint(0.75, 1.15) });
-    put(W, GEO.shard(), 0xffffff, x - 0.5, -0.05, z - 0.45, { sx: 0.2, sy: h * 0.2, sz: 0.2, rz: 0.35, rx: 0.2, kind: 'glow' });
-    for (let k = 0; k < 4; k++) { const a = d() * 6.283; put(W, GEO.rock(), shade(T.rock, 0.9), x + Math.cos(a) * 0.95, 0.1, z + Math.sin(a) * 0.95, { sx: 0.3, sy: 0.2, sz: 0.26, ry: a }); }
+    // a great crystal out of a mound of rock, smaller ones leaning from its foot (crystalSpire)
+    crystalSpire(W, x, z, h, c, turn);
+    for (let k = 0; k < 4; k++) d(); // (the rocks round it drew these)
     W.skirts.push({ x, z, y: 0, r: 1.1 });
     W.box(x - 0.6, 0, z - 0.6, x + 0.6, h, z + 0.6, { sound: 'crystal' });
     W.obstacles.push({ x, z, r: 1.4 });
@@ -2662,6 +2661,56 @@ function dotTexture() {
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   c.fillStyle = gr; c.fillRect(0, 0, S, S);
   return new THREE.CanvasTexture(cv);
+}
+
+// A crystal of Starfall Peak: a six-sided column a little narrower at its shoulder than at its foot, its point cut in
+// six facets; unit radius and height, standing on y 0 (cached, every face flat)
+let crystalCache = null;
+function crystalGeo() {
+  if (crystalCache) return crystalCache;
+  const pos = [], ring = (r, y) => Array.from({ length: 6 }, (_, i) => [Math.cos((i / 6) * 6.283) * r, y, Math.sin((i / 6) * 6.283) * r]);
+  const r0 = ring(1, 0), r1 = ring(0.84, 0.74), tip = [0, 1, 0];
+  for (let i = 0; i < 6; i++) {
+    const j = (i + 1) % 6;
+    pos.push(...r0[i], ...r1[i], ...r1[j], ...r0[i], ...r1[j], ...r0[j]);
+    pos.push(...r1[i], ...tip, ...r1[j]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  // (outward: any face whose normal points in towards the axis is turned round)
+  const p = g.attributes.position.array, n = g.attributes.normal.array;
+  for (let i = 0; i < p.length; i += 9) {
+    const mx = (p[i] + p[i + 3] + p[i + 6]) / 3, mz = (p[i + 2] + p[i + 5] + p[i + 8]) / 3;
+    if (n[i] * mx + n[i + 2] * mz < 0) for (let k = 0; k < 3; k++) { [p[i + 3 + k], p[i + 6 + k]] = [p[i + 6 + k], p[i + 3 + k]]; }
+  }
+  g.computeVertexNormals();
+  return (crystalCache = g);
+}
+// A crystal spire at the rim of Starfall Peak, its tip at about h over its collider (1.2 m square): a mound of dark
+// rock, out of it one great crystal, deep at its foot and pale towards its point, three smaller ones leaning out from
+// its foot (all within the collider's reach but their tips) and little ones round the mound, knee high at most.
+// Its shapes come from a source of their own.
+function crystalSpire(W, x, z, h, c, turn) {
+  const { T } = W, lo = W.quality === 'low', d = seeded(Math.round(x * 71 + z * 43) + 17), pale = mix(c, 0xffffff, 0.4);
+  const M = (px, py, pz, s, l, ry, lean) => new THREE.Matrix4().compose(new THREE.Vector3(px, py, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, lean, 'YXZ')), new THREE.Vector3(s, l, s));
+  const glow = (px, py, pz, s, l, ry, lean, col, lo0 = 0.6, hi = 1.25) => W.B.add(crystalGeo(), col, M(px, py, pz, s, l, ry, lean), 'glow', footTint(lo0, hi));
+  // the rock it grows out of
+  for (let k = 0; k < (lo ? 2 : 3); k++) {
+    const a = turn + k * 2.1 + d() * 0.6, rr = k ? 0.32 : 0.1, s = k ? 0.42 + d() * 0.12 : 0.66;
+    put(W, GEO.softLump(k, lo ? 1 : 2), shade(T.rock, 0.82 + d() * 0.12), x + Math.cos(a) * rr, 0.02, z + Math.sin(a) * rr, { sx: s * 1.15, sy: k ? 0.36 : 0.4, sz: s, ry: d() * 6, tint: footTint(0.7, 1.06) });
+  }
+  // the great crystal and three leaning from its foot
+  glow(x, -0.1, z, 0.58, h + 0.1, turn, 0, c);
+  for (let k = 0; k < 3; k++) {
+    const a = turn + 0.6 + k * 2.09 + (d() - 0.5) * 0.5, lean = 0.14 + d() * 0.1, l = h * (0.26 + d() * 0.18), s = 0.25 + d() * 0.07;
+    glow(x + Math.cos(a) * 0.3, 0.05, z + Math.sin(a) * 0.3, s, l, -a, -lean, k === 1 ? pale : c);
+  }
+  // little ones round the mound
+  for (let k = 0; k < (lo ? 2 : 5); k++) {
+    const a = d() * 6.283, rr = 0.6 + d() * 0.3, l = 0.18 + d() * 0.26, s = 0.06 + d() * 0.05;
+    glow(x + Math.cos(a) * rr, 0, z + Math.sin(a) * rr, s, l, -a, -(0.35 + d() * 0.3), [c, pale, 0xffffff][k % 3], 0.75, 1.2);
+  }
 }
 
 // where the ways across the hub meet, in the middle of its plaza: a compass rose of stone inlaid a little proud of the
