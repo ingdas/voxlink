@@ -1509,6 +1509,20 @@ sake, and cheap enough for phones.
   octave down, the minor third, the fifth and the octave above), its brightness dying away faster than its hum; now
   and then a drip into a tide pool. Each wave is one narrow layer from one side, so both worlds cost what they did.
 
+- **Starfall and the moon.** High over Starfall's sea of cloud the air breathes slowly and faintly, and the crystals
+  sing in it: a soft glassy note swells in to one side, rings a few seconds with a slow shimmer and fades, then after
+  a rest another rises on the other side, each a note of the music's key (it was a steady chord of three sines that
+  never moved). Far off the stars twinkle, one to three tiny high glints ringing out in the big room; the glowing
+  shards under the islets clink softly in a little tumbling run; now and then a shooting star swishes across from
+  one side to the other, falling as it goes, a few sparkles falling through the key in its wake. On the moon there
+  is no air, so no wind: the void hums, a deep A and the E above it, the E a hair sharp so that their overtones throb
+  slowly together, each breathing on its own; the old hum was two bare sines at 55 and 82 Hz, felt more than heard
+  and inaudible on a phone, where its overtones now carry it at a tenth of the energy. The base beeps now and then,
+  a little tune of soft square beeps in a few patterns; its radio murmurs with far-off chatter in the static and
+  ends the call with a beep, as the Apollo crews' did; its aerial whirs round on a small purring motor, sometimes
+  turning back; the airlock clunks and hisses; once in a while a shooting star. Starfall's ambience is a little
+  softer than its old chord, the moon's a little louder to the ear; in the music they sit as before.
+
 ### Music and mix
 
 - **One shared space, and sounds can sit to one side.** Every sound can now be placed: `tone()`, `noise()` and a

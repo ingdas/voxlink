@@ -1,10 +1,11 @@
 // The ambience: each world's bed and its little events. Copied onto Audio (js/audio.js), so `this` is the game's Audio.
 // A bed is a few layers of soft stereo noise whose filters and levels move with the world's weather (wind that gusts
-// and dies down, howls that swell and sink, waves that break and wash back); the events are the world's creatures
-// and things heard now and then (birds of several kinds, a moo, a sheep, a hen, the windmill, the ice singing, an
-// owl, snow falling off a branch, gulls, a wreck's timbers, a bell buoy), each a single little voice placed a little
-// left or right. Worlds not yet redone keep the first bed (looped filtered noise with slow swells) and events (gulls,
-// beeps, shimmers, chimes).
+// and dies down, howls that swell and sink, waves that break and wash back), and sometimes soft tones (crystals
+// singing, the void's hum); the events are the world's creatures and things heard now and then (birds of several
+// kinds, a moo, a sheep, a hen, the windmill, the ice singing, an owl, snow falling off a branch, gulls, a wreck's
+// timbers, a bell buoy, stars twinkling, a shooting star, the moon base's beeps and radio), each a single little
+// voice placed a little left or right. Worlds not yet redone keep the first bed (looped filtered noise with slow
+// swells) and events (gulls, chimes).
 import { PENTA } from './audio-music.js';
 
 const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -84,6 +85,7 @@ function blow(a, B) {
   const now = a.ctx.currentTime;
   for (const m of B.moves) {
     if (now < m.at) continue;
+    if (m.fn) { m.at = now + m.fn(now); continue; } // a move of its own (a glow): returns the seconds to its next turn
     const gust = !m.gust && Math.random() < m.p;
     m.gust = gust;
     const x = gust ? rnd(...m.hi) : rnd(...m.lo), tau = (gust ? m.up : m.down) * rnd(0.7, 1.3);
@@ -92,19 +94,46 @@ function blow(a, B) {
   }
 }
 
-// One voice of an event, made of as few nodes as can be: an oscillator (a wave type, or a PeriodicWave of our own),
-// through an optional filter and a gain envelope into the ambience, placed with the core's send (a panner, and a send
-// into the world's reverb). f, env and cut (the filter's frequency) are lists of [seconds, value], ramped between
-// (exponentially for frequencies, linearly for the gain) or a number for a steady one; vib: [rate Hz, depth Hz];
-// pan: where it is (-1 … 1), or [from, to] for something passing by (a panner of its own). The levels are what is
-// heard after the pan (lifted: no √2 gain added). Dropped while the context isn't running, like tone().
+// A glow in a bed: a soft tone that swells in slowly, rings a while and fades away, then rests and comes back on
+// another note of `keys` (midi) on the other side (pan, then -pan). A second tone a little above it (`beat` Hz, at
+// half its level) makes it shimmer, as a glass does. No filter: two oscillators, two gains and a panner, which move
+// only while it is silent (it rests four time constants of its fading or more).
+function glow(a, B, keys, vol, pan, { after = 0, beat = [0.5, 1.4], on = [4, 8], off = [6, 10], up = [1.2, 2.2], down = [1, 1.5] } = {}) {
+  const c = a.ctx, o = c.createOscillator(), o2 = c.createOscillator(), h = c.createGain(), g = c.createGain();
+  h.gain.value = 0.5; g.gain.value = 0;
+  o.connect(g); o2.connect(h).connect(g);
+  const p = c.createStereoPanner?.();
+  (p ? g.connect(p) : g).connect(B.out);
+  o.start(); o2.start(); B.stop.push(o, o2);
+  let lit = false;
+  B.moves.push({ at: c.currentTime + after, fn(now) {
+    lit = !lit;
+    if (!lit) { g.gain.setTargetAtTime(0, now, rnd(...down)); return rnd(...off); }
+    const f = a.midi(keys[Math.floor(Math.random() * keys.length)]);
+    o.frequency.setValueAtTime(f, now); o2.frequency.setValueAtTime(f + rnd(...beat), now);
+    p?.pan.setValueAtTime(pan, now); pan = -pan;
+    g.gain.setTargetAtTime(vol * rnd(0.6, 1), now, rnd(...up));
+    return rnd(...on);
+  } });
+}
+
+// One voice of an event, made of as few nodes as can be: an oscillator (a wave type, or a PeriodicWave of our own;
+// 'noise' for the core's white noise, from a place of its own, which f leaves alone), through an optional filter
+// and a gain envelope into the ambience, placed with the core's send (a panner, and a send into the world's reverb).
+// f, env and cut (the filter's frequency) are lists of [seconds, value], ramped between (exponentially for
+// frequencies, linearly for the gain) or a number for a steady one; vib: [rate Hz, depth Hz] (not for noise); pan:
+// where it is (-1 … 1), or [from, to] for something passing by (a panner of its own). The levels are what is heard
+// after the pan (lifted: no √2 gain added). Dropped while the context isn't running, like tone().
 function voice(a, { wave = 'sine', f, env, cut, q = 0.7, ftype = 'lowpass', vib, pan = 0, verb = 0, at = 0 }) {
   const c = a.ctx; if (!c || c.state !== 'running') return;
   const t0 = c.currentTime + 0.02 + at, end = t0 + env[env.length - 1][0] + 0.03;
-  const o = c.createOscillator();
-  if (typeof wave === 'string') o.type = wave; else o.setPeriodicWave(wave);
-  ramps(o.frequency, t0, f, true);
-  const g = c.createGain(); ramps(g.gain, t0, env, false);
+  const o = wave === 'noise' ? c.createBufferSource() : c.createOscillator();
+  if (wave === 'noise') { o.buffer = a.noiseBuf; o.loop = true; } else {
+    if (typeof wave === 'string') o.type = wave; else o.setPeriodicWave(wave);
+    ramps(o.frequency, t0, f, true);
+  }
+  // silent until t0: a noise's first sample can come one sample before its envelope does
+  const g = c.createGain(); g.gain.value = 0; ramps(g.gain, t0, env, false);
   let n = o;
   if (cut) { const fl = c.createBiquadFilter(); fl.type = ftype; fl.Q.value = q; ramps(fl.frequency, t0, cut, true); n = n.connect(fl); }
   n = n.connect(g);
@@ -117,7 +146,8 @@ function voice(a, { wave = 'sine', f, env, cut, q = 0.7, ftype = 'lowpass', vib,
     const l = c.createOscillator(), d = c.createGain(); l.frequency.value = vib[0]; d.gain.value = vib[1];
     l.connect(d).connect(o.frequency); l.start(t0); l.stop(end);
   }
-  o.start(t0); o.stop(end);
+  if (wave === 'noise') o.start(t0, Math.random() * 2); else o.start(t0);
+  o.stop(end);
 }
 function ramps(p, t0, pts, exp) {
   if (typeof pts === 'number') { p.value = pts; return; }
@@ -376,6 +406,85 @@ function drip(a, pan, near = 1) {
   voice(a, { ...pings(L), pan, verb: 0.3 });
 }
 
+// --- the sky: Starfall (G major's pentatonic, as its music) and the moon (C major) ---
+
+const STAR = [86, 88, 91, 93, 95, 98, 100]; // D6 … E7
+const CHIME = [79, 81, 83, 86, 88, 91, 93]; // G5 … A6
+// a glass's ring: a sine with a little of its octave and twelfth, a touch of the fifth harmonic
+function glassWave(a) {
+  return (a.glassWave ||= a.ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, 0.05, 0.1, 0, 0.04])));
+}
+// a soft square, as a little speaker beeps (odd harmonics, falling fast)
+function beepWave(a) {
+  return (a.beepWave ||= a.ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, 0, 0.2, 0, 0.06])));
+}
+// a deep hum: a low note with enough of its overtones that a phone can suggest it
+function humWave(a) {
+  return (a.humWave ||= a.ctx.createPeriodicWave(new Float32Array(7), new Float32Array([0, 0.5, 0.8, 0.6, 0.35, 0.2, 0.1])));
+}
+
+// the stars twinkling: one to three tiny glints high up and far off in the big sky
+function twinkle(a, pan, near = 1) {
+  const L = []; let t = 0;
+  for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) {
+    const f = a.midi(STAR[Math.floor(Math.random() * STAR.length)]), d = rnd(0.15, 0.35);
+    L.push([t, d, f, f, 0.03 * near * rnd(0.6, 1)]); t += d + rnd(0, 0.25);
+  }
+  voice(a, { ...pings(L), pan, verb: 0.6 });
+}
+// the glowing shards that hang under the islets, touched by the air: a few soft glassy clinks, tumbling
+function shards(a, pan, near = 1) {
+  const L = []; let t = 0, k = Math.floor(Math.random() * CHIME.length);
+  for (let i = 0, n = 3 + Math.floor(Math.random() * 3); i < n; i++) {
+    k = Math.max(0, Math.min(CHIME.length - 1, k + (Math.random() < 0.6 ? -1 : 1) * (1 + Math.floor(Math.random() * 2))));
+    const f = a.midi(CHIME[k]), d = i < n - 1 ? rnd(0.18, 0.4) : 0.9;
+    L.push([t, d, f, f, 0.038 * near * rnd(0.6, 1)]); t += d;
+  }
+  voice(a, { wave: glassWave(a), ...pings(L), pan, verb: 0.5 });
+}
+// a shooting star streaking across the sky from one side to the other: a soft breathy swish falling as it goes, and
+// a few sparkles falling through the key in its wake
+function meteor(a, pan, near = 1) {
+  const d = rnd(1.1, 1.6), v = 0.04 * near, to = -pan * rnd(0.5, 0.9);
+  voice(a, { wave: 'noise', env: [[0, 0], [d * 0.3, v], [d * 0.6, v * 0.5], [d, 0]], cut: [[0, rnd(2600, 3200)], [d, rnd(600, 800)]], ftype: 'bandpass', q: 1.4, pan: [pan, to], verb: 0.35 });
+  const L = [], n = 3 + Math.floor(Math.random() * 3); let t = d * 0.3, k = Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++, k++) {
+    const f = a.midi(STAR[STAR.length - 1 - Math.min(STAR.length - 1, k)]), g = i < n - 1 ? rnd(0.08, 0.14) : 0.3;
+    L.push([t, g, f, f, 0.02 * near * (1 - i * 0.12)]); t += g;
+  }
+  voice(a, { ...pings(L), pan: [pan * 0.6, to], verb: 0.6 });
+}
+
+// the moon base's beeps: a little tune of two to four short soft beeps
+const BEEPS = [[[0, 84], [0.17, 84]], [[0, 76], [0.11, 79], [0.22, 84]], [[0, 91], [0.16, 84]], [[0, 81], [0.09, 81], [0.18, 81], [0.27, 88]], [[0, 88], [0.2, 86], [0.4, 84]]];
+function beeps(a, pan, near = 1) {
+  const L = [], v = 0.01 * near;
+  for (const [t, m] of BEEPS[Math.floor(Math.random() * BEEPS.length)]) { const f = a.midi(m); L.push([t, 0.07, [[0, f], [1, f]], v]); }
+  voice(a, { wave: beepWave(a), ...notes(L, 0.004), pan, verb: 0.3 });
+}
+// the base's radio: a murmur of far-off chatter in the static, and the beep that ends a call (a Quindar tone, as
+// the Apollo crews heard it)
+function radio(a, pan, near = 1) {
+  const d = rnd(0.8, 1.6), v = 0.024 * near, env = [[0, 0]];
+  for (let t = 0.03; t < d; t += rnd(0.05, 0.13)) env.push([t, v * rnd(0.25, 1)]);
+  env.push([d + 0.04, 0]);
+  voice(a, { wave: 'noise', env, cut: rnd(1100, 1500), ftype: 'bandpass', q: 1.8, pan, verb: 0.15 });
+  voice(a, { f: 2475, env: [[0, 0], [0.01, 0.0045 * near], [0.24, 0.0045 * near], [0.25, 0]], pan, verb: 0.2, at: d + 0.08 });
+}
+// the aerial on the base turning: a small motor whirring up, running and slowing, sometimes turning back after (a
+// soft triangle, its pitch shaken fast so it purrs like gears)
+function servo(a, pan, near = 1) {
+  const L = [], f = rnd(230, 290), v = 0.008 * near;
+  for (let t = 0, i = 0, n = Math.random() < 0.5 ? 1 : 2; i < n; i++) { const d = rnd(0.5, 0.9); L.push([t, d, [[0, f * 0.6], [0.2, f], [0.8, f * 1.05], [1, f * 0.7]], v]); t += d + rnd(0.3, 0.6); }
+  voice(a, { wave: 'triangle', ...notes(L, 0.06), vib: [rnd(36, 44), f * 0.03], pan, verb: 0.2 });
+}
+// the airlock cycling: a muffled clunk and a long hiss of air, falling as the pressure evens out
+function airlock(a, pan, near = 1) {
+  a.tone({ f: rnd(95, 115), f2: 50, dur: 0.22, vol: 0.018 * near, attack: 0.004, lin: true, out: a.amb, pan, verb: 0.3 });
+  const d = rnd(1.4, 2.2), v = 0.017 * near;
+  voice(a, { wave: 'noise', env: [[0, 0], [0.18, v], [d * 0.5, v * 0.6], [d, 0]], cut: [[0, 1600], [d, 450]], ftype: 'bandpass', q: 0.9, pan, verb: 0.25, at: 0.1 });
+}
+
 // ---------- the worlds ----------
 
 // Each redone world: its bed (layers and their weather) and its events: [weight, what, nearest, farthest, answer]
@@ -461,6 +570,34 @@ const WORLDS = {
     gap: [3, 7],
     events: [[2, hull, 1, 0.6], [1.5, gull, 1, 0.4, reply], [1, slosh, 1, 0.6], [0.6, bell, 0.8, 0.5], [0.6, drip, 1, 0.6]],
   },
+  // high above a sea of cloud at night: a slow, faint breath of air, and the crystals singing in it, a soft glassy
+  // note swelling in to one side and fading, then on the other, each time another note of the key, shimmering; the
+  // stars twinkling far off, the shards under the islets clinking, now and then a shooting star swishing across
+  starfall: {
+    bed(a, B) {
+      const air = layer(a, B, 'bandpass', 700, 0.5, 0.006);
+      weather(B, [[air.f, 450, 1000, 'log'], [air.g, 0.01, 0.04, 1.4]], { p: 0.35, up: 2, down: 3.5, hold: [2, 4], gap: [3, 7] });
+      glow(a, B, [79, 81, 83, 86, 88, 91, 93], 0.0085, side() * 0.5, { after: rnd(0.5, 3) });
+    },
+    gap: [1.5, 4],
+    events: [[3, twinkle, 1, 0.5], [1.2, shards, 1, 0.6], [0.6, meteor, 1, 0.6]],
+  },
+  // the void's hum: a deep A and the E above it, the E a hair sharp so their overtones throb slowly together, each
+  // breathing on its own (no noise: there is no air); the base beeping now and then, its radio murmuring and ending
+  // a call with a beep, its aerial whirring round, the airlock hissing; once in a while a shooting star
+  moon: {
+    bed(a, B) {
+      const c = a.ctx;
+      for (const [f, lo, hi] of [[55, 0.005, 0.013], [82.6, 0.0035, 0.009]]) {
+        const o = c.createOscillator(), g = c.createGain();
+        o.setPeriodicWave(humWave(a)); o.frequency.value = f;
+        o.connect(g).connect(B.out); o.start(); B.stop.push(o);
+        weather(B, [[g.gain, lo, hi, 1.2]], { p: 0.4, lo: [0.1, 0.5], up: 2.5, down: 4, hold: [2, 5], gap: [3, 8] });
+      }
+    },
+    gap: [3, 7],
+    events: [[2, beeps, 1, 0.6], [0.8, radio, 1, 0.6], [0.8, servo, 1, 0.6], [0.5, airlock, 0.9, 0.6], [0.4, meteor, 0.8, 0.5]],
+  },
 };
 
 export class Ambience {
@@ -498,21 +635,8 @@ export class Ambience {
         o.start(); stop.push(o);
       }
     };
-    if (w === 'moon') {
-      for (const f of [55, 82.5]) {
-        const o = c.createOscillator(); o.frequency.value = f; o.type = 'sine';
-        const g = c.createGain(); g.gain.value = 0.012;
-        o.connect(g).connect(out); o.start(); stop.push(o);
-      }
-    } else if (w === 'cliffs') { layer('highpass', 2400, 0.5, 0.02, 0.12, 0.012); layer('bandpass', 420, 1.0, 0.025, 0.05, 0.015); }
-    else if (w === 'starfall') {
-      for (const f of [880, 883.5, 1318.5]) {
-        const o = c.createOscillator(); o.frequency.value = f; o.type = 'sine';
-        const g = c.createGain(); g.gain.value = 0.0035;
-        o.connect(g).connect(out); o.start(); stop.push(o);
-      }
-      layer('bandpass', 1800, 0.8, 0.006, 0.05, 0.004);
-    } else if (w === 'storm') { layer('highpass', 2800, 0.5, 0.035, 0.2, 0.008); layer('bandpass', 320, 1.2, 0.04, 0.06, 0.025); }
+    if (w === 'cliffs') { layer('highpass', 2400, 0.5, 0.02, 0.12, 0.012); layer('bandpass', 420, 1.0, 0.025, 0.05, 0.015); }
+    else if (w === 'storm') { layer('highpass', 2800, 0.5, 0.035, 0.2, 0.008); layer('bandpass', 320, 1.2, 0.04, 0.06, 0.025); }
     else if (w === 'nexus') layer('bandpass', 760, 0.5, 0.014, 0.05, 0.008);
   }
 
@@ -547,17 +671,10 @@ export class Ambience {
       return;
     }
     const o = this.amb;
-    if (w === 'moon') {
-      // the base beeps now and then
-      for (let i = 0; i < 2; i++) this.tone({ f: 1760, type: 'sine', t: i * 0.16, dur: 0.06, vol: 0.008, out: o });
-      this.ambEventT = 7 + r() * 8;
-    } else if (w === 'cliffs') {
+    if (w === 'cliffs') {
       const f = 1400 + r() * 300;
       for (let i = 0; i < 2 + Math.floor(r() * 2); i++) this.tone({ f, f2: f * 0.7, type: 'triangle', t: i * 0.26, dur: 0.2, vol: 0.02, out: o });
       this.ambEventT = 6 + r() * 7;
-    } else if (w === 'starfall') {
-      this.tone({ f: this.midi(91 + PENTA[Math.floor(r() * 5)]), type: 'sine', dur: 1.2, vol: 0.015, attack: 0.05, wet: 0.8, out: o });
-      this.ambEventT = 2 + r() * 4;
     } else if (w === 'nexus') {
       // wind chimes: a few high notes tumbling together
       const n = 2 + Math.floor(r() * 3);
