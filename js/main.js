@@ -1128,6 +1128,7 @@ function playPrologue() {
 function showEnding() {
   ctx.cinema.finale(() => talk(ENDING, () => {
     $('ending-grid').innerHTML = thumbs.map((t, i) => `<img src="${t}" style="animation-delay:${i * 0.06}s" alt="">`).join('');
+    audio.figureGrid?.(thumbs.length, 0.06); // one phrase over the cascade
     $('ending-stars').innerHTML = t('ending.stars', { n: totalStars(), total: LEVELS.length * 3 });
     setBase('screen-ending');
   }));

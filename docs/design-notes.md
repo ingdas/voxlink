@@ -1451,6 +1451,13 @@ sake, and cheap enough for phones.
   fifth up. A new hat for Kubo (four times ever) gets, just before he says so, the soft pop of it landing on his
   head and a little music-box "ta-daa!".
 
+- **Waking up, and the ending's figures.** In the prologue, as your eyes peek open, blink and open on the morning
+  island, there is a breath of morning air and a low, sleepy note fading in, then, as they open, two notes rising a
+  third and a sixth above it in the music's key, like a yawn turning into a smile; very soft. On the ending screen
+  the fifty figures pop in one after another over three seconds; they get one gentle phrase rather than fifty
+  sounds: the links' soft pluck climbing the scale in a zigzag, a note for every four figures or so, onto a warm
+  chord as the last one lands.
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a

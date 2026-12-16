@@ -536,6 +536,30 @@ export class Sfx {
     osc(this, { f: this.midi(deg(r + 5)), t: 0.07, dur: 0.16, vol: 0.04 * g, attack: 0.004, out });
     fm(this, { f: this.midi(deg(r + 8)), t: 0.15, ratio: 3.5, index: 0.5, idur: 0.12, dur: 0.6, vol: 0.045 * g, attack: 0.004, out });
   }
+  // The prologue's wake-up, as your eyes peek open, blink and open on the morning island: very soft, a breath of
+  // morning air and a low note, sleepy as it fades in, then as they open two notes rising a third and a sixth above it
+  // in the music's key, like a yawn turning into a smile
+  wakeUp() {
+    const deg = linkScale(this.world), r = rootOf(deg), out = bus(this, { verb: 0.3 });
+    if (!out) return;
+    blow(this, { dur: 1.8, peak: 0.45, vol: 0.02, f0: 300, top: 900, end: 450, q: 1, out });
+    osc(this, { f: this.midi(deg(r)), dur: 1.3, vol: 0.022, attack: 0.18, out });
+    osc(this, { f: this.midi(deg(r + 2)), t: 0.6, dur: 1.1, vol: 0.018, attack: 0.06, out });
+    osc(this, { f: this.midi(deg(r + 4)), t: 0.78, dur: 1.4, vol: 0.016, attack: 0.06, out });
+  }
+  // The ending's grid of all the figures popping in one after another (n of them, gap seconds apart): one gentle
+  // phrase over the whole cascade rather than a sound each, the links' soft pluck climbing the music's scale in a
+  // zigzag, a note for every few figures, onto a warm chord as the last one lands (see landing)
+  figureGrid(n = 50, gap = 0.06) {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const span = Math.max(0.6, n * gap), land = span + 0.06, { ch, top, pent } = landing(this, c.currentTime + land);
+    const out = bus(this, { verb: 0.3 });
+    if (!out) return;
+    const at = pent.findIndex(n => n >= top), zig = [-6, -4, -5, -3, -4, -2, -3, -1, -2, 0, -1, 1], step = (span - 0.3) / (zig.length - 1);
+    run(this, zig.map((d, i) => [i * step, this.midi(pent[at + d] ?? top), 0.024 + i * 0.0015]).concat([[land, this.midi(top), 0.034]]),
+      { ratio: 3, index: 0.8, idur: 0.08, tail: 1.4, out });
+    ch.forEach((p, i) => osc(this, { f: this.midi(place(p, top - 12)), type: 'triangle', t: land + i * 0.02, dur: 2.4, vol: 0.021, attack: 0.03, out }));
+  }
   // A new hat for Kubo (at 25, 60, 100 and 150 stars), just before he says so: the soft pop of it landing on his head
   // and a little music-box "ta-daa!" up a fourth in the music's key
   newHat() {

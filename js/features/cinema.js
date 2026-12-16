@@ -787,6 +787,7 @@ function prologue(done) {
       [13.4, () => { bars('shut'); wake(); }],
       [13.55, () => fade('#000', 0, 0)],
       [14.0, () => bars('peek')],
+      [14.0, () => sfx(a => a.wakeUp?.())],
       [14.3, () => bars('shut')],
       [14.6, () => bars('open')],
     ],
