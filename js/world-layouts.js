@@ -1698,7 +1698,7 @@ function cove(W) {
     const plank = 0x8a5a3c, d = W.drng;
     // a ship lying over in the shallows, bow towards the open sea, half under water
     const M0 = new THREE.Matrix4().compose(new THREE.Vector3(wx, W.seaY - 0.55, wz), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.42, ry - Math.PI / 2, 0.07, 'YXZ')), new THREE.Vector3(1, 1, 1));
-    shipwreck(W, M0, { L: 9, wood: 0x8a5a3c, dark: 0x5c3a28, sail: 0xe9dfcf, big: true });
+    coveWreck(W, M0, { L: 9, wood: 0x8a5a3c, dark: 0x5c3a28, sail: 0xe9dfcf });
     // flotsam: planks, a barrel bobbing, a crate
     for (let k = 0; k < 6; k++) put(W, GEO.box(), k % 2 ? plank : 0x9a6b4f, wx + (rng() - 0.5) * bR, W.seaY + 0.05, wz + (rng() - 0.5) * bR * 1.5, { sx: 0.25, sy: 0.06, sz: 1 + rng(), ry: rng() * 3, kind: 'fx' });
     for (let k = 0; k < 2; k++) {
@@ -2129,6 +2129,245 @@ function rockStack(W, x, z, h) {
   }
   // the collider tower(W, x, z, 2.2, 2.2, h, …) gave it
   W.box(x - 1.18, 0, z - 1.18, x + 1.18, h, z + 1.18, { top: true, sound: 'stone' });
+}
+
+// The cove's old galleon, lying over in the shallows (M0 places its hull: bow +x, keel at y 0): a hull of
+// overlapping planks smooth along their length, its sides drawn in again above the widest point, its sheer line
+// sweeping up to a tall stern with a quarterdeck and a little to a forecastle at the bow; dark wales with an ochre
+// band between them pierced by gunports, some with their lids hanging open and a cannon run out; stove in amidships
+// on its upper side with the ribs and broken plank ends showing; weed dark along the waterline. A standing mainmast
+// with a crow's nest, its topmast snapped, shrouds with ratlines up to it, a torn sail billowing from its yard and a
+// lower yard hanging by one end; the foremast snapped with its top fallen over the bow, the mizzen a stump; gallery
+// windows lit across the stern, a lantern, a wheel, a hatch. Draws W.drng as shipwreck did (17 times); its shapes
+// come from a source of their own.
+function coveWreck(W, M0, { L = 9, wood = 0x8a5a3c, dark = 0x5c3a28, sail = 0xe9dfcf } = {}) {
+  const lo = W.quality === 'low', d = seeded(911), sm = x => smooth(clamp(x, 0, 1));
+  for (let k = 0; k < 17; k++) W.drng();
+  const B = L * 0.3, D = L * 0.2, N = lo ? 16 : 24, K = lo ? 6 : 8, A = Math.PI * 0.6, lap = 0.035;
+  const half = t => (t > 0 ? Math.pow(Math.max(0, 1 - Math.pow(t, 2.1)), 0.55) : 0.66 + 0.34 * (1 - t * t)) * B / 2;
+  const top = t => D * (1 + 0.2 * t * t + 0.5 * sm((-t - 0.4) / 0.16) + 0.14 * sm((t - 0.62) / 0.2));
+  const keel = t => (t > 0.55 ? D * 0.75 * Math.pow((t - 0.55) / 0.45, 1.6) : 0);
+  const deckY = t => top(t) - D * 0.12;
+  // a point of the skin at (t: stern -1 … bow 1, s: keel 0 … rail 1) on side sg; inner: the inside skin
+  const P = (t, s, sg, inner = false) => {
+    const a = s * A, w = Math.pow(Math.sin(a), 0.7), v = (1 - Math.cos(a)) / (1 - Math.cos(A)), y0 = keel(t);
+    return new THREE.Vector3(t * L / 2 * (inner ? 0.985 : 1), y0 + (top(t) - y0) * v + (inner ? 0.05 * (1 - s) : 0), sg * half(t) * w * (inner ? 0.9 : 1));
+  };
+  const C = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
+  const ochre = 0xa58050, deckWood = 0xa77a55, weed = new THREE.Color(0x3d5a3c);
+  // weed dark along the waterline and below it, whatever the part
+  const wet = (p, n, c) => { const k = sm((W.seaY + 0.3 - p.y) / 0.45); if (k > 0) c.lerp(weed, k * 0.75); };
+  const pos = [], nor = [], col = [], tN = new THREE.Vector3();
+  const tri = (a, b, c, na, nb, nc, cl) => {
+    for (const [p, n] of [[a, na], [b, nb], [c, nc]]) { pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); col.push(cl.r, cl.g, cl.b); }
+  };
+  const flat = (a, b, c, dd, cl) => { const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize(); tri(a, b, c, n, n, n, cl); tri(a, c, dd, n, n, n, cl); };
+  const h0 = Math.round(N * 0.42), hn = lo ? 3 : 5, hole = (i, j, sg) => sg > 0 && i >= h0 && i < h0 + hn && j >= 1 && j < K - 1 && !(i === h0 && j === 1);
+  const st = i => -1 + (2 * i) / N;
+  // the strakes: each a band of plank flat across and smooth along, its lower edge lapped out over the one below
+  const strakeCol = (j, i) => {
+    if (j === K - 4 || j === K - 2) return C(dark, 1.0 + d() * 0.06);
+    if (j === K - 3) return C(ochre, 0.92 + d() * 0.08);
+    return C(wood, [0.94, 1.0, 0.96, 1.03][j % 4] * (0.95 + d() * 0.08));
+  };
+  for (const sg of [-1, 1]) for (let j = 0; j < K; j++) {
+    const s0 = j / K, s1 = (j + 1) / K, sMid = (s0 + s1) / 2;
+    const edge = (i, s, out) => { const t = st(i), p = P(t, s, sg); if (out) p.z += sg * lap * Math.min(1, half(t) / 0.4); return p; };
+    const nrm = i => {
+      const along = P(st(Math.min(N, i + 1)), sMid, sg).sub(P(st(Math.max(0, i - 1)), sMid, sg));
+      const across = edge(i, s1, false).sub(edge(i, s0, j > 0));
+      return along.cross(across).normalize().multiplyScalar(sg);
+    };
+    let run = null;
+    for (let i = 0; i < N; i++) {
+      if ((i + j * 3) % 5 === 0 || !run) run = strakeCol(j, i);
+      if (hole(i, j, sg)) continue;
+      const a = edge(i, s0, j > 0), b = edge(i + 1, s0, j > 0), c = edge(i + 1, s1, false), e = edge(i, s1, false), na = nrm(i), nb = nrm(i + 1);
+      if (sg > 0) { tri(a, b, c, na, nb, nb, run); tri(a, c, e, na, nb, na, run); } else { tri(a, e, c, na, na, nb, run); tri(a, c, b, na, nb, nb, run); }
+      // the inside skin, darker
+      const a2 = P(st(i), s0, sg, true), b2 = P(st(i + 1), s0, sg, true), c2 = P(st(i + 1), s1, sg, true), e2 = P(st(i), s1, sg, true), ic = C(wood, j % 2 ? 0.66 : 0.6);
+      if (sg > 0) flat(a2, e2, c2, b2, ic); else flat(a2, b2, c2, e2, ic);
+    }
+  }
+  // the rail along the top, the stern board, the decks
+  for (const sg of [-1, 1]) for (let i = 0; i < N; i++) {
+    const a = P(st(i), 1, sg), b = P(st(i + 1), 1, sg), c = P(st(i + 1), 1, sg, true), e = P(st(i), 1, sg, true), rc = C(wood, 1.12);
+    if (sg > 0) flat(a, b, c, e, rc); else flat(a, e, c, b, rc);
+  }
+  for (let j = 0; j < K; j++) {
+    const s0 = j / K, s1 = (j + 1) / K, tc = C(j === K - 3 ? ochre : j === K - 4 || j === K - 2 ? dark : wood, j === K - 3 ? 0.86 : 0.8);
+    flat(P(-1, s0, -1), P(-1, s0, 1), P(-1, s1, 1), P(-1, s1, -1), tc);
+    flat(P(-1, s0, -1, true), P(-1, s1, -1, true), P(-1, s1, 1, true), P(-1, s0, 1, true), C(wood, 0.6));
+  }
+  for (let i = 0; i < N; i++) {
+    const t0 = st(i), t1 = st(i + 1), a = P(t0, 1, -1, true), b = P(t0, 1, 1, true), c = P(t1, 1, 1, true), e = P(t1, 1, -1, true);
+    a.y = b.y = deckY(t0); c.y = e.y = deckY(t1);
+    flat(a, b, c, e, C(deckWood, i % 2 ? 1.0 : 0.9));
+  }
+  const hull = new THREE.BufferGeometry();
+  hull.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  hull.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  hull.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  W.B.own(hull, 0xffffff, M0, 'solid', wet);
+
+  // parts in the hull's frame: p turned by Euler angles, q along a line from a to b
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  const p = (geo, color, x, y, z, { sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, kind = 'solid' } = {}) => {
+    m.compose(pv.set(x, y, z), q.setFromEuler(e3.set(rx, ry, rz, 'YXZ')), sc.set(sx, sy, sz)).premultiply(M0);
+    W.B.add(geo, color, m, kind, kind === 'solid' ? wet : null);
+  };
+  const line = (geo, color, a, b, r) => {
+    const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
+    m.compose(pv.addVectors(a, b).multiplyScalar(0.5), q.setFromUnitVectors(Y, dir.divideScalar(len)), sc.set(r, len, r)).premultiply(M0);
+    W.B.add(geo, color, m, 'solid', wet);
+  };
+  // the section's slope at s on side sg: up the skin (tau) and out of it (nu), in (y, z)
+  const frameAt = (t, s, sg) => {
+    const a = P(t, Math.max(0, s - 0.04), sg), b = P(t, Math.min(1, s + 0.04), sg), ty = b.y - a.y, tz = b.z - a.z, l = Math.hypot(ty, tz);
+    return { ty: ty / l, tz: tz / l, ny: -sg * tz / l, nz: sg * ty / l };
+  };
+  // ribs where the planks are gone, broken plank ends round the hole
+  for (let i = h0; i <= h0 + hn; i++) {
+    const t = st(i), segs = lo ? 3 : 5;
+    for (let k = 0; k < segs; k++) line(GEO.box(), dark, P(t, 0.06 + (k / segs) * 0.94, 1, true), P(t, 0.06 + ((k + 1) / segs) * 0.94, 1, true), 0.11);
+  }
+  if (!lo) for (let j = 1; j < K - 1; j++) for (const [i, dir] of [[h0, 1], [h0 + hn, -1]]) {
+    if (j === 1 && i === h0) continue;
+    const s = (j + 0.5) / K, t = st(i), len = 0.08 + d() * 0.26, f = frameAt(t, s, 1), a = P(t, s, 1);
+    p(GEO.box(), j === K - 3 ? shade(ochre, 0.9) : j === K - 4 || j === K - 2 ? dark : wood, a.x + dir * len / 2, a.y - f.ny * 0.02, a.z - f.nz * 0.02, { sx: len, sy: (0.5 + d() * 0.4) * (1 / K) * D * 1.5, sz: 0.06, rx: Math.atan2(f.tz, f.ty) });
+  }
+  // the gunports in the ochre band: dark, a frame, now and then a lid hanging open and a cannon run out
+  const sP = (K - 2.5) / K;
+  for (const sg of [-1, 1]) for (const t of [-0.4, -0.14, 0.12, 0.38]) {
+    if (sg > 0 && t > st(h0) - 0.1 && t < st(h0 + hn) + 0.05) continue;
+    const a = P(t, sP, sg), f = frameAt(t, sP, sg), rx = Math.atan2(f.tz, f.ty), ps = D * 0.19;
+    p(GEO.box(), 0x2a1f19, a.x, a.y + f.ny * 0.01, a.z + f.nz * 0.01, { sx: ps, sy: ps, sz: 0.06, rx });
+    p(GEO.box(), shade(dark, 0.9), a.x, a.y + f.ny * 0.02 + f.ty * ps * 0.56, a.z + f.nz * 0.02 + f.tz * ps * 0.56, { sx: ps * 1.24, sy: 0.05, sz: 0.06, rx });
+    p(GEO.box(), shade(dark, 0.9), a.x, a.y + f.ny * 0.02 - f.ty * ps * 0.56, a.z + f.nz * 0.02 - f.tz * ps * 0.56, { sx: ps * 1.24, sy: 0.05, sz: 0.06, rx });
+    if (lo) continue;
+    if (d() < 0.6) {
+      const th = 0.9 + d() * 0.5, dy = f.ty * Math.cos(th) + f.ny * Math.sin(th), dz = f.tz * Math.cos(th) + f.nz * Math.sin(th);
+      const hy = a.y + f.ty * ps / 2, hz = a.z + f.tz * ps / 2;
+      p(GEO.box(), C(dark, 1.05).getHex(), a.x, hy + dy * ps / 2, hz + dz * ps / 2, { sx: ps * 1.05, sy: ps, sz: 0.05, rx: Math.atan2(dz, dy) });
+    }
+    if (d() < 0.65) {
+      const rxn = Math.atan2(f.nz, f.ny);
+      p(GEO.taper(8, 0.75), 0x3b3d42, a.x, a.y + f.ny * 0.22, a.z + f.nz * 0.22, { sx: ps * 0.24, sy: 0.6, sz: ps * 0.24, rx: rxn });
+      p(GEO.cyl(8), 0x45474d, a.x, a.y + f.ny * 0.5, a.z + f.nz * 0.5, { sx: ps * 0.24, sy: 0.07, sz: ps * 0.24, rx: rxn });
+    }
+  }
+  // the quarterdeck: a bulkhead with a door where the deck steps up, a rail of balusters round it, gallery windows
+  // lit across the stern under a carved band, a lantern over them, the wheel
+  const tq = -0.5, xq = tq * L / 2, yq0 = deckY(-0.3), yq1 = deckY(-0.62), wq = half(tq) * 1.65;
+  p(GEO.bevel(0.04), shade(wood, 0.86), xq, (yq0 + yq1) / 2, 0, { sx: 0.12, sy: yq1 - yq0 + 0.1, sz: wq });
+  p(GEO.box(), 0x2e231c, xq + 0.07, yq0 + (yq1 - yq0) * 0.42, 0, { sx: 0.04, sy: (yq1 - yq0) * 0.8, sz: wq * 0.26 });
+  for (const sg of [-1, 1]) {
+    const ts = [];
+    for (let t = -0.98; t <= -0.54; t += lo ? 0.11 : 0.055) ts.push(t);
+    for (const t of ts) { const a = P(t, 1, sg, true); p(GEO.box(), shade(wood, 1.08), a.x, deckY(t) + 0.2 + 0.12, a.z * 0.98, { sx: 0.05, sy: 0.4, sz: 0.05 }); }
+    for (let k = 0; k < ts.length - 1; k++) {
+      const a = P(ts[k], 1, sg, true), b = P(ts[k + 1], 1, sg, true);
+      line(GEO.box(), shade(wood, 1.15), new THREE.Vector3(a.x - 0.03, deckY(ts[k]) + 0.54, a.z * 0.98), new THREE.Vector3(b.x + 0.03, deckY(ts[k + 1]) + 0.54, b.z * 0.98), 0.05);
+    }
+  }
+  const xs = -L / 2, yt = top(-1), ws = half(-1) * 2 * 0.86;
+  for (let k = 0; k < (lo ? 3 : 6); k++) p(GEO.box(), shade(wood, 1.08), xs + 0.04, deckY(-1) + 0.32, (k / ((lo ? 3 : 6) - 1) - 0.5) * ws, { sx: 0.05, sy: 0.4, sz: 0.05 });
+  p(GEO.box(), shade(wood, 1.15), xs + 0.04, deckY(-1) + 0.54, 0, { sx: 0.06, sy: 0.05, sz: ws + 0.05 });
+  p(GEO.bevel(0.03), shade(ochre, 0.92), xs - 0.03, yt - D * 0.16, 0, { sx: 0.08, sy: D * 0.12, sz: ws * 0.96 });
+  for (const zz of [-0.32, 0, 0.32]) {
+    p(GEO.box(), 0xf2cf6b, xs - 0.03, yt - D * 0.46, zz * ws, { sx: 0.04, sy: D * 0.26, sz: ws * 0.2, kind: 'glow' });
+    p(GEO.box(), dark, xs - 0.05, yt - D * 0.46, zz * ws, { sx: 0.03, sy: D * 0.3, sz: 0.04 });
+    p(GEO.box(), dark, xs - 0.05, yt - D * 0.46, zz * ws, { sx: 0.03, sy: 0.04, sz: ws * 0.22 });
+    p(GEO.box(), dark, xs - 0.06, yt - D * 0.6, zz * ws, { sx: 0.1, sy: 0.05, sz: ws * 0.26 });
+  }
+  p(GEO.cyl(6), dark, xs + 0.1, deckY(-1) + 0.75, 0, { sx: 0.035, sy: 0.5, sz: 0.035 });
+  p(GEO.box(), 0xf6d77a, xs + 0.1, deckY(-1) + 1.1, 0, { sx: 0.16, sy: 0.22, sz: 0.16, kind: 'glow' });
+  p(GEO.cone(4), dark, xs + 0.1, deckY(-1) + 1.28, 0, { sx: 0.15, sy: 0.14, sz: 0.15, ry: Math.PI / 4 });
+  const xw = -L * 0.36, yw = deckY(-0.72);
+  p(GEO.cyl(5), dark, xw, yw + D * 0.25, 0, { sx: 0.05, sy: D * 0.5, sz: 0.05 });
+  for (let k = 0; k < 4; k++) p(GEO.box(), shade(wood, 1.15), xw + 0.06, yw + D * 0.5, 0, { sx: 0.035, sy: D * 0.46, sz: 0.035, rx: (k * Math.PI) / 4 });
+  p(GEO.cyl(10), dark, xw + 0.06, yw + D * 0.5, 0, { sx: D * 0.17, sy: 0.05, sz: D * 0.17, rz: Math.PI / 2 });
+  // a hatch on the main deck
+  p(GEO.box(), dark, L * 0.22, deckY(0.44) + 0.04, 0, { sx: L * 0.1, sy: 0.1, sz: B * 0.36 });
+  for (let k = 0; k < 3; k++) p(GEO.box(), shade(wood, 0.8), L * 0.22, deckY(0.44) + 0.1, (k - 1) * B * 0.11, { sx: L * 0.1, sy: 0.03, sz: 0.04 });
+  // the mainmast, standing: its topmast snapped over the crow's nest, a yard with a torn sail, a lower yard hanging
+  // by one end, shrouds with ratlines up to it from both rails
+  const mx = L * 0.04, my = deckY(0.08), mh = L * 0.5, mr = L * 0.014 + 0.05, nest = my + mh * 0.8;
+  p(GEO.taper(8, 0.7), shade(wood, 1.1), mx, my + mh / 2, 0, { sx: mr, sy: mh, sz: mr });
+  p(GEO.taper(7, 0.8), shade(wood, 1.12), mx, nest + 0.55, 0, { sx: mr * 0.6, sy: 0.9, sz: mr * 0.6 });
+  p(GEO.cone(5), shade(wood, 1.2), mx + 0.02, nest + 1.05, 0, { sx: mr * 0.55, sy: 0.24, sz: mr * 0.55, rz: 0.5 });
+  p(GEO.taper(10, 1.3), shade(wood, 0.9), mx, nest, 0, { sx: mr * 2.8, sy: mr * 2.6, sz: mr * 2.8 });
+  p(GEO.cyl(10), dark, mx, nest + mr * 1.35, 0, { sx: mr * 3.7, sy: 0.07, sz: mr * 3.7 });
+  const yy = my + mh * 0.66, yl = B * 1.5;
+  p(GEO.cyl(6), dark, mx + mr, yy, 0, { sx: mr * 0.5, sy: yl, sz: mr * 0.5, rx: Math.PI / 2 });
+  for (const sg of [-1, 1]) p(GEO.cone(5), dark, mx + mr, yy, sg * (yl / 2 + 0.06), { sx: mr * 0.5, sy: 0.14, sz: mr * 0.5, rx: sg * Math.PI / 2 });
+  const sw = yl * 0.86, sh = mh * 0.42, nx = lo ? 5 : 9, ny = lo ? 4 : 7;
+  const cloth = clothGeo(sw, sh, 0.55, nx, ny, d);
+  p(cloth, sail, mx + mr * 1.6, yy - 0.04, 0, { ry: Math.PI / 2 });
+  cloth.dispose();
+  // (the lower yard: fallen from one end)
+  const ya = new THREE.Vector3(mx + mr, my + mh * 0.32, -yl * 0.45), yb = new THREE.Vector3(mx + mr * 1.2, deckY(0.08) + 0.15, yl * 0.32);
+  line(GEO.cyl(6), dark, ya, yb, mr * 0.45);
+  const rope = 0x4a3a2c, top0 = new THREE.Vector3(mx, nest - 0.1, 0);
+  for (const sg of [-1, 1]) {
+    const nS = lo ? 2 : 4, feet = [], tops = [];
+    for (let k = 0; k < nS; k++) {
+      const t = (mx / (L / 2)) - 0.12 + (k / (nS - 1)) * 0.24, a = P(t, 1, sg);
+      feet.push(new THREE.Vector3(a.x, a.y + 0.06, a.z + sg * 0.12)); tops.push(new THREE.Vector3(mx - 0.06 + k * 0.04, nest - 0.15, sg * mr * 0.9));
+      line(GEO.box(), rope, feet[k], tops[k], 0.028);
+    }
+    if (!lo) for (let f = 0.1; f < 0.86; f += 0.1) for (let k = 0; k < nS - 1; k++) {
+      line(GEO.box(), rope, feet[k].clone().lerp(tops[k], f), feet[k + 1].clone().lerp(tops[k + 1], f), 0.018);
+    }
+    // the stays fore and aft
+    line(GEO.box(), rope, top0, P(sg > 0 ? 0.98 : -0.9, 1, 0).setY(top(sg > 0 ? 0.98 : -0.9)), 0.022);
+  }
+  // the foremast snapped low, its top fallen over the bow into the water; the mizzen a stump; the bowsprit
+  const fx = L * 0.3, fy = deckY(0.6);
+  p(GEO.taper(7, 0.8), shade(wood, 1.1), fx, fy + 0.6, 0, { sx: mr * 0.85, sy: 1.2, sz: mr * 0.85 });
+  p(GEO.cone(5), shade(wood, 1.22), fx + 0.03, fy + 1.32, 0, { sx: mr * 0.75, sy: 0.3, sz: mr * 0.75, rz: -0.45 });
+  const fall = L * 0.42;
+  line(GEO.taper(7, 0.6), shade(wood, 1.1), new THREE.Vector3(fx + 0.2, fy + 1.0, 0.3), new THREE.Vector3(fx + fall * 0.45, fy - 1.4, B * 0.8 + fall * 0.32), mr * 0.6);
+  p(GEO.taper(7, 0.8), shade(wood, 1.1), -L * 0.3, deckY(-0.6) + 0.5, 0, { sx: mr * 0.7, sy: 1.0, sz: mr * 0.7 });
+  p(GEO.cone(5), shade(wood, 1.22), -L * 0.3, deckY(-0.6) + 1.1, 0, { sx: mr * 0.6, sy: 0.24, sz: mr * 0.6, rz: 0.5 });
+  p(GEO.taper(7, 0.5), shade(wood, 1.12), L * 0.56, top(1) + D * 0.1, 0, { sx: mr * 0.8, sy: L * 0.24, sz: mr * 0.8, rz: -Math.PI / 2 + 0.3 });
+  // the keel and stem, the rudder
+  p(GEO.box(), dark, -L * 0.06, -0.04, 0, { sx: L * 0.84, sy: 0.2, sz: 0.18 });
+  p(GEO.box(), dark, L * 0.455, D * 0.55, 0, { sx: L * 0.035, sy: D * 1.35, sz: 0.18, rz: -0.5 });
+  p(GEO.box(), shade(wood, 0.82), -L * 0.52, D * 0.5, 0, { sx: L * 0.05, sy: D * 1.0, sz: 0.1 });
+}
+// a sail hanging from its yard: w across, h down, bellying out by belly (+z) most at the middle, its foot torn ragged
+// and a rent near it, both sides; shades darken a little towards its foot. d: the random source for its tears.
+function clothGeo(w, h, belly, nx, ny, d) {
+  const foot = [], pos = [], nor = [], col = [];
+  for (let i = 0; i <= nx; i++) foot.push(1 - (i % 2 ? 0.08 + d() * 0.22 : d() * 0.1));
+  const rent = 1 + Math.floor(d() * (nx - 2));
+  const at = (i, j) => { const u = i / nx, v = (j / ny) * foot[i]; return [(u - 0.5) * w, -v * h, belly * Math.sin(Math.PI * u) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, v * 1.15)))]; };
+  const g = new THREE.BufferGeometry(), P = [], I = [], Cl = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { P.push(...at(i, j)); const k = 1 - 0.14 * (j / ny); Cl.push(k, k, k * 0.97); }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (i === rent && j === ny - 2) continue;
+    const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, e = c + 1;
+    I.push(a, c, b, b, c, e);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setIndex(I);
+  g.computeVertexNormals();
+  const f = g.toNonIndexed(), fp = f.attributes.position.array, fn = f.attributes.normal.array, ci = I;
+  for (let k = 0; k < fp.length; k += 9) {
+    for (const o of [0, 3, 6]) { pos.push(fp[k + o], fp[k + o + 1], fp[k + o + 2]); nor.push(fn[k + o], fn[k + o + 1], fn[k + o + 2]); }
+    for (const o of [0, 6, 3]) { pos.push(fp[k + o], fp[k + o + 1], fp[k + o + 2]); nor.push(-fn[k + o], -fn[k + o + 1], -fn[k + o + 2]); }
+  }
+  for (let k = 0; k < ci.length; k += 3) {
+    const tri = [ci[k], ci[k + 1], ci[k + 2]];
+    for (const v of tri) col.push(Cl[v * 3], Cl[v * 3 + 1], Cl[v * 3 + 2]);
+    for (const v of [tri[0], tri[2], tri[1]]) col.push(Cl[v * 3], Cl[v * 3 + 1], Cl[v * 3 + 2]);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return out;
 }
 
 // where the ways across the hub meet, in the middle of its plaza: a compass rose of stone inlaid a little proud of the

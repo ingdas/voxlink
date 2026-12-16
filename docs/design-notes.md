@@ -1025,3 +1025,13 @@ islands against the build before each change.
   spills over its edge in a soft fringe of darker green, and boulders lie fallen round the foot (`strataGeo`,
   `rockStack` in `js/world-layouts.js`). The top is as high and as wide as it was, so the clams still land you on it.
   Phones get fewer sides, no fringe and fewer boulders.
+- **The cove's galleon.** The old ship in the bay is a galleon now, where it was a boat's hull with a box on its
+  stern. Its planks overlap, each smooth along its length. Its sides draw in again above their widest point, and its
+  rail sweeps up to a tall stern with a quarterdeck, and a little at the bow. Dark wales run along it with a faded
+  ochre band between them, pierced by gunports; some have their lids hanging open and a cannon run out. It is stove
+  in amidships on its upper side, with the ribs and broken plank ends showing, and weed darkens it along the
+  waterline. The mainmast still stands, with its crow's nest and shrouds with ratlines up to it. A torn sail billows
+  from its yard, and a lower yard hangs by one end. The foremast is snapped, its top fallen over the bow, and the
+  mizzen is a stump. Under a carved band, lit gallery windows run across the stern, with a lantern over them
+  (`coveWreck`, `clothGeo` in `js/world-layouts.js`; the wreck landmark keeps `shipwreck`). Phones get fewer planks,
+  no cannons or ratlines and a coarser sail.
