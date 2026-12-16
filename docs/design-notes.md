@@ -781,6 +781,18 @@ islands against the build before each change.
   handle and water in it. The roof is a gable of rounded shingles in staggered rows (a few gone mossy near the
   eaves) on boards, with bargeboards, gable boards, a ridge cap and a knob at each end; the posts are bevelled and
   braced both ways. Phones get plain boards for shingles and no rope on the drum.
+- **The standing stones** (eight islands, from the Meadow Isles to the Eye of the Storm) are worn now: each stone
+  (`menhirGeo` in `js/world-kit.js`, shared by the ring, the trilithon and the altar) has rounded edges, sides that
+  waver in and out their own way, gently uneven faces, a domed or tilted top with a corner chipped off, and soft
+  shading. Their weathering is painted on (`weathered` in `js/world-moods.js`): the stone a shade lighter and darker
+  in broad patches and darker at the foot, pale lichen in faint patches where things grow, moss creeping up from the
+  grass (snow banked against their feet on the snowy islands), and moss or snow lying on top with a crisp, uneven
+  edge. Spirals are cut into the inner faces of two ring stones and both uprights (not in the ice circle; glowing,
+  on every stone, in the worlds of light, where the old box runes were); ivy (`ivyLeaf`) climbs one upright and
+  hangs from the lintel where grass grows. The altar is a chipped slab on two worn feet, with a stone bowl on it
+  (water, snow, or a glowing orb in the worlds of light, where a gem used to sit) and, where flowers grow, a little
+  posy tied with grass. Same heights, leans and
+  colliders. Phones get fewer rows, chamfered edges, coarser spirals and no ivy or posy.
 
 ### Places, Kubo, the sky and the sea
 

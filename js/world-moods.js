@@ -3,8 +3,8 @@
 // mushrooms, an ancient oak, a wreck…). A world's islands get its moods in campaign order, so no two match.
 // The layout calls W.landmark() before its trees and rocks, so they grow around the landmark.
 import * as THREE from 'three';
-import { GEO, bevelBox, wedgeGeo, torusGeo } from './world-kit.js';
-import { shade, mix, footTint, capTint, leafTint, capOf, stoneGeo, igloo as buildIgloo, shipwreck, barrel } from './world-props.js';
+import { GEO, bevelBox, wedgeGeo, torusGeo, menhirGeo, ivyLeaf, wave3, seeded, smoothNormals } from './world-kit.js';
+import { shade, mix, footTint, capTint, leafTint, capOf, igloo as buildIgloo, shipwreck, barrel } from './world-props.js';
 
 // tint: theme colour overrides; trees / rocks: multipliers on the layout's counts; fruit: colour of fruit in
 // round trees; o: options for the landmark
@@ -176,6 +176,30 @@ function shingleGeo() {
   return shingle;
 }
 const stoneOf = (W, o) => o.stone ?? W.T.rock;
+// a standing stone's weathering: its stone a shade lighter and darker in broad patches, darker at the foot, moss
+// creeping up from the grass (or snow banked against it), lichen in pale and rusty patches on its sides where
+// things grow, moss (or snow, or the ice's frost) lying on what faces up in an uneven edge
+function weathered(W, o, y0, moss = 1) {
+  const cap = capOf(W.T), step = W.T.step, ice = !!o.stone;
+  const top = new THREE.Color(ice ? shade(o.stone, 1.08) : cap.color);
+  const foot = new THREE.Color(step === 'snow' ? cap.color : mix(W.T.moss ?? W.T.tuft ?? cap.color, cap.color, 0.4));
+  const pale = new THREE.Color(0xdcdfba), rust = new THREE.Color(0xc9a77e);
+  const creep = step === 'grass' || step === 'snow', lichen = !ice && (step === 'grass' || step === 'stone');
+  return (p, n, c, box) => {
+    const up = p.y - y0;
+    c.multiplyScalar((1 + 0.07 * wave3(p.x * 1.7, p.y * 1.7, p.z * 1.7, 1)) * (0.8 + 0.2 * Math.min(1, Math.max(0, up) * 1.2)));
+    if (lichen && Math.abs(n.y) < 0.8) {
+      const l = wave3(p.x * 3.4, p.y * 3.4, p.z * 3.4, 2);
+      if (l > 0.45) c.lerp(wave3(p.x * 0.8, p.y * 0.8, p.z * 0.8, 3) > -0.45 ? pale : rust, Math.min(0.28, (l - 0.45) * 2));
+    }
+    if (creep) {
+      const m = 0.15 + 0.1 * wave3(p.x * 3.7, 0, p.z * 3.7, 4) - up;
+      if (m > 0) c.lerp(foot, Math.min(0.6, m / 0.08));
+    }
+    const from = cap.from + 0.12 + 0.16 * wave3(p.x * 4.1, p.y * 4.1, p.z * 4.1, 5);
+    if (n.y > from) c.lerp(top, Math.min(1, (n.y - from) / 0.1) * moss);
+  };
+}
 
 // ---------- landmarks ----------
 const BUILD = {
@@ -286,34 +310,123 @@ const BUILD = {
     L.box(0, 0, 1, 1, 0, 0.9, { sound: 'stone' });
   },
 
-  // a ring of standing stones, open towards the pedestal, with a trilithon at the back and an altar; each stone
-  // narrows towards its top and leans its own way, moss (or snow) on what faces up
+  // a ring of standing stones, open towards the pedestal, with a trilithon at the back and an altar. Each stone is
+  // worn smooth at its edges and a little uneven on its faces, narrows towards its top and leans its own way, a
+  // corner of its top chipped off; its stone goes a shade lighter and darker in broad patches, darker at the foot,
+  // lichen in pale and rusty patches on its sides, moss (or snow) lying on what faces up in an uneven edge and
+  // creeping up from the grass. Spirals are carved into the inner faces of a few (glowing on every one in the
+  // worlds of light); ivy climbs one upright and hangs from the lintel where grass grows. The altar is a chipped
+  // slab on two worn feet with a stone bowl on it (water, snow or a glowing orb) and, where flowers grow, a posy
   stones(W, L, o) {
     const st = stoneOf(W, o), dark = new THREE.Color(st).multiplyScalar(0.85).getHex(), cap = capOf(W.T), d = W.drng;
-    const tint = capTint(o.stone ? shade(st, 1.08) : cap.color, cap.from + 0.12, 0.82);
+    const low = W.quality === 'low', step = W.T.step, green = step === 'grass', snow = step === 'snow';
+    const e = seeded(((W.seed | 0) * 7919) ^ (Math.round(L.x * 97) * 131) ^ Math.round(L.z * 89) ^ 0x5717);
+    const tint = weathered(W, o, L.y), rockTint = capTint(o.stone ? shade(st, 1.08) : cap.color, cap.from + 0.12, 0.82);
+    const groove = (c) => shade(c, 0.6);
+    // a spiral cut into a face of stone M (placed like it), centre (cx, cy) on the plain face, s: which face
+    const spiral = (M, c, s, cx, cy, R, turns, dir, at) => {
+      const n = low ? 24 : 56, pts = [];
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, th = t * turns * Math.PI * 2, rr = R * (0.1 + 0.9 * t);
+        const { p, n: out } = M.at(cx + dir * rr * Math.cos(th), cy + rr * Math.sin(th), s);
+        pts.push(p.addScaledVector(out, 0.004));
+      }
+      L.own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), low ? 30 : 52, low ? 0.024 : 0.021, 3, false),
+        o.glow ?? groove(c), at[0], at[1], at[2], { ...at[3], kind: o.glow ? 'glow' : 'solid' });
+    };
+    const keep = [];
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
       if (k === 0) continue; // the gap faces the pedestal (+z)
       const lx = Math.sin(a) * 2.6, lz = Math.cos(a) * 2.6;
       if (k === 4) continue; // the trilithon stands there
       const h = 1.5 + W.rng() * 0.8, rz = (W.rng() - 0.5) * 0.12;
-      L.own(stoneGeo(0.76, h, 0.5, { top: 0.64 + d() * 0.2, lean: (d() - 0.5) * 0.1, skew: (d() - 0.5) * 0.35 }), k % 2 ? st : dark, lx, -0.04, lz, { ry: a, rz, tint });
-      // runes down its inner face
-      if (o.glow) for (const [t, w, hh] of [[0.36, 0.13, 0.05], [0.47, 0.05, 0.13], [0.6, 0.13, 0.05], [0.7, 0.06, 0.06]]) L.p(GEO.box(), o.glow, lx - Math.sin(a) * 0.24 * (1 - t * 0.3), h * t, lz - Math.cos(a) * 0.24 * (1 - t * 0.3), { sx: w, sy: hh, sz: 0.03, ry: a, kind: 'glow' });
-      if (d() < 0.7) { const ra = d() * 6.283; L.p(GEO.rock(), dark, lx + Math.sin(ra) * 0.6, 0.08, lz + Math.cos(ra) * 0.6, { sx: 0.22, sy: 0.14, sz: 0.18, ry: d() * 6, tint }); }
+      const c = k % 2 ? st : dark;
+      const M = menhirGeo(0.76, h, 0.5, k * 31 + (W.seed | 0), { top: 0.64 + d() * 0.2, lean: (d() - 0.5) * 0.1, tilt: (d() - 0.5) * 0.27, dome: 0.05 + e() * 0.06, chips: 1 + Math.floor(e() * 2), low });
+      const at = [lx, -0.04, lz, { ry: a, rz }];
+      L.own(M.geo, c, lx, -0.04, lz, { ry: a, rz, tint });
+      // a spiral down its inner face (glowing, in the worlds of light, on every stone)
+      if (o.glow || ((k === 3 || k === 5) && !o.stone)) spiral(M, c, -1, (e() - 0.5) * 0.08, h * (0.48 + e() * 0.12), 0.12 + e() * 0.05, 1.8 + e() * 0.9, k < 4 ? 1 : -1, at);
+      if (d() < 0.7) { const ra = d() * 6.283; L.p(GEO.rock(), dark, lx + Math.sin(ra) * 0.6, 0.08, lz + Math.cos(ra) * 0.6, { sx: 0.22, sy: 0.14, sz: 0.18, ry: d() * 6, tint: rockTint }); }
+      keep.push([lx, lz, a]);
       L.skirt(lx, lz, 0.55);
       L.box(lx, lz, 0.4, 0.4, 0, h, { sound: 'stone' });
     }
+    // moss in cushions round their feet
+    if (!low && green) for (const [lx, lz, a] of keep) for (let i = 0; i < 2; i++) {
+      const b = a + (e() - 0.5) * 2.4, r = 0.42 + e() * 0.14;
+      L.p(GEO.bead(), shade(cap.color, 0.8 + e() * 0.12), lx + Math.sin(b) * r, 0.0, lz + Math.cos(b) * r, { sx: 0.13 + e() * 0.08, sy: 0.05 + e() * 0.03, sz: 0.1 + e() * 0.05, ry: b });
+    }
+    // the trilithon: two uprights and a lintel
+    const ups = [];
     for (const s of [-1, 1]) {
-      L.own(stoneGeo(0.64, 2.64, 0.54, { top: 0.86, lean: -s * 0.02 }), st, s * 0.75, -0.04, -2.6, { tint });
+      const M = menhirGeo(0.64, 2.64, 0.54, 211 + s * 7 + (W.seed | 0), { top: 0.86, lean: -s * 0.02, dome: 0.02, chips: 1, low });
+      ups.push(M);
+      L.own(M.geo, st, s * 0.75, -0.04, -2.6, { tint });
+      if (o.glow || !o.stone) spiral(M, st, 1, 0, 1.2 + e() * 0.15, 0.15, 2.1 + e() * 0.5, s, [s * 0.75, -0.04, -2.6, {}]);
       L.skirt(s * 0.75, -2.6, 0.5);
       L.box(s * 0.75, -2.6, 0.32, 0.3, 0, 2.6, { sound: 'stone' });
     }
-    L.own(stoneGeo(2.5, 0.42, 0.66, { top: 0.93, skew: 0.02 }), dark, 0, 2.58, -2.6, { tint });
-    // the altar: a slab on two feet
-    for (const s of [-1, 1]) L.block(st, s * 0.42, 0.14, 0, 0.3, 0.28, 0.62, { b: 0.04 });
-    L.block(dark, 0, 0.36, 0, 1.36, 0.16, 0.84, { b: 0.04, tint: footTint(0.92, 1.03) });
-    if (o.glow) L.p(GEO.ico(), o.glow, 0, 0.62, 0, { sx: 0.2, sy: 0.2, sz: 0.2, kind: 'glow' });
+    const lin = menhirGeo(2.5, 0.42, 0.66, 223 + (W.seed | 0), { top: 0.95, tilt: 0.04, dome: 0.03, r: 0.07, chips: 2, low, bottom: true });
+    L.own(lin.geo, dark, 0, 2.58, -2.6, { tint });
+    // ivy: up the left upright and hanging from the lintel, where grass grows (not in the worlds of light)
+    if (green && !low && !o.glow) {
+      const ivy = mix(W.T.tuft ?? 0x5a9a4a, 0x1c4a30, 0.6);
+      const leaf = (p, n, rz, sc) => {
+        const ry = Math.atan2(n.x, n.z);
+        L.p(ivyLeaf(), shade(ivy, 0.82 + e() * 0.36), p.x, p.y, p.z, { sx: sc, sy: sc, sz: sc, ry, rx: -0.2 + (e() - 0.5) * 0.6, rz });
+      };
+      const M = ups[0];
+      const vine = [];
+      for (let y = 0.05; y < 2.5; y += 0.11) {
+        const x = 0.06 * Math.sin(y * 3.3 + 0.6) - 0.06;
+        const { p, n } = M.at(x, y, 1);
+        p.addScaledVector(n, 0.012).add(new THREE.Vector3(-0.75, -0.04, -2.6));
+        vine.push(p.clone());
+        if (y < 0.25) continue;
+        const side = Math.round(y / 0.11) % 2 ? 1 : -1;
+        leaf(p.clone().add(new THREE.Vector3(side * 0.05, 0, 0.01)), n, side * (1.9 + e() * 0.6), 0.1 + e() * 0.05);
+      }
+      L.own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vine), 40, 0.012, 3, false), shade(ivy, 0.7), 0, 0, 0, { kind: 'fx' });
+      for (const [x, len] of [[-1.02, 0.55], [-0.7, 0.22], [0.9, 0.38]]) {
+        const pts = [];
+        for (let t = 0; t <= len + 0.42; t += 0.07) {
+          const y = 0.42 - t, { p, n } = lin.at(x + 0.03 * Math.sin(t * 6), Math.max(y, 0), 1);
+          if (y < 0) p.y += y;
+          p.addScaledVector(n, 0.015 + Math.max(0, -y) * 0.08).add(new THREE.Vector3(0, 2.58, -2.6));
+          pts.push(p.clone());
+          if (t > 0.05) { const sd = Math.round(t / 0.07) % 2 ? 1 : -1; leaf(p.clone().add(new THREE.Vector3(sd * 0.035, 0, 0)), n, Math.PI + sd * (0.8 + e() * 0.5), 0.1 + e() * 0.04); }
+        }
+        L.own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.01, 3, false), shade(ivy, 0.7), 0, 0, 0, { kind: 'fx' });
+      }
+    }
+    // the altar: a chipped slab on two worn feet, a stone bowl on it
+    for (const s of [-1, 1]) {
+      const M = menhirGeo(0.3, 0.3, 0.62, 241 + s + (W.seed | 0), { top: 0.94, r: 0.05, dome: 0, bump: 0.01, chips: 0, low });
+      L.own(M.geo, st, s * 0.42, 0, 0, { tint });
+    }
+    const slabTint = weathered(W, o, L.y, 0.4);
+    const slab = menhirGeo(1.36, 0.16, 0.84, 251 + (W.seed | 0), { top: 0.98, r: 0.05, dome: 0, bump: 0.008, chips: 2, low, bottom: true, rows: 0.3 });
+    L.own(slab.geo, dark, 0, 0.28, 0, { tint: slabTint });
+    const bowl = new THREE.LatheGeometry([[0, 0], [0.1, 0], [0.135, 0.025], [0.15, 0.08], [0.128, 0.085], [0.11, 0.045], [0, 0.035]].map(([x, y]) => new THREE.Vector2(x, y)), low ? 8 : 14);
+    L.own(smoothNormals(bowl, 50), shade(st, 0.92), -0.3, 0.435, 0.08, { tint: footTint(0.8, 1.05) });
+    if (o.glow) L.p(GEO.ball(1), o.glow, -0.3, 0.57, 0.08, { sx: 0.12, sy: 0.12, sz: 0.12, kind: 'glow' });
+    else if (snow) L.p(GEO.bead(), cap.color, -0.3, 0.5, 0.08, { sx: 0.12, sy: 0.05, sz: 0.12 });
+    else L.own(new THREE.CircleGeometry(0.115, 12).rotateX(-Math.PI / 2), 0x3f86b0, -0.3, 0.505, 0.08, { kind: 'fx' });
+    // a posy of flowers laid on it, tied with a ribbon of grass
+    if (green && !low && W.T.flowers?.length) {
+      const tx = 0.1, tz = 0.02;
+      for (let i = 0; i < 3; i++) {
+        const fa = -0.25 + (i - 1) * 0.42, fc = W.T.flowers[i % W.T.flowers.length], len = 0.26 + (i === 1 ? 0.04 : 0);
+        const ex = tx + Math.cos(fa) * len, ez = tz - Math.sin(fa) * len;
+        L.p(GEO.cyl(4), 0x4f8a3a, tx + Math.cos(fa) * len * 0.42, 0.458, tz - Math.sin(fa) * len * 0.42, { sx: 0.011, sy: len, sz: 0.011, rz: Math.PI / 2, ry: fa });
+        const r0 = e() * 6.283;
+        for (let j = 0; j < 5; j++) { const b = r0 + (j / 5) * Math.PI * 2; L.p(GEO.bead(), shade(fc, 0.94 + e() * 0.12), ex + Math.sin(b) * 0.032, 0.47, ez + Math.cos(b) * 0.032, { sx: 0.02, sy: 0.009, sz: 0.032, ry: b }); }
+        L.p(GEO.bead(), 0xffe066, ex, 0.478, ez, { sx: 0.018, sy: 0.012, sz: 0.018 });
+        L.p(ivyLeaf(), 0x4f8a3a, tx + Math.cos(fa) * len * 0.6, 0.462, tz - Math.sin(fa) * len * 0.6, { sx: 0.06, sy: 0.06, sz: 0.06, rx: -Math.PI / 2, rz: fa - Math.PI / 2 + (i - 1) * 0.6 });
+      }
+      L.p(GEO.cyl(6), 0xd9c49a, tx + 0.05, 0.458, tz, { sx: 0.022, sy: 0.035, sz: 0.022, rz: Math.PI / 2, ry: -0.25 });
+    }
     L.box(0, 0, 0.6, 0.6, 0, 0.44, { top: true, sound: 'stone' });
   },
 

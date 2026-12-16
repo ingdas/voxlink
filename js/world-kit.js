@@ -593,6 +593,126 @@ export class Lumps {
 
 // ---------- second pass helpers: worlds and landmarks ----------
 
+// gentle waves over space, between -1 and 1, a set of their own for each s: broad bumps in a stone's skin, patches
+// of lichen and moss
+export function wave3(x, y, z, s = 0) {
+  const a = s * 1.7 + 0.3, b = s * 2.3 + 1.1, c = s * 0.9 + 2.2;
+  return 0.45 * Math.sin(x * 1.9 + a + Math.sin(z * 1.3 + b)) * Math.cos(y * 1.6 + c)
+    + 0.35 * Math.sin((y + z) * 2.7 + b * 1.4 + Math.sin(x * 2.1 + c))
+    + 0.2 * Math.sin((x - y) * 4.3 + c * 2.1 + z * 3.1);
+}
+
+// an ivy leaf: three pointed lobes, its stalk at the origin and its tip a unit up (+y), facing +z, a little cupped;
+// seen from both sides. Cached.
+let ivy = null;
+export function ivyLeaf() {
+  if (ivy) return ivy;
+  const sh = new THREE.Shape(), pts = [[0, 0.1], [-0.26, 0], [-0.52, 0.2], [-0.36, 0.44], [-0.18, 0.5], [0, 0.98], [0.18, 0.5], [0.36, 0.44], [0.52, 0.2], [0.26, 0]];
+  sh.moveTo(...pts[0]);
+  for (const q of pts.slice(1)) sh.lineTo(...q);
+  const g = new THREE.ShapeGeometry(sh).toNonIndexed(), pa = g.attributes.position;
+  for (let i = 0; i < pa.count; i++) pa.setZ(i, -0.18 * pa.getX(i) ** 2);
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  const n = pa.count, P = new Float32Array(n * 6), N = new Float32Array(n * 6), na = g.attributes.normal;
+  for (let i = 0; i < n; i++) {
+    P.set([pa.getX(i), pa.getY(i), pa.getZ(i)], i * 3); N.set([na.getX(i), na.getY(i), na.getZ(i)], i * 3);
+    // (the back: each triangle turned round)
+    const j = i - (i % 3) + [0, 2, 1][i % 3];
+    P.set([pa.getX(j), pa.getY(j), pa.getZ(j) - 0.004], (n + i) * 3); N.set([-na.getX(j), -na.getY(j), -na.getZ(j)], (n + i) * 3);
+  }
+  g.dispose();
+  ivy = new THREE.BufferGeometry();
+  ivy.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  ivy.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  ivy.userData.shared = true;
+  return ivy;
+}
+
+// A standing stone, worn by the weather: a block w × h × d standing on y = 0, its edges rounded (radius r), narrowing
+// to `top` of its width at the top and leaning `lean` (sideways, as a share of h), its top domed by `dome` and
+// tilted by `tilt` (metres from side to side), its sides wavering in and out by up to `waver` of its width (each
+// side its own way), its faces gently uneven by `bump`, a corner or two of its top
+// chipped off in flat cuts (`chips`), each stone its own by `seed`. Smooth-shaded. at(x, y, s) gives where the
+// plain block's point (x, y) on its +z face (s = 1) or -z face (s = -1) lands on the stone and the way out of it
+// there (carvings and ivy follow the stone's skin). low: fewer rows, the edges chamfered rather than rounded.
+// Returns { geo, at }; geo is the caller's to free (Batch.own does).
+export function menhirGeo(w, h, d, seed = 0, { top = 0.75, lean = 0, r = 0.08, bump = 0.02, dome = 0.08, tilt = 0, waver = 0.07, chips = 2, low = false, bottom = false, rows = 0.26 } = {}) {
+  r = Math.min(r, w * 0.3, d * 0.3, h * 0.45);
+  const hx = w / 2, hz = d / 2, rnd = seeded(seed * 977 + 13), step = low ? rows * 2 : rows, s0 = seed % 7;
+  const lines = (lo, hi, rl, rh) => {
+    const a = rl ? lo + r : lo, b = rh ? hi - r : hi, out = [];
+    if (rl) { out.push(lo); if (!low) out.push(lo + r * 0.5); }
+    const n = Math.max(1, Math.round((b - a) / step));
+    for (let i = 0; i <= n; i++) out.push(a + ((b - a) * i) / n);
+    if (rh) { if (!low) out.push(hi - r * 0.5); out.push(hi); }
+    return out;
+  };
+  const X = lines(-hx, hx, true, true), Y = lines(0, h, false, true), Z = lines(-hz, hz, true, true);
+  const sides = [0, 1, 2, 3].map(() => [(rnd() - 0.3) * waver, 1.6 + rnd() * 1.6, rnd() * 6.283]);
+  const side = ([a, f, ph], t) => 1 + a * Math.sin(t * f + ph) * Math.min(1, t * 4);
+  // the chips: flat cuts across corners of the top, each a little way in from the corner's furthest reach
+  const cuts = [];
+  for (let i = 0; i < chips; i++) {
+    const sx = rnd() < 0.5 ? -1 : 1, sz = rnd() < 0.5 ? -1 : 1;
+    const n = new THREE.Vector3(sx * (0.45 + rnd() * 0.3), 0.55 + rnd() * 0.3, sz * (0.3 + rnd() * 0.4)).normalize();
+    cuts.push({ n, k: 0, depth: Math.min(w, d) * (0.1 + rnd() * 0.12) });
+  }
+  const v = new THREE.Vector3();
+  const place = (px, py, pz, out, cut = true) => {
+    const ix = Math.max(-hx + r, Math.min(hx - r, px)), iy = Math.min(py, h - r), iz = Math.max(-hz + r, Math.min(hz - r, pz));
+    let dx = px - ix, dy = py - iy, dz = pz - iz;
+    const l = Math.hypot(dx, dy, dz);
+    if (l > 1e-6) { dx /= l; dy /= l; dz /= l; } else { dx = 0; dy = -1; dz = 0; }
+    const b = py > 1e-4 ? bump * wave3(px * 2.4, py * 2.4, pz * 2.4, s0) : 0;
+    let x = ix + dx * (l > 1e-6 ? r : 0) + dx * b, y = iy + dy * (l > 1e-6 ? r : 0) + dy * b, z = iz + dz * (l > 1e-6 ? r : 0) + dz * b;
+    const kt = Math.max(0, Math.min(1, (py - h * 0.5) / (h * 0.5))), ks = kt * kt * (3 - 2 * kt);
+    y += ks * (dome * (1 - 0.8 * (px / hx) ** 2) * (1 - 0.6 * (pz / hz) ** 2) + (tilt * px) / w);
+    const f = py / h;
+    x = x * (1 + (top - 1) * f) * side(sides[x < 0 ? 0 : 1], f) + lean * f * h;
+    z = z * (1 + (top - 1) * 0.6 * f) * side(sides[z < 0 ? 2 : 3], f);
+    out.set(x, y, z);
+    if (cut) for (const c of cuts) { const t = out.dot(c.n) - c.k; if (t > 0) out.addScaledVector(c.n, -t); }
+    return out;
+  };
+  // each cut sits `depth` in from the furthest its corner reaches
+  for (const c of cuts) {
+    let m = -Infinity;
+    for (const x of X) for (const z of Z) m = Math.max(m, place(x, h, z, v, false).dot(c.n));
+    c.k = m - c.depth;
+  }
+  const pos = [], A = [];
+  // one face: a grid over axes u, v (their lines U, V) at fixed w = at; `out` the way out of it
+  const face = (U, V, map, out) => {
+    const grid = U.map((uu) => V.map((vv) => place(...map(uu, vv), new THREE.Vector3())));
+    for (let i = 0; i < U.length - 1; i++) for (let j = 0; j < V.length - 1; j++) {
+      const a = grid[i][j], b = grid[i + 1][j], c = grid[i + 1][j + 1], e = grid[i][j + 1];
+      const [ua, va, wa] = map(U[i], V[j]), [ub, vb, wb] = map(U[i + 1], V[j]), [uc, vc, wc] = map(U[i], V[j + 1]);
+      // (the winding that faces out)
+      const n = new THREE.Vector3(ub - ua, vb - va, wb - wa).cross(new THREE.Vector3(uc - ua, vc - va, wc - wa));
+      if (n.dot(out) > 0) A.push(a, b, c, a, c, e); else A.push(a, c, b, a, e, c);
+    }
+  };
+  face(X, Y, (x, y) => [x, y, hz], new THREE.Vector3(0, 0, 1));
+  face(X, Y, (x, y) => [x, y, -hz], new THREE.Vector3(0, 0, -1));
+  face(Z, Y, (z, y) => [hx, y, z], new THREE.Vector3(1, 0, 0));
+  face(Z, Y, (z, y) => [-hx, y, z], new THREE.Vector3(-1, 0, 0));
+  face(X, Z, (x, z) => [x, h, z], new THREE.Vector3(0, 1, 0));
+  if (bottom) face(X, Z, (x, z) => [x, 0, z], new THREE.Vector3(0, -1, 0));
+  for (const q of A) pos.push(q.x, q.y, q.z);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  smoothNormals(g, 42);
+  const q1 = new THREE.Vector3(), q2 = new THREE.Vector3();
+  const at = (x, y, s = 1) => {
+    const p = place(x, y, s * hz, new THREE.Vector3());
+    place(x + 0.01, y, s * hz, q1).sub(p); place(x, y + 0.01, s * hz, q2).sub(p);
+    const n = q1.cross(q2).normalize().multiplyScalar(s);
+    return { p, n: n.clone() };
+  };
+  return { geo: g, at };
+}
+
 
 // ---------- second pass helpers: places, Kubo and the sky ----------
 
