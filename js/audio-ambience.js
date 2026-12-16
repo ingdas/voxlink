@@ -1,9 +1,9 @@
 // The ambience: each world's bed and its little events. Copied onto Audio (js/audio.js), so `this` is the game's Audio.
 // A bed is a few layers of soft stereo noise whose filters and levels move with the world's weather (wind that gusts
-// and dies down); the events are the world's creatures and things heard now and then (birds of several kinds, a moo,
-// a sheep, a hen, the windmill), each a single little voice placed a little left or right.
-// Worlds not yet redone keep the first bed (looped filtered noise with slow swells) and events (an owl, creaks and
-// gulls, beeps, shimmers, chimes).
+// and dies down, howls that swell and sink); the events are the world's creatures and things heard now and then
+// (birds of several kinds, a moo, a sheep, a hen, the windmill, the ice singing, an owl, snow falling off a branch),
+// each a single little voice placed a little left or right. Worlds not yet redone keep the first bed (looped
+// filtered noise with slow swells) and events (creaks and gulls, beeps, shimmers, chimes).
 import { PENTA } from './audio-music.js';
 
 const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -40,14 +40,17 @@ function bedNoise(a) {
 }
 
 // one bed layer: the noise (from its own place in the loop) through a filter and a gain into the bed; returns the
-// knobs its weather turns
-function layer(a, B, type, freq, q, vol) {
-  const c = a.ctx;
-  const s = c.createBufferSource(); s.buffer = bedNoise(a); s.loop = true;
+// knobs its weather turns. With a pan it is a narrow band from one place instead (a howl): the core's mono noise
+// (in a narrow band white and pink sound alike), placed by a panner, at half a stereo layer's cost.
+function layer(a, B, type, freq, q, vol, pan) {
+  const c = a.ctx, mono = pan !== undefined;
+  const s = c.createBufferSource(); s.buffer = mono ? a.noiseBuf : bedNoise(a); s.loop = true;
   const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
   const g = c.createGain(); g.gain.value = vol;
-  s.connect(f).connect(g).connect(B.out);
-  s.start(c.currentTime, Math.random() * 4);
+  let n = s.connect(f).connect(g);
+  if (mono && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; n = n.connect(p); }
+  n.connect(B.out);
+  s.start(c.currentTime, Math.random() * (mono ? 2 : 4));
   B.stop.push(s);
   return { f: f.frequency, g: g.gain };
 }
@@ -118,6 +121,17 @@ function notes(list, att = 0.006) {
     const up = Math.min(att, d * 0.3), r = Math.min(0.025, d * 0.35);
     env.push([s, 0], [s + up, v], [s + d - r, v * 0.75], [s + d, 0]);
     for (const [k, hz] of path) f.push([s + k * d, hz]);
+  }
+  return { f, env };
+}
+
+// Struck or plucked notes for one voice: each [start, length, Hz at the start, Hz at the end, level], hit in 4 ms and
+// dying away roughly exponentially (three straight segments) by the end of its length, before the next one begins.
+function pings(list) {
+  const f = [], env = [[0, 0]];
+  for (const [s, d, f0, f1, v] of list) {
+    env.push([s, 0], [s + 0.004, v], [s + d * 0.2, v * 0.45], [s + d * 0.5, v * 0.15], [s + d, 0]);
+    f.push([s, f0], [s + d, f1]);
   }
   return { f, env };
 }
@@ -228,11 +242,77 @@ function creak(a, pan, near = 1) {
 }
 const lamb = (a, pan, near = 1) => baa(a, pan, near * 0.75, 1.5);
 
+// the lake's ice singing as it settles: a pure note that falls in a long glide, the way a sound runs through a sheet
+// of ice (its high part arriving first), once or two or three times, ringing out over the ice
+function singing(a, pan, near = 1) {
+  const L = []; let t = 0;
+  for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) {
+    const d = rnd(0.35, 0.7), f = rnd(1300, 2000);
+    L.push([t, d, f, f * rnd(0.13, 0.2), 0.024 * near * (i ? 0.7 : 1)]); t += d + rnd(0.1, 0.5);
+  }
+  voice(a, { ...pings(L), pan, verb: 0.45 / near });
+}
+// ice crystals tinkling in the wind: a few tiny high notes of the frost's key (D major's pentatonic), tumbling
+function tinkle(a, pan, near = 1) {
+  const L = [], key = [74, 76, 78, 81, 83]; let t = 0;
+  for (let i = 0, n = 3 + Math.floor(Math.random() * 4); i < n; i++) {
+    const f = a.midi(key[Math.floor(Math.random() * 5)] + (Math.random() < 0.4 ? 24 : 12)), d = rnd(0.07, 0.16);
+    L.push([t, d, f, f, 0.018 * near * rnd(0.6, 1)]); t += d;
+  }
+  voice(a, { ...pings(L), pan, verb: 0.5 / near });
+}
+// the ice far off giving with a soft crack and a deep, muffled boom that rolls away over the islands
+function crack(a, pan, near = 1) {
+  a.noise({ dur: 0.05, vol: 0.008 * near, freq: rnd(1100, 1600), q: 0.8, attack: 0.003, lin: true, out: a.amb, pan, verb: 0.5 });
+  a.tone({ f: rnd(150, 180), f2: rnd(70, 85), dur: rnd(0.6, 0.9), vol: 0.018 * near, attack: 0.015, lin: true, out: a.amb, pan: pan * 0.5, verb: 0.5 });
+}
+// an owl in the pines: "hooo … hu-hu … hooo, hooo" on about G, soft and hollow, ringing among the trunks
+function owl(a, pan, near = 1, k = 1) {
+  const v = 0.017 * near, f = 395 * k, L = [];
+  for (const [t, d, f0, f1, w] of [[0, 0.45, 0.98, 1.02, 1], [0.8, 0.12, 1.03, 1.03, 0.7], [1, 0.12, 1.03, 1.02, 0.7], [1.22, 0.5, 1.01, 0.96, 0.9], [2.02, 0.45, 1, 0.95, 0.8]]) {
+    L.push([t, d, [[0, f * f0], [0.3, f * Math.max(f0, f1) * 1.01], [1, f * f1]], v * w]);
+  }
+  voice(a, { ...notes(L, 0.05), wave: hoot(a), pan, verb: 0.35 / near });
+}
+// a woodpecker drumming far off: a quick roll of knocks on a hollow trunk, fading as it ends
+function woodpecker(a, pan, near = 1) {
+  const L = [], f = rnd(700, 1000), rate = rnd(15, 20), n = 12 + Math.floor(Math.random() * 8);
+  for (let i = 0; i < n; i++) L.push([i / rate, 0.9 / rate, f * 1.04, f * 0.96, 0.04 * near * (1 - 0.6 * i / n)]);
+  voice(a, { wave: 'triangle', ...pings(L), pan, verb: 0.4 / near });
+}
+// a bullfinch's soft, low piping, two or three times: a plain falling whistle
+function bullfinch(a, pan, near = 1, k = 1) {
+  const L = [], f = k * rnd(1050, 1200); let t = 0;
+  for (let i = 0, n = 2 + Math.floor(Math.random() * 2); i < n; i++) { L.push([t, 0.16, [[0, f], [0.3, f * 1.02], [1, f * 0.82]], 0.014 * near]); t += rnd(0.8, 1.3); }
+  voice(a, { ...notes(L, 0.02), pan, verb: 0.2 / near });
+}
+// a coal tit's thin "see-chu, see-chu"
+function tit(a, pan, near = 1, k = 1) {
+  const L = [], f = k * rnd(3800, 4300); let t = 0;
+  for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+    L.push([t, 0.07, [[0, f], [1, f * 0.94]], 0.01 * near], [t + 0.1, 0.06, [[0, f * 0.78], [1, f * 0.7]], 0.008 * near]); t += 0.32;
+  }
+  voice(a, { ...notes(L, 0.008), pan, verb: 0.15 / near });
+}
+// snow sliding off a branch: a soft "flumpf" and the powder sifting down after it
+function snowfall(a, pan, near = 1) {
+  a.noise({ dur: 0.4, vol: 0.06 * near, freq: 550, f2: 220, q: 0.7, type: 'lowpass', attack: 0.05, lin: true, out: a.amb, pan, verb: 0.2 });
+  a.noise({ t: 0.08, dur: rnd(0.7, 1.1), vol: 0.005 * near, freq: 2400, f2: 1800, q: 0.8, attack: 0.15, lin: true, out: a.amb, pan: pan * 0.8 });
+}
+// a pine trunk creaking in the cold: slower and deeper than the windmill
+function trunk(a, pan, near = 1) {
+  const f = rnd(16, 20), d = rnd(0.7, 1);
+  voice(a, { wave: 'sawtooth', ...notes([[0, d, [[0, f], [0.6, f * 1.5], [1, f * 1.3]], 0.09 * near]], 0.12), ftype: 'bandpass', q: 4, cut: rnd(330, 420), pan, verb: 0.25 / near });
+}
+
 // ---------- the worlds ----------
 
-// Each redone world: its bed (layers and their weather) and its events: [weight, what, nearest, farthest] picked at
-// random every `gap` seconds (not the same twice running); a bird sometimes gets an answer from the other side.
-const BIRDS = new Set([blackbird, sparrow, feebee, trill]);
+// Each redone world: its bed (layers and their weather) and its events: [weight, what, nearest, farthest, answer]
+// picked at random every `gap` seconds (not the same twice running). answer: [chance, [after s], who] for one that
+// sometimes answers from the other side: a neighbour a little higher or lower, a lamb its sheep, a second owl.
+const reply = [0.3, [1, 2.2], (a, ev, pan, near, far) => ev(a, -pan * 0.8, rnd(far, near), rnd(0.92, 1.08))];
+const bleat = [0.4, [0.9, 1.6], (a, ev, pan, near, far) => lamb(a, -pan * 0.6, rnd(far, near))];
+const hoo = [0.35, [3.2, 4.5], (a, ev, pan) => owl(a, -pan, 0.55, 0.9)];
 const WORLDS = {
   // a warm breeze that comes and goes over the grass, the leaves stirring in the gusts; songbirds all round, near and
   // far, now and then a cuckoo far off or a bumblebee going by
@@ -243,7 +323,7 @@ const WORLDS = {
       weather(B, [[air.f, 420, 1100, 'log'], [air.g, 0.006, 0.032, 1.4], [leaves.g, 0.0008, 0.009, 2]], { p: 0.45 });
     },
     gap: [2, 5],
-    events: [[3, blackbird, 1, 0.5], [2, sparrow, 1, 0.5], [1.4, feebee, 1, 0.6], [1.2, trill, 1, 0.6], [0.35, cuckoo, 1, 0.7], [0.3, bee, 1, 0.8]],
+    events: [[3, blackbird, 1, 0.5, reply], [2, sparrow, 1, 0.5, reply], [1.4, feebee, 1, 0.6, reply], [1.2, trill, 1, 0.6, reply], [0.35, cuckoo, 1, 0.7], [0.3, bee, 1, 0.8]],
   },
   // the same breeze, a little calmer and darker; sparrows and a dove about the yard, and across the fields a cow, a
   // sheep (a lamb answering), a hen, the windmill creaking round
@@ -254,7 +334,34 @@ const WORLDS = {
       weather(B, [[air.f, 380, 950, 'log'], [air.g, 0.006, 0.029, 1.4], [leaves.g, 0.0007, 0.0068, 2]], { p: 0.35 });
     },
     gap: [2, 4.5],
-    events: [[2.5, sparrow, 1, 0.5], [1.4, blackbird, 1, 0.5], [0.8, dove, 1, 0.7], [0.6, moo, 1, 0.7], [0.9, baa, 1, 0.7], [0.8, hen, 1, 0.7], [0.8, creak, 1, 0.8]],
+    events: [[2.5, sparrow, 1, 0.5, reply], [1.4, blackbird, 1, 0.5, reply], [0.8, dove, 1, 0.7], [0.6, moo, 1, 0.7], [0.9, baa, 1, 0.7, bleat], [0.8, hen, 1, 0.7], [0.8, creak, 1, 0.8]],
+  },
+  // a cold wind over the ice that rises and falls, brighter in the gusts, and in it two soft howls, one each side,
+  // that slide up as they swell and sink as they die down, crossing each other (noise bands a fifth of an octave
+  // wide between 260 and 820 Hz: a hollow "oooo", never a whistle); out on the ice the lake singing, crystals
+  // tinkling, now and then a far-off crack and boom
+  frost: {
+    bed(a, B) {
+      const air = layer(a, B, 'bandpass', 600, 0.6, 0.01);
+      const howl = layer(a, B, 'bandpass', 380, 5, 0.01, -0.45), howl2 = layer(a, B, 'bandpass', 520, 5, 0.008, 0.45);
+      weather(B, [[air.f, 380, 1100, 'log'], [air.g, 0.009, 0.04, 1.4]], { p: 0.5, up: 0.8, down: 2 });
+      weather(B, [[howl.f, 260, 600, 'log'], [howl.g, 0.024, 0.16, 1.5]], { p: 0.45, up: 1.2, down: 2.6, hold: [1.5, 3.5], gap: [2.5, 6] });
+      weather(B, [[howl2.f, 380, 820, 'log'], [howl2.g, 0.018, 0.12, 1.6]], { p: 0.4, up: 1.4, down: 3, hold: [1.5, 3.5], gap: [3, 7] });
+    },
+    gap: [3.5, 8],
+    events: [[1.6, singing, 1, 0.6], [1.6, tinkle, 1, 0.6], [0.5, crack, 1, 0.6]],
+  },
+  // a hushed snowy forest: wind soughing softly high in the pines, rising and falling slowly; an owl and sometimes
+  // another answering far off, a bullfinch piping, a coal tit, snow sliding off a branch, a woodpecker drumming far
+  // away, a trunk creaking in the cold
+  frostwood: {
+    bed(a, B) {
+      const sough = layer(a, B, 'bandpass', 500, 0.6, 0.008);
+      const tops = layer(a, B, 'bandpass', 1500, 0.8, 0.0005);
+      weather(B, [[sough.f, 360, 850, 'log'], [sough.g, 0.009, 0.033, 1.3], [tops.g, 0.0009, 0.0075, 1.6]], { p: 0.4, up: 1.6, down: 3, hold: [2, 4], gap: [3, 7] });
+    },
+    gap: [4, 9],
+    events: [[1, owl, 1, 0.6, hoo], [1.3, bullfinch, 1, 0.5, reply], [1, tit, 1, 0.5, reply], [1, snowfall, 1, 0.5], [0.5, woodpecker, 0.7, 0.4], [0.6, trunk, 1, 0.6]],
   },
 };
 
@@ -293,8 +400,7 @@ export class Ambience {
         o.start(); stop.push(o);
       }
     };
-    if (w === 'frostwood') layer('bandpass', 380, 1.5, 0.03, 0.06, 160, true);
-    else if (w === 'cove') { layer('lowpass', 520, 0.5, 0.06, 0.09, 0.05); layer('highpass', 3200, 0.4, 0.006, 0.09, 0.005); }
+    if (w === 'cove') { layer('lowpass', 520, 0.5, 0.06, 0.09, 0.05); layer('highpass', 3200, 0.4, 0.006, 0.09, 0.005); }
     else if (w === 'moon') {
       for (const f of [55, 82.5]) {
         const o = c.createOscillator(); o.frequency.value = f; o.type = 'sine';
@@ -302,7 +408,6 @@ export class Ambience {
         o.connect(g).connect(out); o.start(); stop.push(o);
       }
     } else if (w === 'cliffs') { layer('highpass', 2400, 0.5, 0.02, 0.12, 0.012); layer('bandpass', 420, 1.0, 0.025, 0.05, 0.015); }
-    else if (w === 'frost') { layer('bandpass', 420, 3, 0.05, 0.09, 260, true); layer('bandpass', 900, 5, 0.012, 0.13, 400, true); }
     else if (w === 'reef') { layer('lowpass', 650, 0.5, 0.05, 0.11, 0.045); layer('highpass', 3500, 0.4, 0.006, 0.11, 0.005); }
     else if (w === 'starfall') {
       for (const f of [880, 883.5, 1318.5]) {
@@ -340,19 +445,13 @@ export class Ambience {
       B.last = ev;
       const pan = side() * rnd(0.2, 0.75);
       ev(this, pan, rnd(far, near));
-      // a bird nearby sometimes answers from the other side, a little higher or lower; a lamb sometimes answers a sheep
-      const now = this.ctx.currentTime;
-      if (BIRDS.has(ev) && r() < 0.3) B.later.push([now + rnd(1, 2.2), () => ev(this, -pan * 0.8, rnd(far, near), rnd(0.92, 1.08))]);
-      if (ev === baa && r() < 0.4) B.later.push([now + rnd(0.9, 1.6), () => lamb(this, -pan * 0.6, rnd(far, near))]);
+      const ans = e[4];
+      if (ans && r() < ans[0]) B.later.push([this.ctx.currentTime + rnd(...ans[1]), () => ans[2](this, ev, pan, near, far)]);
       this.ambEventT = rnd(...W.gap);
       return;
     }
     const o = this.amb;
-    if (w === 'frostwood') {
-      // an owl: hoo-hoo
-      for (let i = 0; i < 2; i++) this.tone({ f: 410, f2: 380, type: 'sine', t: i * 0.42, dur: 0.32, vol: 0.02, attack: 0.05, wet: 0.5, out: o });
-      this.ambEventT = 8 + r() * 9;
-    } else if (w === 'cove') {
+    if (w === 'cove') {
       // creaking timbers, sometimes a gull
       if (r() < 0.5) this.noise({ dur: 0.5, vol: 0.02, freq: 240 + r() * 120, f2: 180, q: 6, out: o });
       else { const f = 1300 + r() * 300; for (let i = 0; i < 2; i++) this.tone({ f, f2: f * 0.7, type: 'triangle', t: i * 0.28, dur: 0.22, vol: 0.02, out: o }); }
@@ -365,9 +464,6 @@ export class Ambience {
       const f = 1400 + r() * 300;
       for (let i = 0; i < 2 + Math.floor(r() * 2); i++) this.tone({ f, f2: f * 0.7, type: 'triangle', t: i * 0.26, dur: 0.2, vol: 0.02, out: o });
       this.ambEventT = 6 + r() * 7;
-    } else if (w === 'frost') {
-      [0, 7, 12].forEach((nn, i) => this.tone({ f: this.midi(88 + nn + (r() < 0.5 ? 2 : 0)), type: 'sine', t: i * 0.09, dur: 0.6, vol: 0.012, wet: 0.6, out: o }));
-      this.ambEventT = 5 + r() * 6;
     } else if (w === 'reef') {
       // a gull far away
       const f = 1300 + r() * 300;

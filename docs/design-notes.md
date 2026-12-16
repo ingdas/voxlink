@@ -1441,6 +1441,21 @@ sake, and cheap enough for phones.
   the chirps and a hum for a moo). The same creature never comes twice running. Each sound is one little voice of
   four to seven nodes; both worlds are as loud as before and the bed carries no reverb.
 
+- **The Frost Isles and Frostwood.** On the Frost Isles a cold wind rises and falls over the ice, brighter in its
+  gusts, and in it two soft howls, one to each side, slide up as they swell and sink as they die down, crossing
+  each other: hollow "oooo"s, narrow bands of noise between 260 and 820 Hz, where there were two resonances
+  sweeping on a slow sine, the upper one up to 1.3 kHz and close to a whistle. Out on the ice the lake sings now
+  and then, the way a frozen lake does as it settles: a pure note falling in a long glide, once or a few times,
+  ringing out in the big room; ice crystals tinkle in the wind, a few tiny high notes of the music's key (D);
+  and once in a while the ice far off gives with a soft crack and a muffled boom (there was one chord of three
+  high sines). Frostwood is hushed: the wind soughs softly high in the pines, slowly coming and going, the treetops
+  rustling only when it rises. An owl calls "hooo … hu-hu … hooo, hooo", soft and hollow, and sometimes another
+  answers from far off on the other side, a little lower (there was a two-note hoo-hoo); a bullfinch pipes its
+  plain falling whistle, a coal tit calls "see-chu", snow slides off a branch with a soft "flumpf" and sifts down,
+  a woodpecker drums far away and a trunk creaks in the cold. Both are within about a decibel of their old
+  loudness to the ear, Frostwood a touch quieter, as hushed as it should be; the howls are two narrow bands from
+  one side each, which costs half what a wide layer does.
+
 ### Music and mix
 
 - **One shared space, and sounds can sit to one side.** Every sound can now be placed: `tone()`, `noise()` and a
