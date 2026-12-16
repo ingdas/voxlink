@@ -1738,12 +1738,22 @@ function cove(W) {
     const M0 = new THREE.Matrix4().compose(new THREE.Vector3(wx, W.seaY - 0.55, wz), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.42, ry - Math.PI / 2, 0.07, 'YXZ')), new THREE.Vector3(1, 1, 1));
     coveWreck(W, M0, { L: 9, wood: 0x8a5a3c, dark: 0x5c3a28, sail: 0xe9dfcf });
     // flotsam: planks, a barrel bobbing, a crate
-    for (let k = 0; k < 6; k++) put(W, GEO.box(), k % 2 ? plank : 0x9a6b4f, wx + (rng() - 0.5) * bR, W.seaY + 0.05, wz + (rng() - 0.5) * bR * 1.5, { sx: 0.25, sy: 0.06, sz: 1 + rng(), ry: rng() * 3, kind: 'fx' });
+    // (planks adrift, some still nailed to a cross-piece; barrels bobbing, each riding a little over on its side)
+    const fl = seeded(Math.round(wx * 31 - wz * 17) + 5);
+    for (let k = 0; k < 6; k++) {
+      const fx = wx + (rng() - 0.5) * bR, fz = wz + (rng() - 0.5) * bR * 1.5, len = 1 + rng(), ry = rng() * 3, c = k % 2 ? plank : 0x9a6b4f, tilt = (fl() - 0.5) * 0.12;
+      putL(W, plankGeo(k), c, fx, W.seaY + 0.05, fz, { sx: len, sz: 0.6, ry: ry + Math.PI / 2, rz: tilt, kind: 'fx' });
+      if (fl() < 0.5) {
+        // (a piece of deck: a second plank beside it, shorter, and a batten nailed across the two)
+        const ax = Math.sin(ry), az = Math.cos(ry), l2 = len * (0.55 + fl() * 0.3), sh = -(len - l2) / 2, bt = -len * 0.25;
+        putL(W, plankGeo(k + 1), shade(c, 0.94), fx + az * 0.27 + ax * sh, W.seaY + 0.05, fz - ax * 0.27 + az * sh, { sx: l2, sz: 0.6, ry: ry + Math.PI / 2, rz: -tilt, kind: 'fx' });
+        putL(W, plankGeo(k + 2), shade(c, 0.82), fx + az * 0.135 + ax * bt, W.seaY + 0.085, fz - ax * 0.135 + az * bt, { sx: 0.68, sz: 0.4, ry: ry + (fl() - 0.5) * 0.12, kind: 'fx' });
+      }
+    }
     for (let k = 0; k < 2; k++) {
       const a = d() * 6.283, r = 4.5 + d() * 2, fx = wx + Math.cos(a) * r, fz = wz + Math.sin(a) * r;
       if (land(fx, fz) < 0.6) continue;
-      putL(W, GEO.cyl(10), 0x9a6b4f, fx, W.seaY + 0.08, fz, { sx: 0.3, sy: 0.75, sz: 0.3, ry: a, rx: Math.PI / 2 - 0.2 });
-      for (const t of [-0.25, 0.25]) putL(W, GEO.cyl(10), 0x5c5c6a, fx + Math.sin(a) * t, W.seaY + 0.08 + t * 0.2, fz + Math.cos(a) * t, { sx: 0.315, sy: 0.05, sz: 0.315, ry: a, rx: Math.PI / 2 - 0.2 });
+      W.B.add(barrelGeo(W.quality === 'low'), 0xffffff, new THREE.Matrix4().compose(new THREE.Vector3(fx, W.seaY + 0.06, fz), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - 0.2, a, 0.1, 'YXZ')), new THREE.Vector3(0.3, 0.8, 0.3)));
     }
   }
 
@@ -1767,13 +1777,11 @@ function cove(W) {
   const pools = [];
   W.noTuft = (x, z) => pools.some(p => Math.hypot(p.x - x, p.z - z) < 1.15);
   scatterProps(W, Math.round(R * 0.25), (x, z) => land(x, z) < -1.5 && okTree(W, x, z, 1) && W.flatAt(x, z, 0.9, 0.01) !== null, (x, z) => {
-    // a pool in a ring of wet sand, paler in the middle, pebbles on its rim; a starfish in it, sometimes a crab by it
+    // a rock pool (tidePool): a starfish in it, sometimes a crab by it
     const px = 0.7 + rng() * 0.3, pz = 0.55 + rng() * 0.3, pry = rng() * 3, d = W.drng;
     pools.push({ x, z });
-    put(W, GEO.cyl(12), shade(T.grass, 0.84), x, 0.008, z, { sx: px + 0.16, sy: 0.02, sz: pz + 0.16, ry: pry, kind: 'fx' });
-    put(W, GEO.cyl(12), 0x3fc9d4, x, 0.015, z, { sx: px, sy: 0.02, sz: pz, ry: pry, kind: 'fx' });
-    put(W, GEO.cyl(10), 0x7fe3e6, x + 0.05, 0.02, z - 0.04, { sx: px * 0.55, sy: 0.02, sz: pz * 0.5, ry: pry, kind: 'fx' });
-    for (let k = 0; k < 5; k++) { const a = d() * 6.283; put(W, GEO.rock(), shade(T.rock, 0.9 + d() * 0.2), x + Math.cos(a) * (px + 0.1), 0.03, z + Math.sin(a) * (pz + 0.1), { sx: 0.08 + d() * 0.05, sy: 0.05, sz: 0.07, ry: d() * 6 }); }
+    tidePool(W, x, z, px, pz, pry);
+    for (let k = 0; k < 20; k++) d(); // (the pebbles it had drew these)
     const ry = rng() * 3, c = [0xff7a6b, 0xffa94d][Math.floor(rng() * 2)];
     starfish(W, x, 0.022, z, c, ry, 1.1);
     if (d() < 0.5) crab(W, x + px + 0.3, 0, z + 0.2, d() * 6.283, 1.2);
@@ -2405,6 +2413,109 @@ function clothGeo(w, h, belly, nx, ny, d) {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
+
+// A rock pool on the beach, its water about px by pz across, turned by pry: an outline that wanders, deep blue-green
+// in the middle going pale towards its shallow rim, in a ring of wet sand that fades out into the dry; rounded rocks
+// round its edge, some with weed on top, and pebbles; seaweed and now and then an anemone in it, shells on the sand.
+// Its shapes come from a source of its own.
+function tidePool(W, x, z, px, pz, pry) {
+  const { T } = W, lo = W.quality === 'low', d = seeded(Math.round(x * 41 + z * 67) + 9), n = lo ? 14 : 24;
+  const ph = [d() * 6.283, d() * 6.283], cs = Math.cos(pry), sn = Math.sin(pry);
+  const at = (a, k = 1, add = 0, y = 0) => {
+    const w = 1 + 0.1 * Math.sin(2 * a + ph[0]) + 0.07 * Math.sin(3 * a + ph[1]), lx = Math.cos(a) * (px * w * k + add), lz = Math.sin(a) * (pz * w * k + add);
+    return new THREE.Vector3(x + lx * cs + lz * sn, y, z - lx * sn + lz * cs);
+  };
+  const pos = [], col = [], up = [];
+  const tri = (a, b, c, ca, cb, cc) => {
+    if ((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x) > 0) { [b, c] = [c, b]; [cb, cc] = [cc, cb]; }
+    for (const [p, q] of [[a, ca], [b, cb], [c, cc]]) { pos.push(p.x, p.y, p.z); col.push(q.r, q.g, q.b); up.push(0, 1, 0); }
+  };
+  const ring = (k0, a0, k1, a1, y, c0, c1) => {
+    for (let i = 0; i < n; i++) {
+      const t0 = (i / n) * 6.283, t1 = ((i + 1) / n) * 6.283, p0 = at(t0, k0, a0, y), p1 = at(t1, k0, a0, y), q0 = at(t0, k1, a1, y), q1 = at(t1, k1, a1, y);
+      tri(p0, p1, q1, c0, c0, c1); tri(p0, q1, q0, c0, c1, c1);
+    }
+  };
+  const C = h => new THREE.Color(h);
+  // the wet sand round it, fading into the dry; the water, deep in the middle and pale at its rim
+  ring(1, -0.04, 1, 0.36, 0.008, C(shade(T.grass, 0.8)), C(shade(T.grass, 0.97)));
+  const stops = [[0, 0x2a9fba], [0.5, 0x3fc4d2], [0.84, 0x7fe0e0], [1, 0xaaece4]];
+  for (let s = 0; s < stops.length - 1; s++) ring(stops[s][0], 0, stops[s + 1][0], 0, 0.02, C(stops[s][1]), C(stops[s + 1][1]));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  W.B.own(g, 0xffffff, null, 'fx');
+  // rocks round the edge, half in the water; pebbles between them
+  const nr = lo ? 3 : 9;
+  for (let k = 0; k < nr; k++) {
+    const a = (k / nr) * 6.283 + d() * 0.5, s = 0.08 + d() * 0.13, p = at(a, 1, 0.02 + s * 0.3);
+    put(W, GEO.softLump(k, 1), shade(T.rock, 0.94 + d() * 0.16), p.x, s * 0.18, p.z, { sx: s * 1.3, sy: s * 0.8, sz: s, ry: d() * 6, tint: d() < 0.35 ? capTint(0x6f9a4e, 0.55, 0.8) : footTint(0.78, 1.08) });
+  }
+  for (let k = 0; k < (lo ? 2 : 5); k++) {
+    const a = d() * 6.283, p = at(a, 1, 0.08 + d() * 0.14), s = 0.04 + d() * 0.04;
+    put(W, GEO.rock(), shade(T.rock, 0.9 + d() * 0.2), p.x, 0.02, p.z, { sx: s * 1.2, sy: s * 0.7, sz: s, ry: d() * 6 });
+  }
+  if (lo) return;
+  // seaweed standing in the shallows, an anemone, shells on the wet sand
+  for (let k = 0, m = 2 + Math.floor(d() * 3); k < m; k++) {
+    const a = d() * 6.283, p = at(a, 0.72), h = 0.22 + d() * 0.2;
+    put(W, bladeGeo(), k % 2 ? 0x4f8a4a : 0x6a9a3e, p.x, 0.01, p.z, { sx: h * 1.6, sy: h, sz: h, ry: d() * 6.283 });
+  }
+  if (d() < 0.6) {
+    const a = d() * 6.283, p = at(a, 0.55), pink = d() < 0.5;
+    put(W, GEO.cyl(8), pink ? 0xe0708c : 0x5fb09a, p.x, 0.05, p.z, { sx: 0.05, sy: 0.07, sz: 0.05 });
+    for (let k = 0; k < 9; k++) {
+      const b = (k / 9) * 6.283;
+      putL(W, GEO.cone(4), pink ? 0xf6a7bb : 0x9adbbf, p.x + Math.cos(b) * 0.035, 0.11, p.z + Math.sin(b) * 0.035, { sx: 0.012, sy: 0.07, sz: 0.012, ry: -b + Math.PI / 2, rx: 0.55 });
+    }
+  }
+  for (let k = 0; k < 2; k++) {
+    const a = d() * 6.283, p = at(a, 1, 0.12 + d() * 0.12);
+    put(W, GEO.mound(), [0xf4e4d0, 0xf2b9a5, 0xe9d3b0][Math.floor(d() * 3)], p.x, 0.012, p.z, { sx: 0.06, sy: 0.03, sz: 0.07, ry: d() * 6, kind: 'fx' });
+  }
+}
+// a barrel on its side (axis y, unit radius and height; the caller scales it): bulging staves, each a shade of its
+// own, iron hoops standing a little proud, its heads darker; its colours its own (put it in white)
+const barrelCache = {};
+function barrelGeo(lo = false) {
+  if (barrelCache[lo]) return barrelCache[lo];
+  const ys = [-0.5, -0.45, -0.4, -0.3, -0.25, -0.08, 0.08, 0.25, 0.3, 0.4, 0.45, 0.5], hoop = b => b === 1 || b === 3 || b === 7 || b === 9;
+  const r = y => 0.84 + 0.16 * Math.cos(y * Math.PI * 0.9);
+  const pts = ys.map((y, i) => new THREE.Vector2(r(y) * (hoop(i) || hoop(i - 1) ? 1.04 : 1), y));
+  const seg = lo ? 8 : 12, lg = new THREE.LatheGeometry(pts, seg).toNonIndexed();
+  const p = lg.attributes.position, col = new Float32Array(p.count * 3), wood = new THREE.Color(0x9a6b4f), iron = new THREE.Color(0x5c5c6a), c = new THREE.Color(), d = seeded(77);
+  const stave = Array.from({ length: seg }, (_, j) => (j % 2 ? 0.93 : 1.03) * (0.95 + d() * 0.08));
+  for (let i = 0; i < p.count; i += 3) {
+    const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    let b = 0; while (b < ys.length - 2 && cy > ys[b + 1]) b++;
+    const j = Math.floor(((Math.atan2(cx, cz) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * seg) % seg;
+    if (hoop(b)) c.copy(iron); else c.copy(wood).multiplyScalar(stave[j]);
+    for (let k = 0; k < 3; k++) c.toArray(col, (i + k) * 3);
+  }
+  lg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const heads = [];
+  for (const sgn of [-1, 1]) {
+    const h = new THREE.CircleGeometry(r(0.5) * 0.98, seg).toNonIndexed();
+    h.rotateX(-sgn * Math.PI / 2); h.translate(0, sgn * 0.5, 0);
+    const hc = new Float32Array(h.attributes.position.count * 3);
+    for (let i = 0; i < hc.length; i += 3) wood.clone().multiplyScalar(0.78).toArray(hc, i);
+    h.setAttribute('color', new THREE.BufferAttribute(hc, 3));
+    heads.push(h);
+  }
+  const out = mergeGeometriesSimple([lg, ...heads]);
+  return (barrelCache[lo] = out);
+}
+// non-indexed geometries with position, normal and color, as one
+function mergeGeometriesSimple(list) {
+  const out = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'color']) {
+    const arrs = list.map(g => g.attributes[k].array), n = arrs.reduce((s, a) => s + a.length, 0), a = new Float32Array(n);
+    let o = 0; for (const x of arrs) { a.set(x, o); o += x.length; }
+    out.setAttribute(k, new THREE.BufferAttribute(a, 3));
+  }
   return out;
 }
 

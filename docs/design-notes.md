@@ -1052,3 +1052,11 @@ islands against the build before each change.
   mizzen is a stump. Under a carved band, lit gallery windows run across the stern, with a lantern over them
   (`coveWreck`, `clothGeo` in `js/world-layouts.js`; the wreck landmark keeps `shipwreck`). Phones get fewer planks,
   no cannons or ratlines and a coarser sail.
+- **The cove's beach: rock pools and flotsam.** Each tide pool is a rock pool now, where it was a flat round disc
+  with a paler middle. Its outline wanders. Its water is deep blue-green in the middle and turns pale towards its
+  shallow rim, in a ring of wet sand that fades out into the dry. Rounded rocks sit round its edge, half in the water,
+  some with weed on top, with pebbles between them. Seaweed stands in the shallows, now and then there is an anemone
+  (pink or green), and shells lie on the sand; the starfish and the crab stay (`tidePool`). Out in the bay, the
+  planks adrift are weathered boards, and some are a piece of deck with a batten across two planks. The barrels
+  bobbing there have bulging staves and iron hoops (`barrelGeo`, both in `js/world-layouts.js`). Phones get fewer
+  rocks and no seaweed, anemones or shells.
