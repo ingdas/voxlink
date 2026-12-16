@@ -953,6 +953,14 @@ islands against the build before each change.
   a gold finial, where it was a cone; a fantail of six blades on two struts behind it keeps the sails to the wind
   (it turns only when the wind does). The tower, gallery, door, windows and collider are as they were, and nothing
   draws from a layout or decoration source: same layout on all 50 islands. Phones get three courses and four bars.
+- **The farm's hay trampolines:** the stack's bales are puffy and well rounded, each a shade of its own, their ends
+  darker and warmer with a panel of cut straw inset in each, so the layers read alternately as ends and sides as
+  bales stacked crosswise do; the twine still bands their sides. The pad is a trampoline you can read: a low frame
+  with a post at each corner, and in it a puffy straw mattress, heaped in the middle with straws across it, held by
+  steel coil springs from every side, where it was a flat box of straw in a frame. The bounce pad, its reach, the
+  stack's height and its collider are exactly as they were, the decoration source is drawn exactly as before (the
+  new detail has seeded sources of its own): same layout on all 50 islands. Phones get fewer, plainer springs and
+  posts.
 
 ### Places, Kubo, the sky and the sea
 

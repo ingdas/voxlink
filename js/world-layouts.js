@@ -1524,6 +1524,8 @@ function farm(W) {
 
   // hay trampolines: bounce up onto tall stacks of hay bales (some blocks wait up there)
   const stacks = [];
+  // (a trampoline's spring: a ribbed steel coil lying along its length)
+  const coil = new THREE.LatheGeometry([0.02, 0.04, 0.02, 0.04, 0.02, 0.04, 0.02, 0.04, 0.02].map((r, i) => new THREE.Vector2(r, (i / 8 - 0.5) * 0.18)), 6);
   scatterProps(W, R > 20 ? 3 : 2, (x, z) => {
     if (W.nearCentre(x, z, 5) || W.spawnPath(x, z, 3) || isl(x, z) > -4 || inField(x, z, 3) || stacks.some(s => Math.hypot(s.x - x, s.z - z) < 8)) return false;
     if (W.flatAt(x, z, 1.8, 0.01) === null || W.blocked(x, z, 1.8, 0, 4) || W.crowded(x, z, 2.2)) return false;
@@ -1531,14 +1533,22 @@ function farm(W) {
     return !W.spawnPath(px, pz, 1) && W.flatAt(px, pz, 1.1, 0.01) !== null && !W.blocked(px, pz, 1.2, 0, 2) && !inField(px, pz, 1.4);
   }, (x, z) => {
     const h = 3.2, w = 2.2, d = Math.hypot(x, z);
-    // four layers of square bales, each layer two bales side by side turned across the one below, twine round each
-    const dr = W.drng;
+    // four layers of square bales, each layer two bales side by side turned across the one below: puffy, well rounded,
+    // each a shade of its own (from a seeded source of the stack's own), its ends darker and warmer with a panel of cut
+    // straw inset in each, two bands of twine round it
+    const dr = W.drng, ts = seeded(((Math.round(x * 97) * 131) ^ (Math.round(z * 89) * 7919)) + 0x7a3);
     for (let k = 0; k < 4; k++) {
-      const ww = w - k * 0.06, turn = (k % 2) * Math.PI / 2 + (dr() - 0.5) * 0.06;
+      const ww = w - k * 0.06, turn = (k % 2) * Math.PI / 2 + (dr() - 0.5) * 0.06, lx = Math.sin(turn), lz = Math.cos(turn);
+      const ends = (p, n, c, box) => {
+        c.multiplyScalar(0.9 + 0.14 * (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y));
+        if (Math.abs(n.x * lx + n.z * lz) > 0.7) { c.r *= 0.9; c.g *= 0.74; c.b *= 0.58; }
+      };
       for (const e of [-1, 1]) {
-        const ox = Math.cos(turn) * e * ww / 4, oz = -Math.sin(turn) * e * ww / 4;
-        block(W, e > 0 ? 0xf2cf6b : 0xedc55e, x + ox, k * 0.8 + 0.4, z + oz, ww / 2 - 0.02, 0.77, ww, { b: 0.06, ry: turn, tint: footTint(0.9, 1.04) });
-        for (const t of [-0.3, 0.3]) putL(W, GEO.box(), 0xb07a3c, x + ox - Math.sin(turn) * t * ww, k * 0.8 + 0.4, z + oz - Math.cos(turn) * t * ww, { sx: ww / 2 + 0.005, sy: 0.785, sz: 0.035, ry: turn });
+        const ox = Math.cos(turn) * e * ww / 4, oz = -Math.sin(turn) * e * ww / 4, up = k * 0.8 + 0.4;
+        block(W, shade(e > 0 ? 0xf2cf6b : 0xedc55e, 0.95 + ts() * 0.08), x + ox, up, z + oz, ww / 2 - 0.02, 0.77, ww, { b: 0.11, ry: turn, tint: ends });
+        for (const t of [-0.28, 0.28]) putL(W, GEO.box(), 0xb07a3c, x + ox - lx * t * ww, up, z + oz - lz * t * ww, { sx: ww / 2 - 0.005, sy: 0.79, sz: 0.06, ry: turn });
+        // (the cut straw of each end, a panel of darker straw inset in it)
+        for (const sg of [-1, 1]) putL(W, GEO.box(), 0xd99a3a, x + ox + lx * sg * (ww / 2 + 0.005), up, z + oz + lz * sg * (ww / 2 + 0.005), { sx: ww / 2 - 0.26, sy: 0.53, sz: 0.03, ry: turn });
       }
     }
     // wisps of straw sticking out, and lying about its foot
@@ -1550,16 +1560,37 @@ function farm(W) {
     stacks.push({ x, z });
     W.obstacles.push({ x, z, r: 1.8 });
     bouncePad(W, x - (x / d) * 3.3, 0, z - (z / d) * 3.3, { x, y: h, z }, 1, (bx, by, bz) => {
-      // a low wooden frame, a heap of springy straw in it
+      // a low wooden frame with a post at each corner, and in it a puffy straw mattress held by steel springs from
+      // every side, heaped in the middle, straws lying across it. Phones: fewer, plainer springs and posts
+      const tpad = seeded(((Math.round(bx * 97) * 131) ^ (Math.round(bz * 89) * 7919)) + 0x2b1), low = W.quality === 'low';
       for (const e of [-1, 1]) {
-        block(W, 0x8a5a3c, bx, 0.11, bz + e * 0.88, 1.9, 0.22, 0.14, { b: 0.03 });
-        block(W, 0x7a4e32, bx + e * 0.88, 0.11, bz, 0.14, 0.22, 1.62, { b: 0.03 });
+        block(W, 0x8a5a3c, bx, 0.11, bz + e * 0.88, 1.9, 0.22, 0.16, { b: 0.04 });
+        block(W, 0x7a4e32, bx + e * 0.88, 0.11, bz, 0.16, 0.22, 1.6, { b: 0.04 });
       }
-      put(W, GEO.box(), 0xe9c75a, bx, 0.1, bz, { sx: 1.64, sy: 0.18, sz: 1.64 });
-      put(W, GEO.lump(1), 0xf7dc84, bx, 0.17, bz, { sx: 0.8, sy: 0.09, sz: 0.8 });
-      for (const [ox, oz] of [[-0.6, -0.4], [0.4, 0.5], [0.1, -0.2], [-0.3, 0.55], [0.55, -0.5]]) put(W, GEO.box(), 0xe0b752, bx + ox, 0.215 - Math.hypot(ox, oz) * 0.03, bz + oz, { sx: 0.5, sy: 0.02, sz: 0.06, ry: ox * 3 });
+      for (const sa of [-1, 1]) for (const so of [-1, 1]) {
+        if (low) put(W, GEO.box(), 0x6b4a36, bx + sa * 0.86, 0.17, bz + so * 0.86, { sx: 0.18, sy: 0.34, sz: 0.18 });
+        else block(W, 0x6b4a36, bx + sa * 0.86, 0.17, bz + so * 0.86, 0.18, 0.34, 0.18, { b: 0.05 });
+      }
+      block(W, 0x5c3c28, bx, 0.03, bz, 1.62, 0.06, 1.62, { b: 0.02 });
+      block(W, 0xe9c75a, bx, 0.14, bz, 1.32, 0.16, 1.32, { b: 0.07, tint: footTint(0.8, 1.06) });
+      put(W, GEO.lump(1), 0xf7dc84, bx, 0.2, bz, { sx: 0.6, sy: 0.1, sz: 0.6, tint: footTint(0.85, 1.06) });
+      // (the springs: a steel coil each, from the mattress's edge to the frame)
+      const ns = low ? 2 : 3;
+      for (let side = 0; side < 4; side++) {
+        const ax = side < 2 ? (side ? 1 : -1) : 0, az = side < 2 ? 0 : (side === 2 ? 1 : -1);
+        for (let i = 0; i < ns; i++) {
+          const t = (i + 0.5) / ns * 1.1 - 0.55, cx = bx + ax * 0.73 + (az ? t : 0), cz = bz + az * 0.73 + (ax ? t : 0);
+          if (low) putL(W, GEO.cyl(4), 0x9aa0ae, cx, 0.18, cz, { sx: 0.035, sy: 0.18, sz: 0.035, ry: ax ? Math.PI / 2 : 0, rx: Math.PI / 2 });
+          else putL(W, coil, 0x9aa0ae, cx, 0.18, cz, { ry: ax ? Math.PI / 2 : 0, rx: Math.PI / 2 });
+        }
+      }
+      for (let k = 0; k < (low ? 3 : 7); k++) {
+        const a = tpad() * 6.283, r = 0.15 + tpad() * 0.4;
+        put(W, GEO.box(), k % 2 ? 0xe0b752 : 0xd9aa48, bx + Math.cos(a) * r, 0.235 + 0.02 * (1 - r / 0.55), bz + Math.sin(a) * r, { sx: 0.4, sy: 0.02, sz: 0.05, ry: tpad() * 3 });
+      }
     });
   }, 40);
+  coil.dispose();
 
   // grazing sheep and round hay bales to hop on
   scatterProps(W, Math.round(2 + R * 0.12), (x, z) => okTree(W, x, z, 2) && !inField(x, z, 1.5), (x, z) => {
