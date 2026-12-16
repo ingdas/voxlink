@@ -752,6 +752,43 @@ Object.assign(GEO, {
     }
     return bevelledGeo(planes, () => 'face', i => sh[i]);
   }),
+  // a field stone for walls, 1 across, 1 deep and 1 tall (scaled to its place): a squarish slab with its four corners
+  // cut round and its top edge rounded off, tucked in a little at its foot, each corner pulled about a little so no
+  // two stones are square alike; its faces lean their light a little towards its corners (softFacets), so its edges
+  // read rounded without an ink line inside it. Four of them, 44 triangles each (as a bevelled block)
+  wallStone: (k = 0) => geo(`wallStone${k % 4}`, () => {
+    const r = seeded(331 + (k % 4) * 977), c = 0.17, plan = [], pos = [];
+    for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+      const j = () => (r() - 0.5) * 0.06;
+      // round each corner: two points either side of it
+      const a = [sx * (0.5 + j()), sz * (0.5 - c + j())], b = [sx * (0.5 - c + j()), sz * (0.5 + j())];
+      plan.push(...(sx * sz > 0 ? [a, b] : [b, a]));
+    }
+    const mid = 0.1 + (r() - 0.5) * 0.1, top = 0.5 - r() * 0.06, tilt = (r() - 0.5) * 0.06;
+    const ring = (y, sc, dy = 0) => plan.map(([x, z]) => [x * sc, y + dy * x, z * sc]);
+    const lo = ring(-0.5, 0.93), md = ring(mid, 1), hi = ring(top, 0.76, tilt);
+    const tri = (A, B, C) => pos.push(...A, ...B, ...C);
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      for (const [P, Q] of [[lo, md], [md, hi]]) { tri(P[i], Q[i], Q[j]); tri(P[i], Q[j], P[j]); }
+      if (i > 0 && i < 7) { tri(hi[0], hi[i + 1], hi[i]); tri(lo[0], lo[i], lo[i + 1]); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    // (built one way round: make every face look outwards)
+    const pa = g.attributes.position, na = g.attributes.normal, cc = new THREE.Vector3(), nn = new THREE.Vector3();
+    let flip = 0;
+    for (let i = 0; i < pa.count; i += 3) {
+      cc.set(0, 0, 0); for (let q = 0; q < 3; q++) cc.x += pa.getX(i + q) / 3, cc.y += pa.getY(i + q) / 3, cc.z += pa.getZ(i + q) / 3;
+      flip += nn.fromBufferAttribute(na, i).dot(cc) < 0 ? 1 : -1;
+    }
+    if (flip > 0) {
+      for (let i = 0; i < pa.count; i += 3) { const x = pa.getX(i + 1), y = pa.getY(i + 1), z = pa.getZ(i + 1); pa.setXYZ(i + 1, pa.getX(i + 2), pa.getY(i + 2), pa.getZ(i + 2)); pa.setXYZ(i + 2, x, y, z); }
+      g.computeVertexNormals();
+    }
+    return softFacets(g, 0.45);
+  }),
 });
 
 // ---------- island edges (W.ground): a rounded turf roll and cliffs in layers of rock ----------

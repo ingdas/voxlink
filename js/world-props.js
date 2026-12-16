@@ -1353,19 +1353,29 @@ export function cliffFoot(W, coast, { rock = W.T.cliff, grass = W.T.grass } = {}
   }
 }
 
-// a length of dry stone wall from a to b: two uneven courses of field stones under a row of coping stones set on
-// edge, small ones wedged in, moss on top. draws: the layout's own random numbers for it (five a step)
+// a length of dry stone wall from a to b: two uneven courses of field stones (GEO.wallStone: corners rounded, no two
+// alike) under a row of coping stones set on edge, moss where they face the sky, small flat stones wedged into the
+// joints and now and then a stone at the foot. draws: the layout's own random numbers for it (five a step); the
+// decoration source is drawn as it always was, and each stone's shape and shade and the wedges come from a seeded
+// source of the wall's own
 export function stoneWall(W, ax, az, bx, bz, draws, { stone = [0xa59f92, 0x8f897d], top = [0xb9b3a6, 0x9a9488] } = {}) {
   const d = W.drng, L = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az) - Math.PI / 2, moss = mix(W.T.rock, W.T.tuft, 0.6);
+  const e = seeded(((Math.round(ax * 53) * 7919) ^ (Math.round(az * 47) * 131)) + 911), ux = (bx - ax) / L, uz = (bz - az) / L;
+  const nx = Math.sin(ry), nz = Math.cos(ry), low = W.quality === 'low';
   let i = 0;
   for (let t = 0; t <= L; t += 0.5, i++) {
     const px = ax + (bx - ax) * (t / L), pz = az + (bz - az) * (t / L), [c0, r0, c1, off, r1] = draws[i] || [0.3, 0.1, 0.7, 0.5, 0.2];
-    const w0 = 0.46 + d() * 0.14, h0 = 0.36 + d() * 0.1;
-    block(W, c0 < 0.5 ? stone[0] : stone[1], px, h0 / 2 + 0.01, pz, w0, h0, 0.5 + d() * 0.1, { b: 0.06, ry: ry + r0 * 0.3, tint: footTint(0.82, 1.03) });
-    block(W, c1 < 0.5 ? top[0] : top[1], px + (off - 0.5) * 0.1, h0 + 0.15, pz, 0.4 + d() * 0.14, 0.3, 0.44 + d() * 0.08, { b: 0.06, ry: ry + r1 * 0.4, tint: footTint(0.9, 1.03) });
+    const w0 = 0.46 + d() * 0.14, h0 = 0.36 + d() * 0.1, k0 = Math.floor(e() * 4), k1 = Math.floor(e() * 4), s0 = 0.95 + e() * 0.1, s1 = 0.95 + e() * 0.1;
+    put(W, GEO.wallStone(k0), shade(c0 < 0.5 ? stone[0] : stone[1], s0), px, h0 / 2 + 0.01, pz, { sx: w0 * 1.04, sy: h0 * 1.04, sz: 0.5 + d() * 0.1, ry: ry + r0 * 0.3, tint: footTint(0.84, 1.04) });
+    put(W, GEO.wallStone(k1), shade(c1 < 0.5 ? top[0] : top[1], s1), px + (off - 0.5) * 0.1, h0 + 0.15, pz, { sx: (0.4 + d() * 0.14) * 1.04, sy: 0.31, sz: 0.44 + d() * 0.08, ry: ry + r1 * 0.4, tint: capTint(moss, 0.86, 0.9) });
     // a coping stone on edge, and now and then a small stone at the foot
-    if (i % 2 === 0) putL(W, GEO.bevel(0.14), i % 4 ? top[0] : stone[0], px + (bx - ax) / L * 0.22, h0 + 0.44, pz + (bz - az) / L * 0.22, { sx: 0.2, sy: 0.3, sz: 0.48, ry, rz: (d() - 0.5) * 0.3, tint: capTint(moss, 0.75, 0.95) });
-    if (d() < 0.3) { const sg = d() < 0.5 ? -1 : 1; put(W, GEO.rock(), stone[1], px - Math.sin(ry) * sg * 0.42, 0.07, pz - Math.cos(ry) * sg * 0.42, { sx: 0.16, sy: 0.11, sz: 0.13, ry: d() * 6 }); }
+    if (i % 2 === 0) putL(W, GEO.wallStone(k0 + 2), i % 4 ? top[0] : stone[0], px + ux * 0.22, h0 + 0.44, pz + uz * 0.22, { sx: 0.21, sy: 0.31, sz: 0.48, ry, rz: (d() - 0.5) * 0.3, tint: capTint(moss, 0.75, 0.94) });
+    if (d() < 0.3) { const sg = d() < 0.5 ? -1 : 1; put(W, GEO.rock(), stone[1], px - nx * sg * 0.42, 0.07, pz - nz * sg * 0.42, { sx: 0.16, sy: 0.11, sz: 0.13, ry: d() * 6 }); }
+    // a small flat stone wedged into the joint between two stones of the bottom course, on one face or the other
+    if (!low && i % 2 === 1 && t + 0.25 <= L) {
+      const sg = e() < 0.5 ? -1 : 1;
+      put(W, GEO.wallStone(k1 + 1), shade(stone[1], 0.9), px + ux * 0.25 - nx * sg * 0.24, h0 * (0.35 + e() * 0.4), pz + uz * 0.25 - nz * sg * 0.24, { sx: 0.2, sy: 0.08, sz: 0.14, ry: ry + (e() - 0.5) * 0.5 });
+    }
   }
   W.skirts.push({ x: (ax + bx) / 2, z: (az + bz) / 2, y: 0, r: 0.7 });
 }

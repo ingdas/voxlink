@@ -809,6 +809,14 @@ islands against the build before each change.
   Their posts are chamfered, with a collar standing out round the head under a pyramid finial, and the rails are
   bevelled. Each post is still one shape. Colliders are unchanged, and the decoration source is drawn as before.
   Phones keep plain rails and pickets, at about the old cost.
+- **Stone walls.** The Gale Cliffs' dry stone walls (`stoneWall`) are built of field stones (`GEO.wallStone`, four of
+  them) where they were bevelled boxes. Each is a squarish slab with its corners cut round and its top edge rounded
+  off, tucked in a little at its foot, each corner pulled about a little. Its faces lean their light towards its
+  corners, so it reads rounded without an ink line inside it, at a bevelled block's 44 triangles. Each stone takes a
+  shape and a shade of its own from a seeded source of the wall's own. The upper course and the coping stones on
+  edge have moss where they face the sky. Small flat stones are wedged into the joints of the bottom course. The
+  wall stands as tall and as long as it did, on the same collider, and the decoration source is drawn as before.
+  Phones get the new stones without the wedges, at the old cost.
 
 ### Worlds and landmarks
 
