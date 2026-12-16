@@ -4,10 +4,12 @@ export const PENTA = [0, 2, 4, 7, 9];
 
 // Each world: its four chords (a bar each, MIDI notes), the length of a beat (s; eight to a bar), the melody's voice,
 // how busy it is (density: about that share of the beats has a note), how far above the chords it sings (up), the
-// swing of its offbeats, a bass (offbeat or pulse), its pad (wide, none, or a concertina's squeeze), answer: a quiet
-// broken chord in the gap after a phrase lands, scale: the melody's pitch classes, if not simply every note of the
-// chords, perc: hand percussion, a pattern per instrument (see percBar), arp: a music box's accompaniment and
-// counter: a flute's slow counter-line, each at its level (see arpBar and counterBar).
+// swing of its offbeats, a bass (offbeat or pulse), its pad (wide, air: only the wide octave, none, or a concertina's
+// squeeze), answer: a quiet broken chord in the gap after a phrase lands, scale: the melody's pitch classes, if not
+// simply every note of the chords, perc: hand percussion, a pattern per instrument (see percBar), arp: a music box's
+// accompaniment and counter: a flute's slow counter-line, each at its level (see arpBar and counterBar; counterLo:
+// the bottom of the flute's octave), spread: how far to each side the glass notes alternate, and twinkle and deep:
+// the levels of Starfall's twinkles and the moon's deep tones (see updateMusic).
 export const MUSIC = {
   // C G Am F: bright plucks
   meadow: { chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], beat: 0.4, voice: 'pluck', density: 0.55, up: 12, answer: true, perc: { shaker: '.o.x.o.x' } },
@@ -21,16 +23,17 @@ export const MUSIC = {
   reef: { chords: [[53, 57, 60], [58, 62, 65], [60, 64, 67], [62, 65, 69]], beat: 0.33, voice: 'marimba', density: 0.62, up: 12, swing: 0.1, bass: 'offbeat', answer: true, perc: { shaker: '.o.o.o.o', drum: 'o..o..x.' } },
   // Dm Bb F C: a swaying sea shanty, a concertina's push and draw in place of the pad
   cove: { chords: [[62, 65, 69], [58, 62, 65], [53, 57, 60], [60, 64, 67]], beat: 0.38, voice: 'marimba', density: 0.55, up: 12, swing: 0.16, bass: 'offbeat', pad: 'squeeze' },
-  // Cmaj7#11 D/C Em7 D: floaty glass tones over wide pads
-  starfall: { chords: [[60, 64, 67, 71], [62, 66, 69, 74], [64, 67, 71, 74], [62, 66, 69, 72]], beat: 0.62, voice: 'glass', density: 0.34, up: 12, pad: 'wide' },
-  // Fmaj7 G6 Em7 Am: very slow, sparse glass in the void
-  moon: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [52, 55, 59, 62], [57, 60, 64, 67]], beat: 0.75, voice: 'glass', density: 0.24, up: 12, pad: 'wide' },
+  // Cmaj7#11 D/C Em7 D: floaty glass tones over wide pads; when a phrase lands early, tines twinkle up the chord
+  starfall: { chords: [[60, 64, 67, 71], [62, 66, 69, 74], [64, 67, 71, 74], [62, 66, 69, 72]], beat: 0.62, voice: 'glass', density: 0.34, up: 12, pad: 'wide', twinkle: 0.02 },
+  // Fmaj7 G6 Em7 Am: very slow, sparse glass in the void, wide to both sides over only the pad's airy octave, and
+  // a deep glass tone on the chord's root every two bars
+  moon: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [52, 55, 59, 62], [57, 60, 64, 67]], beat: 0.75, voice: 'glass', density: 0.24, up: 12, pad: 'air', spread: 0.5, deep: 0.05 },
   // D A Bm G: a brisk folk pluck over a pulse
   cliffs: { chords: [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]], beat: 0.33, voice: 'pluck', density: 0.55, up: 12, bass: 'pulse', answer: true },
   // Am F Dm E: a steady pulse under minor plucks
   storm: { chords: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]], beat: 0.36, voice: 'pluck', density: 0.5, up: 14, bass: 'pulse', scale: [9, 11, 0, 2, 4, 5, 7] },
-  // Fmaj7 G6 Am7 Em7: warm, unhurried bells on the Keeper's Isle
-  nexus: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [57, 60, 64, 67], [52, 55, 59, 62]], beat: 0.5, voice: 'bell', density: 0.4, up: 12, pad: 'wide', answer: true },
+  // Fmaj7 G6 Am7 Em7: warm, unhurried bells on the Keeper's Isle over a warm pad and a low flute's slow line
+  nexus: { chords: [[53, 57, 60, 64], [55, 59, 62, 64], [57, 60, 64, 67], [52, 55, 59, 62]], beat: 0.5, voice: 'bell', density: 0.4, up: 12, answer: true, counter: 0.016, counterLo: 57 },
 };
 
 // --- the voices: plain functions of the Audio (a), not methods, so nothing new lands on Audio. Each plays one note at
@@ -46,10 +49,17 @@ function sendTo(a, kind, lvl) {
   if (!g) { g = a.ctx.createGain(); g.gain.value = lvl; g.connect(kind === 'verb' ? a.musicVerbIn : a.musicDly); m.set(k, g); }
   return g;
 }
-function voiceOut(a, g, verb = 0, wet = 0) {
-  g.connect(a.music);
+function voiceOut(a, g, verb = 0, wet = 0, out = null) {
+  g.connect(out || a.music);
   if (verb) g.connect(sendTo(a, 'verb', verb));
   if (wet) g.connect(sendTo(a, 'wet', wet));
+}
+// a bus to one side (pan -1…1) onto the music, made once per pan and shared, so a note can sit to one side for no
+// node of its own (its sends to the room and the echo still go from the note)
+function panBus(a, pan) {
+  const m = a.musicPans || (a.musicPans = {});
+  if (!m[pan]) { const g = m[pan] = a.ctx.createGain(); g.gain.value = a.panLift(pan); a.send(g, { out: a.music, pan, lifted: true }); }
+  return m[pan];
 }
 // a note's level: a straight rise over atk to pk, then an exponential fall with time constant tau; it is -56 dB
 // after 6.5 tau, when its sources stop
@@ -113,17 +123,24 @@ function bell(a, f, t0, vol) {
 
 // a music box's tine: a near-pure tone plucked by a pin, with the tine's bright inharmonic overtone (about 5.4 times
 // the note) gone within a few hundredths of a second, the "ping"; lower tines ring longer
-function box(a, f, t0, vol) {
+function box(a, f, t0, vol, out) {
   const c = a.ctx, o1 = osc(a, 'box', f), g1 = c.createGain();
   const t1 = shape(g1, t0, vol, 0.002, Math.max(0.3, Math.min(0.8, 0.55 * Math.sqrt(1000 / f))));
-  o1.connect(g1); voiceOut(a, g1, 0.4, 0.12);
+  o1.connect(g1); voiceOut(a, g1, 0.4, 0.12, out);
   if (f * 5.4 < 9000) {
     const o2 = osc(a, 'sine', f * 5.4), g2 = c.createGain();
     shape(g2, t0, vol * 0.3, 0.001, 0.014);
-    o2.connect(g2); voiceOut(a, g2, 0.2);
+    o2.connect(g2); voiceOut(a, g2, 0.2, 0, out);
     o2.start(t0); o2.stop(t0 + 0.12);
   }
   run(t0, t1, o1);
+}
+
+// a tiny tine for Starfall's twinkles: the music box's tone alone, without its ping, a little shorter (two nodes)
+function tine(a, f, t0, vol) {
+  const o = osc(a, 'box', f), g = a.ctx.createGain();
+  o.connect(g); voiceOut(a, g, 0.4, 0.12);
+  run(t0, shape(g, t0, vol, 0.002, 0.3), o);
 }
 
 // a soft wooden flute for slow counter-lines: a near-sine breathed in over a fifth of a second, fading to a third as
@@ -174,11 +191,11 @@ function noiseBand(a, key, f, q) {
 
 // glass: a sine and, a quarter of a percent above it, a fainter tone with a touch of its octave, so the note slowly
 // shimmers, rising softly over a tenth of a second and fading long
-function glass(a, f, t0, vol) {
+function glass(a, f, t0, vol, out) {
   const c = a.ctx, o1 = osc(a, 'sine', f), o2 = osc(a, 'glass', f * 1.0025), g = c.createGain();
-  const t1 = shape(g, t0, vol * 0.55, 0.12, 0.6);
-  o1.connect(g); o2.connect(g); voiceOut(a, g, 0.55, 0.15);
-  run(t0, t1, o1, o2);
+  shape(g, t0, vol * 0.55, 0.12, 0.6);
+  o1.connect(g); o2.connect(g); voiceOut(a, g, 0.55, 0.15, out);
+  run(t0, t0 + 0.12 + 5.5 * 0.6, o1, o2); // stopped 48 dB down, under its own ring in the room
 }
 
 // a round bass: a soft thumb (a bright layer gone in a few hundredths of a second) on a round note
@@ -198,20 +215,23 @@ function bass(a, f, t0, len, vol) {
 function pad(a, ch, t0, bar, P, busy) {
   if (P.pad === 'none') return;
   if (P.pad === 'squeeze') return squeeze(a, ch, t0, bar, busy);
-  const c = a.ctx, t1 = t0 + bar * 0.96, g = c.createGain(), os = [], pk = 0.014 * (1 - 0.35 * busy);
-  g.gain.setValueAtTime(0, t0);
-  g.gain.linearRampToValueAtTime(pk, t0 + bar * 0.25);
-  g.gain.linearRampToValueAtTime(pk * 0.45, t0 + bar * 0.6);
-  g.gain.linearRampToValueAtTime(0, t1);
-  for (const n of ch.slice(0, 3)) { const o = osc(a, 'warm', a.midi(n)); o.connect(g); os.push(o); }
-  voiceOut(a, g, 0.3);
-  if (P.pad === 'wide') {
+  const c = a.ctx, t1 = t0 + bar * 0.96, os = [], pk = 0.014 * (1 - 0.35 * busy);
+  if (P.pad !== 'air') {
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(pk, t0 + bar * 0.25);
+    g.gain.linearRampToValueAtTime(pk * 0.45, t0 + bar * 0.6);
+    g.gain.linearRampToValueAtTime(0, t1);
+    for (const n of ch.slice(0, 3)) { const o = osc(a, 'warm', a.midi(n)); o.connect(g); os.push(o); }
+    voiceOut(a, g, 0.3);
+  }
+  if (P.pad === 'wide' || P.pad === 'air') {
     const w = c.createGain();
     w.gain.setValueAtTime(0, t0);
     w.gain.linearRampToValueAtTime(0.006 * (1 - 0.35 * busy), t0 + bar * 0.45);
     w.gain.linearRampToValueAtTime(0, t1);
     voiceOut(a, w, 0.5);
-    ch.forEach((n, i) => { const o = osc(a, 'sine', a.midi(n + 12) * (i % 2 ? 1.004 : 0.997)); o.connect(w); os.push(o); });
+    ch.slice(0, 3).forEach((n, i) => { const o = osc(a, 'sine', a.midi(n + 12) * (i % 2 ? 1.004 : 0.997)); o.connect(w); os.push(o); });
   }
   run(t0, t1, ...os);
 }
@@ -326,23 +346,24 @@ function arpBar(a, P, ch, bar, at) {
   });
 }
 
-// a slow counter-line (P.counter: its voice's level) between E4 and E5, under the melody: each bar the chord's note
-// nearest the one before (the third when there is a choice, not the same note three bars running, and at the start
-// of a phrase as often the next nearest, so the line wanders), held, and in some bars a step after half the bar
-// towards the next chord's; the phrase's last bar holds one note. It comes in with the second phrase and now and then
-// rests a phrase.
+// a slow counter-line (P.counter: its voice's level) in the octave from P.counterLo (E4 to E5 unless it says), under
+// the melody: each bar the chord's note nearest the one before (the third when there is a choice, not the same note
+// three bars running, and at the start of a phrase as often the next nearest, so the line wanders), held, and in some
+// bars a step after half the bar towards the next chord's; the phrase's last bar holds one note. It comes in with the
+// second phrase and now and then rests a phrase.
 function counterBar(a, P, ch, next, bar, at, beat) {
+  const lo = P.counterLo || 64;
   const M = a.melody;
   if (bar === 0) M.clRest = M.phrases < 2 || (!M.clRest && R() < 0.25);
   if (M.clRest) return;
   const pick = (c, prev) => {
     const ns = [];
-    for (let n = 64; n <= 76; n++) if (c.some(x => x % 12 === n % 12)) ns.push(n);
+    for (let n = lo; n <= lo + 12; n++) if (c.some(x => x % 12 === n % 12)) ns.push(n);
     const third = c[1] % 12;
     ns.sort((x, y) => Math.abs(x - prev) - Math.abs(y - prev) || (y % 12 === third) - (x % 12 === third));
     return ns;
   };
-  const prev = M.cl ?? 69, ns = pick(ch, prev);
+  const prev = M.cl ?? lo + 5, ns = pick(ch, prev);
   let n = ns[0];
   if (ns[1] && ((n === prev && M.clSame) || (bar === 0 && R() < 0.5))) n = ns[1]; // or, starting a phrase, the next nearest
   M.clSame = n === prev;
@@ -515,12 +536,20 @@ export class Music {
     if (P.perc) percBar(this, P, this.chordIdx % 4, at);
     if (P.arp) arpBar(this, P, ch, this.chordIdx % 4, at);
     if (P.counter) counterBar(this, P, ch, P.chords[(this.chordIdx + 1) % P.chords.length], this.chordIdx % 4, at, beat);
+    const bar = this.chordIdx % 4, M = this.melody, side = () => (M.side = -(M.side || -1)) * (P.spread || 0);
+    // Starfall: when a phrase lands on its first beat, a few soft tines twinkle up the chord in the rest after it
+    if (P.twinkle && bar === 3 && notes.every(([i]) => i === 0)) {
+      const up = []; for (let n = notes[0][1] + 1; up.length < 4; n++) if (ch.some(x => x % 12 === n % 12)) up.push(n);
+      up.forEach((n, k) => tine(this, this.midi(n), at(4) + k * beat * 0.5, P.twinkle * (1 - k * 0.15)));
+    }
+    // the moon: a deep glass tone on the chord's root at the start of each half phrase, ringing out into the void
+    if (P.deep && bar % 2 === 0) glass(this, this.midi(ch[0]), at(0), P.deep, P.spread ? panBus(this, side() * 0.5) : null);
     for (const [i, n, v] of notes) {
       const f = this.midi(n), t0 = at(i);
       if (P.voice === 'bell') bell(this, f, t0, 0.046 * v);
       else if (P.voice === 'box') box(this, f, t0, 0.034 * v);
       else if (P.voice === 'marimba') marimba(this, f, t0, 0.065 * v);
-      else if (P.voice === 'glass') glass(this, f, t0, 0.1 * v);
+      else if (P.voice === 'glass') glass(this, f, t0, 0.1 * v, P.spread ? panBus(this, side()) : null);
       else pluck(this, f, t0, 0.038 * v);
     }
     this.nextNote += beat * 8;

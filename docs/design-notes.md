@@ -1663,3 +1663,13 @@ sake, and cheap enough for phones.
   first beat of each bar and drawn on the fifth, each swell coming in over a few tenths of a second and dying away
   before the next, the second softer, so the music sways like a boat at anchor. The marimba's mallet tock is now
   taken from noise filtered once when the music starts, rather than through a filter of its own on every note.
+- **Twinkles in Starfall, the void on the moon, a warm welcome on the Keeper's Isle.** Starfall's glass still floats
+  over its wide pad; now, when a phrase lands on its first beat, a few tiny soft tines twinkle up the chord in the
+  rest after it, like stars coming out. The moon's music is the void: its slow glass notes sit wide, alternately
+  half left and half right, over only the pad's airy upper octave, with no warm body under them, and every two bars
+  a deep glass tone on the chord's root rings out slowly into the dark. On the Keeper's Isle the bells now sing over
+  a warm pad, its cooler wide octave gone, and from the second phrase a low wooden flute breathes a slow line under
+  them, between A3 and A4, holding the chords' warmest notes (the major seventh over F, the sixth over G), resting
+  every few phrases. None of it costs more than before: Starfall's twinkles are paid for by stopping its glass notes
+  once they are 48 dB down and by one sine fewer in its wide pad, and the flute on the Keeper's Isle by the pad's
+  octave it replaces.
