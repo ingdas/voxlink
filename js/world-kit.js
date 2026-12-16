@@ -715,6 +715,15 @@ export function iglooGeo({ R = 2, H = 1.6, k = 1, tunnel = 2.4, low = false } = 
 
 // ---------- second pass helpers: Frostwood, the reef and the blocks ----------
 
+// the material of the batch's 'glow' kind (toon in vertex colours, lit from within by its own colour), for a glowing
+// thing that moves on its own (a campfire's flames): glows() it too, for the soft glow round it
+export function glowToon() {
+  const m = toon(0xffffff, { vertexColors: true });
+  m.onBeforeCompile = glowPatch;
+  m.customProgramCacheKey = () => 'vx-glow';
+  return m;
+}
+
 // ---------- second pass helpers: the cliffs, the storm and the sea ----------
 
 // A small round ball, smooth all over, 36 triangles (a dodecahedron's corners: rounder than GEO.bead's twenty faces,

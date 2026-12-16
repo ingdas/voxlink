@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { GEO, bevelBox, wedgeGeo, torusGeo, menhirGeo, ivyLeaf, wave3, seeded, smoothNormals, Lumps, pumpkinGeo, pumpkinLeafGeo } from './world-kit.js';
 import { shade, mix, footTint, capTint, leafTint, crownTint, capOf, igloo as buildIgloo, shipwreck, barrel } from './world-props.js';
+import { mergeColored, glowToon } from './world-kit.js';
+import { LAYER_OVERLAY } from './render.js';
+import { glows } from './looks.js';
 
 // tint: theme colour overrides; trees / rocks: multipliers on the layout's counts; fruit: colour of fruit in
 // round trees; o: options for the landmark
@@ -1009,37 +1012,115 @@ const BUILD = {
     L.box(0, -1.8, 0.3, 0.3, 0, 2.4, { sound: 'wood' });
   },
 
-  // a campfire: a ring of stones, logs leaning together, flames in three colours, log seats with their rings
-  // showing, and a ridge tent with its flap open, pegged down
+  // a campfire: a ring of honey and grey stones sooted on their inner faces round a bed of ash and embers, split
+  // logs stood in a cone and charred towards their tips, tongues of flame that flicker (with embers rising off them),
+  // two log seats with their rings showing, a woodpile and a chopping block with an axe in it, and a ridge tent of
+  // sagging canvas, its door flaps tied back on a dark inside with a bedroll in it, a lantern hung in the door
   campfire(W, L) {
-    const d = W.drng;
-    for (let k = 0; k < 9; k++) L.p(GEO.rock(), k % 2 ? 0x8f8aa3 : 0x7d7892, Math.sin(k * 0.7) * 0.66, 0.1, Math.cos(k * 0.7) * 0.66, { sx: 0.2 + d() * 0.06, sy: 0.15, sz: 0.18, ry: k });
-    L.p(GEO.cyl(10), 0x4a4350, 0, 0.02, 0, { sx: 0.6, sy: 0.03, sz: 0.6, kind: 'fx' });
-    for (let k = 0; k < 4; k++) L.p(GEO.taper(6, 0.7), k % 2 ? 0x6b4a36 : 0x4f3a2e, Math.sin(k * 1.57 + 0.4) * 0.2, 0.26, Math.cos(k * 1.57 + 0.4) * 0.2, { sx: 0.075, sy: 0.72, sz: 0.075, ry: k * 1.57 + 0.4 + Math.PI, rx: 0.6 });
-    L.p(GEO.cone(6), 0xff6a2a, 0, 0.52, 0, { sx: 0.34, sy: 0.82, sz: 0.34, kind: 'glow' });
-    for (const [lx, lz, h] of [[0.16, 0.05, 0.5], [-0.14, 0.1, 0.42], [0.02, -0.17, 0.46]]) L.p(GEO.cone(5), 0xff8a3a, lx, 0.2 + h / 2, lz, { sx: 0.16, sy: h, sz: 0.16, rz: -lx, rx: lz, kind: 'glow' });
-    L.p(GEO.cone(6), 0xffc94a, 0, 0.42, 0, { sx: 0.21, sy: 0.52, sz: 0.21, kind: 'glow' });
-    L.p(GEO.cone(5), 0xfff3c4, 0, 0.34, 0, { sx: 0.1, sy: 0.28, sz: 0.1, kind: 'glow' });
-    for (const s of [-1, 1]) {
-      L.p(GEO.cyl(9), 0x8a5a3c, s * 1.5, 0.22, 0.3, { sx: 0.22, sy: 1.3, sz: 0.22, rx: Math.PI / 2, tint: footTint(0.82, 1.04) });
-      for (const e of [-1, 1]) {
-        L.p(GEO.cyl(9), 0xd9b98a, s * 1.5, 0.22, 0.3 + e * 0.652, { sx: 0.19, sy: 0.012, sz: 0.19, rx: Math.PI / 2 });
-        L.p(GEO.cyl(9), 0xb98e62, s * 1.5, 0.22, 0.3 + e * 0.658, { sx: 0.09, sy: 0.012, sz: 0.09, rx: Math.PI / 2 });
+    const d = W.drng, low = W.quality === 'low', snow = W.T.step === 'snow', r = seeded(((W.seed | 0) * 131 + 17) ^ 0x6a3c);
+    const bark = 0x8a5a3c, wood = 0xe2c08c, zt = -1.9;
+    // trodden earth round the fire (where it snows, the snow melted back from it)
+    L.own(patchGeo(1.2, 7 + (r() * 1e4 | 0), snow ? 0x8a705a : mix(W.T.dirt, W.T.grass, 0.45), W.T.grass, low ? 14 : 24), 0xffffff, 0, 0.02, 0, { kind: 'fx' });
+    // the ring: stones of honey and grey, each a shade of its own, the faces turned to the fire black with soot
+    const [fx, fz] = L.at(0, 0), SOOT = new THREE.Color(0x2e2624), SC = [0xc4b49a, 0xa9a297, 0xcdb994, 0x9f9b93, 0xb8a68a];
+    const soot = (p, n, c, box) => {
+      const dx = fx - p.x, dz = fz - p.z, l = Math.hypot(dx, dz) || 1, to = (n.x * dx + n.z * dz) / l;
+      c.multiplyScalar(0.84 + 0.2 * Math.min(1, (p.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y)));
+      c.lerp(SOOT, Math.max(0, Math.min(0.8, to * 0.9 + (0.6 * L.k - l) * 1.5)));
+    };
+    const nS = low ? 10 : 12;
+    for (let k = 0; k < nS; k++) {
+      const a = (k / nS) * 6.283 + (r() - 0.5) * 0.2, rr = 0.68 + (r() - 0.5) * 0.05, w = k < 9 ? d() : r(), sy = 0.15 + r() * 0.04;
+      L.p(GEO.stone(k, 0.13), shade(SC[k % 5], 0.94 + r() * 0.1), Math.sin(a) * rr, sy * 0.5 - 0.02, Math.cos(a) * rr, { sx: 0.17 + w * 0.05, sy, sz: 0.15, ry: a + (r() - 0.5) * 0.3, tint: soot });
+    }
+    // ash, charcoal and glowing embers
+    L.p(GEO.cyl(16), 0x3d3431, 0, 0.022, 0, { sx: 0.58, sy: 0.03, sz: 0.58, kind: 'fx' });
+    for (let k = 0; k < (low ? 2 : 5); k++) { const a = r() * 6.283, rr = 0.2 + r() * 0.3; L.p(GEO.cyl(8), 0x8f8781, Math.sin(a) * rr, 0.03, Math.cos(a) * rr, { sx: 0.1 + r() * 0.08, sy: 0.02, sz: 0.07 + r() * 0.05, ry: r() * 3, kind: 'fx' }); }
+    // (what glows, as one shape: it lies in one tile of the batch)
+    const G = [], lm = (x, y, z, { sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0 } = {}) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
+    for (let k = 0; k < (low ? 3 : 7); k++) {
+      const a = r() * 6.283, rr = 0.12 + r() * 0.34, o = { sx: 0.06, sy: 0.04, sz: 0.05, ry: r() * 3 };
+      if (k % 3) L.p(GEO.rock(), 0x2e2624, Math.sin(a) * rr, 0.04, Math.cos(a) * rr, o);
+      else G.push([GEO.bead(), k % 2 ? 0xff8a30 : 0xff5a24, lm(Math.sin(a) * rr, 0.04, Math.cos(a) * rr, o)]);
+    }
+    // split logs stood in a cone, their sawn feet out on the ash, charred black up into the flames
+    const stick = logGeo(1, 1, { nr: low ? 6 : 8, nt: 3, seed: 5, bark: 0x6b4a36, wood, ends: [true, false], char: 0.55, rings: 1 });
+    const nL = low ? 4 : 5;
+    for (let k = 0; k < nL; k++) {
+      const a = (k / nL) * 6.283 + 0.4 + (r() - 0.5) * 0.3, f0 = 0.46 + r() * 0.05, top = 0.5 + r() * 0.08, rad = 0.042 + r() * 0.01;
+      const h = f0 - 0.05, len = Math.hypot(h, top + 0.03), th = Math.atan2(h, top + 0.03), m = (f0 + 0.05) / 2;
+      L.p(stick, 0xffffff, Math.sin(a) * m, (top - 0.03) / 2, Math.cos(a) * m, { sx: rad, sy: len, sz: rad, rx: -th, ry: a });
+    }
+    stick.dispose();
+    // the flames: one shape that flickers (its tongues rise from pale gold at their feet to red at their tips)
+    const nr = low ? 7 : 11, nt = low ? 6 : 10;
+    const CORE = [[0, 0xfff8dc], [0.6, 0xffeaa0], [1, 0xffcf5a]], MAIN = [[0, 0xffe48a], [0.3, 0xffb43c], [0.68, 0xff7a2a], [1, 0xe8452c]];
+    const SIDE = [[0, 0xffd66a], [0.35, 0xffa03a], [0.75, 0xff6a2a], [1, 0xe0402a]];
+    const tongues = [[flameGeo(0.5, 0.25, { cols: CORE, nr, nt }), 0, 0], [flameGeo(1.12, 0.26, { dir: [0.6, 0.8], lean: 0.07, curl: 0.08, ph: 1, cols: MAIN, nr, nt }), 0, 0]];
+    for (let k = 0; k < (low ? 3 : 5); k++) {
+      const a = k * (6.283 / (low ? 3 : 5)) + 0.3, h = 0.58 + r() * 0.28;
+      tongues.push([flameGeo(h, 0.15 + r() * 0.03, { dir: [Math.sin(a), Math.cos(a)], lean: 0.12 + r() * 0.08, curl: (r() - 0.5) * 0.14, ph: r() * 6, cols: SIDE, nr, nt }), Math.sin(a) * 0.13, Math.cos(a) * 0.13]);
+    }
+    const flame = new THREE.Mesh(mergeColored(tongues.map(([g, x, z]) => [g, 0xffffff, new THREE.Matrix4().makeTranslation(x, 0, z)])), glowToon());
+    tongues.forEach(([g]) => g.dispose());
+    flame.position.set(fx, L.y + 0.04 * L.k, fz);
+    flame.rotation.y = L.ry;
+    flame.scale.setScalar(L.k);
+    W.group.add(glows(flame));
+    // embers that drift up off it and wink out
+    const NE = low ? 4 : 7, em = new THREE.InstancedMesh(GEO.octa(), new THREE.MeshBasicMaterial({ color: 0xffb04a }), NE);
+    em.layers.set(LAYER_OVERLAY);
+    em.boundingSphere = new THREE.Sphere(new THREE.Vector3(fx, L.y + 1.3 * L.k, fz), 1.8 * L.k);
+    W.group.add(glows(em));
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), k0 = L.k, ry0 = L.ry;
+    const tick = (t, calm) => {
+      if (calm) t = 0;
+      const s = 1 + 0.05 * Math.sin(t * 6.1) + 0.035 * Math.sin(t * 13.7 + 1.3);
+      flame.scale.set(k0 * (1 + 0.03 * Math.sin(t * 8.3)), k0 * s, k0 * (1 + 0.03 * Math.cos(t * 7.7)));
+      flame.rotation.set(0, ry0 + 0.12 * Math.sin(t * 1.3), 0.035 * Math.sin(t * 3.1));
+      const wx = W.wind ? W.wind.x : 0, wz = W.wind ? W.wind.z : 0;
+      for (let i = 0; i < NE; i++) {
+        const f = (t * 0.36 + i / NE + 0.11 * Math.sin(i * 7.1)) % 1, sz = 0.026 * k0 * Math.sin(Math.PI * f) ** 0.7 * (calm ? 0 : 1);
+        P.set(fx + (Math.sin(i * 2.4) * 0.12 + Math.sin(t * 1.3 + i) * 0.16 * f + wx * f * f * 1.5) * k0, L.y + (0.55 + f * 1.5) * k0, fz + (Math.cos(i * 2.4) * 0.12 + Math.cos(t * 1.1 + i * 2) * 0.16 * f + wz * f * f * 1.5) * k0);
+        em.setMatrixAt(i, M.compose(P, Q.setFromEuler(E.set(t * 3 + i, t * 2 + i * 2, 0)), S.set(sz, sz * 1.4, sz)));
       }
-      L.p(GEO.cone(5), 0x6b4a36, s * 1.5 + 0.12, 0.42, 0.55, { sx: 0.05, sy: 0.14, sz: 0.05, rz: -0.6 });
+      em.instanceMatrix.needsUpdate = true;
+    };
+    tick(0, false);
+    W.updaters.push((dt, t) => tick(t, document.body.classList.contains('reduce-motion')));
+    // two log seats, sawn at both ends; a stub of a branch on one, a knot on the other
+    const seat = logGeo(1.3, 0.22, { nr: low ? 9 : 14, nt: 4, seed: 11, bark, wood, rings: low ? 1 : 3 });
+    for (const s of [-1, 1]) {
+      L.p(seat, 0xffffff, s * 1.5, 0.22, 0.3, { rx: Math.PI / 2, ry: s > 0 ? Math.PI : 0 });
       L.box(s * 1.5, 0.3, 0.25, 0.65, 0, 0.44, { top: true, sound: 'wood' });
     }
-    // the tent: its ridge runs away from the fire
-    const red = 0xe0604f, zt = -1.9;
-    L.p(GEO.cyl(3), red, 0, 0.6, zt, { sx: 1.25, sy: 1.9, sz: 0.82, rx: -Math.PI / 2, tint: footTint(0.84, 1.05) });
-    L.p(GEO.cyl(3), 0xfff1dc, 0, 0.6, zt, { sx: 1.27, sy: 0.3, sz: 0.83, rx: -Math.PI / 2 });
-    L.p(GEO.cyl(3), 0x3a2a30, 0, 0.5, zt + 0.955, { sx: 0.62, sy: 0.02, sz: 0.62, rx: -Math.PI / 2 });
-    L.p(GEO.box(), shade(red, 0.82), 0.33, 0.52, zt + 0.97, { sx: 0.5, sy: 1.0, sz: 0.03, rz: 0.53 });
-    L.p(GEO.cyl(5), 0x8a5a3c, 0, 0.92, zt + 0.98, { sx: 0.035, sy: 1.9, sz: 0.035 });
-    for (const s of [-1, 1]) for (const e of [-0.7, 0.7]) {
-      L.p(GEO.cone(4), 0x8a5a3c, s * 1.3, 0.08, zt + e, { sx: 0.04, sy: 0.2, sz: 0.04, rz: s * 0.5 });
-      L.p(GEO.cyl(4), 0xf4efe6, s * 1.19, 0.11, zt + e, { sx: 0.012, sy: 0.26, sz: 0.012, rz: s * 1.1 });
+    seat.dispose();
+    const stub = logGeo(0.2, 0.055, { nr: 7, nt: 1, seed: 13, bark, wood, ends: [false, true], rings: 1 });
+    L.own(stub, 0xffffff, 1.71, 0.36, 0.62, { rz: -0.9, rx: 0.2 });
+    L.p(GEO.bead(), 0x5a3a28, -1.29, 0.3, 0.08, { sx: 0.025, sy: 0.05, sz: 0.04 });
+    // a woodpile by the tent, and a chopping block with an axe sunk in it, chips of wood about it
+    const fw = logGeo(0.56, 0.085, { nr: low ? 7 : 10, nt: 2, seed: 23, bark: 0x7a5038, wood: 0xe8c99a, rings: 1 });
+    for (const [ox, row] of [[-0.17, 0], [0, 0], [0.17, 0], [-0.085, 1], [0.085, 1], [0, 2]]) {
+      if (low && row === 2) continue;
+      L.p(fw, 0xffffff, -1.72 + ox, 0.083 + row * 0.147, -1.45 + (r() - 0.5) * 0.08, { rx: Math.PI / 2, ry: (r() - 0.5) * 0.12 });
     }
+    fw.dispose();
+    if (snow) L.p(GEO.softLump(1, 2, 0.5), 0xfafcff, -1.72, 0.4, -1.45, { sx: 0.24, sy: 0.07, sz: 0.3, tint: footTint(0.86, 1.02) });
+    const bx = 1.86, bz = -1.32;
+    L.own(logGeo(0.36, 0.2, { nr: low ? 9 : 14, nt: 2, seed: 31, bark, wood, ends: [false, true], rings: low ? 1 : 3 }), 0xffffff, bx, 0.16, bz);
+    L.own(axeGeo(low), 0xffffff, bx + 0.03, 0.29, bz - 0.02, { rz: -2.09, ry: Math.PI - 0.5 });
+    if (!low) for (let k = 0; k < 5; k++) { const a = r() * 6.283, rr = 0.28 + r() * 0.25; L.p(GEO.box(), 0xe8cfa0, bx + Math.sin(a) * rr, 0.012, bz + Math.cos(a) * rr, { sx: 0.07, sy: 0.014, sz: 0.035, ry: r() * 3, kind: 'fx' }); }
+    // the tent: its ridge runs away from the fire, its door towards it
+    L.own(tentGeo(0xe0604f, low), 0xffffff, 0, 0, zt);
+    // a lantern hung in the door from the front pole
+    const zf = zt + TENT.Lz / 2, iron = 0x4a4650, lz = zf + 0.11;
+    L.p(GEO.box(), iron, 0, 1.1, zf + 0.04, { sx: 0.022, sy: 0.022, sz: 0.14 });
+    L.p(torusGeo(0.045, 0.009, 4, 10), iron, 0, 1.04, lz, {});
+    L.p(GEO.cone(8), iron, 0, 0.985, lz, { sx: 0.085, sy: 0.07, sz: 0.085 });
+    G.push([GEO.cyl(8), 0xffe08a, lm(0, 0.885, lz, { sx: 0.062, sy: 0.13, sz: 0.062 })]);
+    L.p(GEO.cyl(8), iron, 0, 0.81, lz, { sx: 0.078, sy: 0.03, sz: 0.078 });
+    if (!low) for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.785; L.p(GEO.box(), iron, Math.sin(a) * 0.064, 0.885, lz + Math.cos(a) * 0.064, { sx: 0.014, sy: 0.14, sz: 0.014, ry: a }); }
+    L.own(mergeColored(G), 0xffffff, 0, 0, 0, { kind: 'glow' });
     L.skirt(0, zt, 1.2);
     L.box(0, -1.9, 0.85, 0.85, 0, 1.4, { sound: 'wood' });
   },
@@ -1192,3 +1273,215 @@ const BUILD = {
     L.box(0, 0, 0.15, 0.15, 0.7, 7, { sound: 'stone' });
   },
 };
+
+// ---------- the campfire's parts ----------
+const clamp01 = x => Math.max(0, Math.min(1, x));
+// a flat patch of ground r across at y = 0, its edge wandering: `inner` over its middle, fading out to `outer` at
+// its rim (n corners round it). Own colours.
+function patchGeo(r, seed, inner, outer, n = 20) {
+  const q = seeded(seed), a0 = q() * 6.283, ci = new THREE.Color(inner), co = new THREE.Color(outer), pos = [], col = [];
+  const edge = j => { const a = (j / n) * 6.283, k = 1 + 0.1 * Math.sin(3 * a + a0) + 0.06 * Math.sin(5 * a + a0 * 2); return [Math.sin(a) * r * k, 0, Math.cos(a) * r * k]; };
+  const tri = (a, ca, b, cb, c, cc) => { pos.push(...a, ...b, ...c); col.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b); };
+  for (let j = 0; j < n; j++) {
+    const e0 = edge(j), e1 = edge(j + 1), m0 = e0.map(v => v * 0.5), m1 = e1.map(v => v * 0.5);
+    tri(m0, ci, m1, ci, [0, 0, 0], ci);
+    tri(e0, co, e1, co, m1, ci);
+    tri(e0, co, m1, ci, m0, ci);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+// a log len long and r round, standing on y about its middle: its bark in soft ridges, every other one a shade
+// lighter, its girth wandering a little; a sawn end (ends: [foot, top]) shows pale wood in `rings` rings round a dark
+// pith, the bark a dark rim round it; an end not sawn is closed in bark. char: the share of its length towards the
+// top that is charred black. Own colours.
+function logGeo(len, r, { nr = 12, nt = 4, seed = 1, bark = 0x8a5a3c, wood = 0xe2c08c, ends = [true, true], char = 0, rings = 3 } = {}) {
+  const q = seeded(seed), ph = q() * 6.283, ph2 = q() * 6.283, B = new THREE.Color(bark), Wc = new THREE.Color(wood), CH = new THREE.Color(0x2b2220);
+  const pos = [], col = [];
+  const R = (j, t) => r * (1 + 0.04 * Math.sin((j / nr) * 12.566 + ph) + 0.035 * Math.sin(t * 5 + ph2)) * (j % 2 ? 1.03 : 0.97);
+  const P = (j, t, f = 1) => { const a = (j / nr) * 6.283, rr = R(j % nr, t) * f; return [Math.sin(a) * rr, (t - 0.5) * len, Math.cos(a) * rr]; };
+  const barkAt = (j, t) => {
+    const c = B.clone().multiplyScalar((j % 2 ? 1.1 : 0.88) * (0.94 + 0.08 * Math.sin(t * 7 + ph + j)));
+    return char ? c.lerp(CH, 0.95 * clamp01((t - (1 - char)) / char) ** 0.8) : c;
+  };
+  const tri = (a, ca, b, cb, c, cc) => { pos.push(...a, ...b, ...c); col.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b); };
+  for (let i = 0; i < nt; i++) for (let j = 0; j < nr; j++) {
+    const t0 = i / nt, t1 = (i + 1) / nt, a = P(j, t0), b = P(j + 1, t0), c = P(j + 1, t1), e = P(j, t1);
+    const ca = barkAt(j, t0), cb = barkAt(j + 1, t0), cc = barkAt(j + 1, t1), ce = barkAt(j, t1);
+    tri(a, ca, b, cb, c, cc); tri(a, ca, c, cc, e, ce);
+  }
+  // the ends: rings in from the bark (fraction of the radius, colour)
+  const rim = B.clone().multiplyScalar(0.72), wd = k => Wc.clone().multiplyScalar(k);
+  const SAWN = rings >= 3 ? [[1, rim], [0.9, rim], [0.88, wd(1.05)], [0.68, wd(1)], [0.63, wd(0.84)], [0.58, wd(1)], [0.42, wd(0.98)], [0.37, wd(0.84)], [0.32, wd(1)], [0.15, wd(0.95)], [0.09, wd(0.66)], [0, wd(0.62)]]
+    : rings === 2 ? [[1, rim], [0.86, rim], [0.84, wd(1.04)], [0.58, wd(1)], [0.5, wd(0.84)], [0.42, wd(1)], [0.14, wd(0.92)], [0, wd(0.66)]]
+    : [[1, rim], [0.84, rim], [0.8, wd(1.02)], [0.3, wd(0.92)], [0, wd(0.7)]];
+  for (const [e, t] of [[0, 0], [1, 1]]) {
+    const stops = ends[e] ? SAWN : [[1, barkAt(0, t)], [0, barkAt(1, t).multiplyScalar(0.85)]];
+    for (let k = 0; k < stops.length - 1; k++) for (let j = 0; j < nr; j++) {
+      const [f0, c0] = stops[k], [f1, c1] = stops[k + 1], o0 = P(j, t, f0), o1 = P(j + 1, t, f0), i0 = P(j, t, f1), i1 = P(j + 1, t, f1);
+      // (the top faces up, the foot down)
+      if (t) { tri(o0, c0, o1, c0, i1, c1); if (f1 > 0) tri(o0, c0, i1, c1, i0, c1); }
+      else { tri(o0, c0, i1, c1, o1, c0); if (f1 > 0) tri(o0, c0, i0, c1, i1, c1); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return smoothNormals(g, 55);
+}
+// a tongue of flame h tall and r round at its widest (low down), its foot at the origin: a teardrop drawn up into a
+// point, leaning out along dir ([x, z], of unit length) by `lean` at its tip and curling sideways by `curl`, its
+// section a little oval and turning as it rises; smooth, in its own colours rising through cols ([height share, colour] …)
+function flameGeo(h, r, { dir = [1, 0], lean = 0, curl = 0, ph = 0, nr = 10, nt = 10, cols }) {
+  const C = cols.map(([t, c]) => [t, new THREE.Color(c)]);
+  const colAt = t => { let i = 0; while (i < C.length - 2 && t > C[i + 1][0]) i++; return C[i][1].clone().lerp(C[i + 1][1], clamp01((t - C[i][0]) / (C[i + 1][0] - C[i][0]))); };
+  const [dx, dz] = dir, px = -dz, pz = dx;
+  const ctr = t => { const l = lean * t ** 1.6, c = curl * Math.sin(Math.PI * t) * t; return [dx * l + px * c, t * h, dz * l + pz * c]; };
+  const rad = t => r * (t < 0.24 ? Math.sin((0.12 + (0.88 * t) / 0.24) * Math.PI / 2) ** 0.8 : ((1 - t) / 0.76) ** 1.35);
+  const rows = [];
+  for (let i = 1; i < nt; i++) {
+    const t = i / nt, [cx, cy, cz] = ctr(t), rr = rad(t), row = [];
+    for (let j = 0; j < nr; j++) {
+      const a = (j / nr) * 6.283, k = 1 + 0.16 * t * Math.sin(2 * a + ph + t * 3);
+      row.push([cx + Math.sin(a) * rr * k, cy, cz + Math.cos(a) * rr * k]);
+    }
+    rows.push({ row, c: colAt(t) });
+  }
+  const pos = [], col = [], bot = [0, -r * 0.1, 0], top = ctr(1), cb = colAt(0), ct = colAt(1);
+  const tri = (a, ca, b, cbb, c, cc) => { pos.push(...a, ...b, ...c); col.push(ca.r, ca.g, ca.b, cbb.r, cbb.g, cbb.b, cc.r, cc.g, cc.b); };
+  const F = rows[0], Lr = rows[rows.length - 1];
+  for (let j = 0; j < nr; j++) {
+    const j1 = (j + 1) % nr;
+    tri(F.row[j], F.c, bot, cb, F.row[j1], F.c);
+    tri(Lr.row[j], Lr.c, Lr.row[j1], Lr.c, top, ct);
+    for (let i = 0; i < rows.length - 1; i++) {
+      const A = rows[i], Bq = rows[i + 1];
+      tri(A.row[j], A.c, A.row[j1], A.c, Bq.row[j1], Bq.c);
+      tri(A.row[j], A.c, Bq.row[j1], Bq.c, Bq.row[j], Bq.c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return smoothNormals(g, 85);
+}
+// an axe, its blade's edge at the origin pointing along +x, the handle rising along y from behind the head: a
+// steel head with a bright edge, a turned ash handle with a knob at its end. Own colours.
+function axeGeo(low) {
+  const at = (x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x - 0.17, y - 0.53, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz));
+  const parts = [
+    [GEO.cyl(low ? 6 : 8), 0xc9a06a, at(0, 0.26, 0, 0.022, 0.6, 0.022)],
+    [GEO.bead(), 0xb08a58, at(0, -0.04, 0, 0.032, 0.03, 0.032)],
+    [bevelBox(0.17, 0.085, 0.045, 0.012), 0x8e959e, at(0.045, 0.53, 0)],
+    [bevelBox(0.035, 0.13, 0.03, 0.01), 0xdfe5ea, at(0.15, 0.53, 0)],
+  ];
+  const g = mergeColored(parts);
+  parts.forEach(([p], i) => { if (i > 1) p.dispose(); });
+  return g;
+}
+// A ridge tent of canvas, its door towards +z, centred on the origin: Wd half as wide at its hem as it is, its ridge H
+// high and Lz long. The two sides sag a little between the poles under a pale band along the ridge, darker towards
+// a hem of a darker red, faint seams down them; the back is the same canvas; inside, all of it is dark. The door's
+// flaps are tied back with a strap, showing their pale lining; a groundsheet and a rolled bedroll lie inside; the
+// poles stand a little proud at either end, knobbed, a pennant on the front one; guy ropes and pegs. Own colours.
+const TENT = { Wd: 1.08, H: 1.42, Lz: 1.9 };
+function tentGeo(red, low) {
+  const { Wd, H, Lz } = TENT, nl = Math.hypot(H, Wd), nx = H / nl, ny = Wd / nl;
+  const canvas = new THREE.Color(red), Cv = k => canvas.clone().multiplyScalar(k), band = new THREE.Color(0xfff1dc);
+  const inside = u => Cv(0.4 + 0.12 * u), lining = canvas.clone().lerp(band, 0.6);
+  // a side's point at u (along the ridge, 0 at the back) and v (down from the ridge to the hem), `off` in from it
+  const P = (s, u, v, off = 0) => {
+    const sag = Math.sin(Math.PI * u), dIn = 0.065 * Math.sin(Math.PI * v) * sag + off, drop = 0.035 * (1 - v) * sag;
+    return [s * (Wd * v + 0.05 * v ** 4) - s * nx * dIn, H * (1 - v) - ny * dIn - drop, (u - 0.5) * Lz];
+  };
+  const V = [[0, band], [0.075, band], [0.075, Cv(1.06)], [0.4, Cv(1)], [0.7, Cv(0.94)], [0.9, Cv(0.88)], [0.9, Cv(0.76)], [1, Cv(0.72)]];
+  const U = low ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.1, 0.2, 1 / 3 - 0.022, 1 / 3, 1 / 3 + 0.022, 0.45, 0.55, 2 / 3 - 0.022, 2 / 3, 2 / 3 + 0.022, 0.8, 0.9, 1];
+  const seam = u => (Math.abs(u - 1 / 3) < 1e-6 || Math.abs(u - 2 / 3) < 1e-6 ? 0.84 : 1);
+  const pos = [], col = [];
+  const tri = (a, ca, b, cb, c, cc) => { pos.push(...a, ...b, ...c); col.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b); };
+  // quad a b c d (as seen from the side it faces), or turned round
+  const quad = (a, ca, b, cb, c, cc, d, cd, flip) => {
+    if (flip) { tri(a, ca, c, cc, b, cb); tri(a, ca, d, cd, c, cc); } else { tri(a, ca, b, cb, c, cc); tri(a, ca, c, cc, d, cd); }
+  };
+  for (const s of [-1, 1]) for (let i = 0; i < U.length - 1; i++) for (let k = 0; k < V.length - 1; k++) {
+    const [u0, u1] = [U[i], U[i + 1]], [[v0, c0], [v1, c1]] = [V[k], V[k + 1]];
+    if (v1 === v0) continue;
+    quad(P(s, u0, v0), c0.clone().multiplyScalar(seam(u0)), P(s, u1, v0), c0.clone().multiplyScalar(seam(u1)), P(s, u1, v1), c1.clone().multiplyScalar(seam(u1)), P(s, u0, v1), c1.clone().multiplyScalar(seam(u0)), s < 0);
+    quad(P(s, u0, v0, 0.014), inside(u0), P(s, u1, v0, 0.014), inside(u1), P(s, u1, v1, 0.014), inside(u1), P(s, u0, v1, 0.014), inside(u0), s > 0);
+  }
+  // the back, and its inside
+  for (let k = 0; k < V.length - 1; k++) {
+    const [[v0, c0], [v1, c1]] = [V[k], V[k + 1]];
+    if (v1 === v0) continue;
+    const a = P(-1, 0, v0), b = P(1, 0, v0), c = P(1, 0, v1), e = P(-1, 0, v1), k0 = c0.clone().multiplyScalar(0.94), k1 = c1.clone().multiplyScalar(0.94);
+    if (v0 === 0) tri(a, k0, c, k1, e, k1); else quad(a, k0, b, k0, c, k1, e, k1, false);
+    const z = q => [q[0] * 0.985, q[1] - 0.01, q[2] + 0.014];
+    if (v0 === 0) tri(z(a), inside(0), z(e), inside(0), z(c), inside(0)); else quad(z(a), inside(0), z(b), inside(0), z(c), inside(0), z(e), inside(0), true);
+  }
+  // the door's flaps, tied back: from the front edge (t: 0 at the ridge, 1 at the hem) in across the door (w)
+  const bump = t => Math.exp(-(((t - 0.6) / 0.13) ** 2));
+  const Fp = (s, t, w, off = 0) => {
+    const e = P(s, 1, t), b = bump(t), wid = Wd * t * 0.52 * (1 - 0.85 * b);
+    const z = (0.025 + 0.07 * Math.sin(Math.PI * w) + 0.018 * Math.sin(3 * Math.PI * w)) * (1 - 0.7 * b) + 0.03 * b;
+    return [e[0] - s * wid * w, e[1], e[2] + z + off];
+  };
+  const TT = low ? [0, 0.3, 0.6, 0.8, 1] : [0, 0.12, 0.25, 0.38, 0.48, 0.55, 0.6, 0.65, 0.72, 0.82, 0.92, 1], WW = low ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1];
+  const fold = (w, t) => lining.clone().multiplyScalar((0.86 + 0.14 * Math.sin(Math.PI * w)) * (1 - 0.12 * bump(t)) * (t > 0.92 ? 0.9 : 1));
+  for (const s of [-1, 1]) for (let i = 0; i < TT.length - 1; i++) for (let j = 0; j < WW.length - 1; j++) {
+    const [t0, t1, w0, w1] = [TT[i], TT[i + 1], WW[j], WW[j + 1]];
+    quad(Fp(s, t0, w0), fold(w0, t0), Fp(s, t0, w1), fold(w1, t0), Fp(s, t1, w1), fold(w1, t1), Fp(s, t1, w0), fold(w0, t1), s < 0);
+    quad(Fp(s, t0, w0, -0.012), Cv(0.9), Fp(s, t0, w1, -0.012), Cv(0.9), Fp(s, t1, w1, -0.012), Cv(0.9), Fp(s, t1, w0, -0.012), Cv(0.9), s > 0);
+  }
+  // a pennant on the front pole, its tail waving back over the ridge
+  const zf = Lz / 2 - 0.03, gold = new THREE.Color(0xffd23f), gd = gold.clone().multiplyScalar(0.86);
+  if (!low) {
+    const a = [0, H + 0.19, zf], b = [0, H + 0.04, zf], m1 = [0.04, H + 0.14, zf - 0.2], m2 = [0.04, H + 0.07, zf - 0.18], tip = [-0.01, H + 0.11, zf - 0.44];
+    tri(a, gold, b, gold, m2, gd); tri(a, gold, m2, gd, m1, gd); tri(m1, gd, m2, gd, tip, gold);
+    tri(a, gold, m2, gd, b, gold); tri(a, gold, m1, gd, m2, gd); tri(m1, gd, tip, gold, m2, gd);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  smoothNormals(g, 50);
+  // the solid parts: poles and knobs, the strap round each flap, ropes and pegs, the groundsheet, the bedroll
+  const wood = 0x8a5a3c, rope = 0xf4efe6, peg = 0x9a6b4f, I = (x, y, z, sx, sy, sz, q = new THREE.Quaternion()) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
+  const span = (a, b, rr) => {
+    const A = new THREE.Vector3(...a), dd = new THREE.Vector3(...b).sub(A), l = dd.length();
+    return new THREE.Matrix4().compose(A.addScaledVector(dd, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dd.divideScalar(l)), new THREE.Vector3(rr, l, rr));
+  };
+  const parts = [[g, 0xffffff, new THREE.Matrix4()]];
+  for (const z of [zf, -zf]) {
+    parts.push([GEO.cyl(low ? 6 : 8), wood, span([0, -0.02, z], [0, H + 0.17, z], 0.03)]);
+    parts.push([GEO.bead(), wood, I(0, H + 0.19, z, 0.05, 0.05, 0.05)]);
+  }
+  const stake = (x, z, s) => {
+    parts.push([GEO.cyl(5), peg, span([x, -0.04, z], [x + s * 0.05, 0.15, z], 0.022)]);
+    parts.push([GEO.box(), peg, I(x + s * 0.045, 0.14, z, 0.07, 0.03, 0.03)]);
+  };
+  for (const s of [-1, 1]) {
+    // the strap round the gathered flap
+    const c = Fp(s, 0.6, 0.5), e0 = P(s, 1, 0.56), e1 = P(s, 1, 0.64);
+    const ax = new THREE.Vector3(e1[0] - e0[0], e1[1] - e0[1], 0).normalize();
+    parts.push([torusGeo(0.05, 0.016, 5, 12), 0x6b4a36, I(c[0], c[1], c[2], 1, 1, 1, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), ax))]);
+    // a guy rope from high on each side, and a peg at each corner of the hem
+    const hi = P(s, 0.5, 0.3, -0.012), pg = [s * 1.66, 0.06, 0];
+    parts.push([GEO.cyl(4), rope, span(hi, pg, 0.011)]);
+    stake(pg[0], 0, s);
+    for (const z of [-Lz / 2, Lz / 2]) stake(s * (Wd + 0.1), z + (z > 0 ? 0.04 : -0.04), s);
+  }
+  parts.push([GEO.cyl(4), rope, span([0, H + 0.12, -zf], [0, 0.06, -Lz / 2 - 0.62], 0.011)]);
+  stake(0, -Lz / 2 - 0.62, 0);
+  parts.push([bevelBox(2 * Wd - 0.16, 0.02, Lz + 0.04, 0.008), 0x55604a, I(0, 0.012, 0.03, 1, 1, 1)]);
+  if (!low) {
+    const roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+    parts.push([GEO.cyl(12), 0x3f78b5, I(-0.12, 0.135, zf - 0.36, 0.125, 0.72, 0.125, roll)]);
+    for (const x of [-0.48, 0.24]) parts.push([GEO.cyl(12), 0x8fb8e0, I(x, 0.135, zf - 0.36, 0.1, 0.012, 0.1, roll)]);
+    for (const x of [-0.32, 0.08]) parts.push([GEO.cyl(12), 0x6b4a36, I(x, 0.135, zf - 0.36, 0.13, 0.04, 0.13, roll)]);
+  }
+  const out = mergeColored(parts);
+  g.dispose();
+  return out;
+}

@@ -1026,6 +1026,22 @@ islands against the build before each change.
   All of it is flat or knee high, without a collider, in the no-ink kind the marks already used; the walkable ice
   and its ground are untouched, the decoration source is drawn exactly as before and the new detail has seeded
   sources of its own: same layout on all 50 islands. Phones get no bubbles, a coarser rim and coarser heaps.
+- **The campfire** (six islands, from Windmill Farm to the Gale Cliffs) is a camp now. The ring is a dozen rounded
+  stones of honey and grey, each a shade of its own and black with soot on the faces turned to the fire, round a bed
+  of ash with charcoal and glowing embers, on a patch of trodden earth (where it snows, the snow has melted back from
+  it); it was nine lilac-grey rocks. Split logs stand in a cone, sawn pale at their feet and charred black up into the
+  flames. The flames are tongues of fire, each rising from pale gold at its foot to red at its tip, leaning out and
+  curling; they flicker gently, and embers drift up off them and wink out. The seats are logs with their bark in soft
+  ridges and sawn ends showing rings round a dark pith, a stub of a branch on one. A woodpile stands by the tent
+  (snowed on where it snows), and a chopping block with an axe sunk in it, chips of wood round it. The tent is a ridge
+  tent of canvas that sags a little between its poles, with a pale band along the ridge, a darker hem and faint seams,
+  where it was a solid prism. Its door flaps are tied back with a strap, showing their pale lining, and inside it is
+  dark, with a groundsheet and a rolled bedroll. A lantern hangs in the door, the poles stand proud of the ridge with
+  knobs, a pennant flies from the front one, and guy ropes run to pegs (`campfire`, `logGeo`, `flameGeo`, `tentGeo`
+  in `js/world-moods.js`). The flames and the embers are a mesh each so they can move; everything else is in the
+  island's batches. Same colliders, and the decoration source is drawn exactly as before (the rest from a seeded
+  source of its own): same layout on all 50 islands. Phones get coarser logs and flames, fewer stones, sticks and
+  embers, and no bedroll, pennant, chips or lantern frame.
 
 ### Places, Kubo, the sky and the sea
 
