@@ -1407,6 +1407,14 @@ sake, and cheap enough for phones.
   sweeping up two octaves with a run of four high notes (the same on every pad), a triangle chirp and a ping, and
   a wind with a sine sweep.
 
+- **Gusts, the float back and a spark's breeze.** A gust of wind on the storm's and the cliffs' islands passes you from
+  one side to the other as it pushes you: air swelling and opening up, with a faint whistle in it, then dying away
+  slowly, about as long as the push (two and a half seconds, where it was under two); each one a little different in
+  pitch, length, level and side. The air is noise through a resonant lowpass, so it has a body and no hiss on top.
+  Falling off and floating back is a gentle updraft and three soft notes rising in the music's key, where it was the
+  gust, softer, under five bells in a key of their own. A spark's breeze swirls round you from one side to the other
+  and back as it lifts you, a warm rising breath with a lighter one above it, under the spark's bells.
+
 ### New sounds
 
 - **Kubo's voice.** Every time a new line appears in Kubo's speech bubble (his tips and cheers on the islands, a

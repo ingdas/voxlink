@@ -64,6 +64,40 @@ function fm(a, { f, f2 = 0, glide = 0, ratio = 3, index = 1, idur = 0.15, t = 0,
   finish(a, g, { out, pan, wet, verb });
   m.start(t0); o.start(t0); m.stop(t0 + Math.min(idur, dur) + 0.02); o.stop(t0 + dur + 0.02);
 }
+// A breath of wind: noise through a resonant lowpass (or a band) that swells to its loudest at `peak` (a fraction of
+// the length) and then dies away slowly, its cutoff rising from f0 to `top` as it swells and sinking to `end` as it
+// fades, so the air opens up and closes again. A lowpass leaves no hiss above it.
+function blow(a, { t = 0, dur = 2, peak = 0.35, vol = 0.05, f0 = 300, top = 800, end = 400, q = 1.5, type = 'lowpass', out = null, pan = 0, wet = 0, verb = 0 }) {
+  const c = a.ctx; if (!c || c.state !== 'running') return;
+  const t0 = c.currentTime + t, N = 64, gc = new Float32Array(N), fc = new Float32Array(N);
+  if (!out) vol *= a.panLift(pan);
+  for (let i = 0; i < N; i++) {
+    const x = i / (N - 1), rise = x < peak, u = rise ? x / peak : (1 - x) / (1 - peak), s = u * u * (3 - 2 * u);
+    gc[i] = vol * (rise ? s : Math.pow(u, 1.6));
+    fc[i] = rise ? f0 * Math.pow(top / f0, s) : end * Math.pow(top / end, s);
+  }
+  const s = c.createBufferSource(); s.buffer = a.noiseBuf; s.loop = true;
+  const fl = c.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+  fl.frequency.setValueCurveAtTime(fc, t0, dur);
+  const g = c.createGain(); g.gain.value = 0; g.gain.setValueCurveAtTime(gc, t0, dur); // (no other event at t0: some browsers refuse one)
+  s.connect(fl).connect(g);
+  finish(a, g, { out, pan, wet, verb });
+  s.start(t0, Math.random() * 2); s.stop(t0 + dur + 0.02);
+}
+// a bus whose pan travels from `from` (through `via`, halfway) to `to` over dur: wind passing by, or swirling round you
+function drift(a, { t = 0, dur = 2, from = 0, via = null, to = 0, wet = 0, verb = 0 }) {
+  const c = a.ctx; if (!c || c.state !== 'running') return null;
+  const g = c.createGain();
+  if (!c.createStereoPanner) { a.send(g, { wet, verb }); return g; }
+  const p = c.createStereoPanner(), t0 = c.currentTime + t;
+  g.gain.value = Math.SQRT2;
+  p.pan.setValueAtTime(from, t0);
+  if (via !== null) p.pan.linearRampToValueAtTime(via, t0 + dur / 2);
+  p.pan.linearRampToValueAtTime(to, t0 + dur);
+  g.connect(p);
+  a.send(p, { wet, verb });
+  return g;
+}
 // one bus for a sound's voices, so they share one pan and one set of sends (a node or three, not that per voice)
 function bus(a, { pan = 0, wet = 0, verb = 0 } = {}) {
   const c = a.ctx; if (!c || c.state !== 'running') return null;
@@ -292,11 +326,23 @@ export class Sfx {
       fm(this, { f: 185 * p, f2: 300 * p, glide: 0.07, ratio: 13 / 185, index: 45 / 13, idur: 1, dur: 0.45, vol: 0.17 * g, attack: 0.006, out });
     }
   }
-  // wind gust (and the gentle float back after a fall)
+  // A gust of wind passes you, from one side to the other: air swelling and opening up, with a faint whistle in it,
+  // then dying away slowly. soft: the gentle updraft that floats you back after a fall, and three soft notes rising
+  // in the music's key.
   whoosh(soft = 0) {
-    this.noise({ dur: 1.8, vol: soft ? 0.09 : 0.13, freq: 260, f2: 1100, q: 1.4, attack: 0.6 });
-    this.noise({ t: 0.3, dur: 1.6, vol: soft ? 0.05 : 0.08, freq: 900, f2: 380, q: 1.1, attack: 0.5 });
-    if (soft) [0, 4, 7, 11, 14].forEach((n, i) => this.tone({ f: this.midi(79 + n), type: 'sine', t: 0.2 + i * 0.12, dur: 0.5, vol: 0.04, wet: 0.6 }));
+    const g = lvl(1.5), p = jit(0.08);
+    if (soft) {
+      const deg = linkScale(this.world), out = bus(this, { wet: 0.1, verb: 0.25 });
+      if (!out) return;
+      blow(this, { dur: 1.7, peak: 0.32, vol: 0.09 * g, f0: 280 * p, top: 950 * p, end: 450 * p, q: 2, out });
+      [2, 4, 5].forEach((d, i) => osc(this, { f: this.midi(deg(d)), t: 0.2 + i * 0.13, dur: 0.6, vol: 0.042 * g, attack: 0.012, out }));
+      return;
+    }
+    const dur = 2.6 * jit(0.1), side = Math.random() < 0.5 ? -1 : 1;
+    const out = drift(this, { dur, from: 0.45 * side, to: -0.35 * side, verb: 0.08 });
+    if (!out) return;
+    blow(this, { dur, peak: 0.36, vol: 0.075 * g, f0: 240 * p, top: 720 * p, end: 300 * p, q: 1.6, out });
+    blow(this, { t: 0.1, dur: dur - 0.15, peak: 0.4, vol: 0.022 * g, f0: 620 * p, top: 1100 * p, end: 700 * p, q: 6, type: 'bandpass', out });
   }
   hint() {
     [0, 4, 7, 12].forEach((n, i) => this.tone({ f: this.midi(76 + n), type: 'sine', t: i * 0.06, dur: 0.3, vol: 0.08, wet: 0.6 }));
@@ -325,8 +371,15 @@ export class Sfx {
     osc(this, { f: this.midi(deg(3)), f2: this.midi(deg(4)), glide: 0.5, dur: 0.75, vol: 0.025 * g, attack: 0.12, out });
     osc(this, { f: this.midi(deg(5)), f2: this.midi(deg(6)), glide: 0.5, t: 0.05, dur: 0.7, vol: 0.018 * g, attack: 0.12, out });
   }
-  // a spark's breeze picking you up
-  breeze() { this.noise({ t: 0.1, dur: 1.3, vol: 0.07, freq: 300, f2: 1300, q: 1.2, attack: 0.35 }); }
+  // A spark's breeze picking you up: a swirl of warm air sweeping round you from one side to the other and back,
+  // rising and opening as it lifts you, with a lighter breath of air above it.
+  breeze() {
+    const g = lvl(1), p = jit(0.05), side = Math.random() < 0.5 ? -1 : 1;
+    const out = drift(this, { t: 0.05, dur: 1.5, from: -0.5 * side, via: 0.5 * side, to: -0.1 * side, verb: 0.1 });
+    if (!out) return;
+    blow(this, { t: 0.05, dur: 1.5, peak: 0.3, vol: 0.034 * g, f0: 330 * p, top: 1050 * p, end: 450 * p, q: 1.8, out });
+    blow(this, { t: 0.1, dur: 1.35, peak: 0.35, vol: 0.012 * g, f0: 900 * p, top: 1800 * p, end: 1100 * p, q: 4, type: 'bandpass', out });
+  }
   // a spark caught: a quick run of bells, a step higher for each one you hold
   spark(n = 1) {
     const base = 79 + Math.min(3, n) * 2;
