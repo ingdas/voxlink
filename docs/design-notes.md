@@ -1385,6 +1385,22 @@ sake, and cheap enough for phones.
 
 ### Ambience
 
+- **The meadow and the farm.** The meadow is a warm breeze that comes and goes: a gust comes up in about a second,
+  brighter as it grows, with the leaves and grass stirring only in the gusts, and dies down over a few seconds to a
+  near-still lull, at random, so it never swells on a beat (it was one steady band of noise swelling every 14 s).
+  The bed is wide and soft: each ear hears its own pink noise, so it surrounds you rather than sitting in the middle
+  of your head, with about a sixth of the energy it had above 6 kHz and little below 90 Hz. Over it
+  sing birds of several kinds, each a little to one side and in the world's reverb, near or across the field: a
+  blackbird's few fluty slurred notes, often ending in a quiet twitter; sparrows' chirps flicking up and falling
+  away; a chickadee's "fee-bee"; a finch's quick trill; sometimes a neighbour answers from the other side, a little
+  higher or lower; now and then a cuckoo far off (E to C, in the music's key) or a bumblebee buzzing past from one
+  side to the other (they were all one kind of chirp). The farm has the same breeze, a little calmer and darker,
+  sparrows and a blackbird, a collared dove's "coo-COOO-coo" on A, B and G (the farm is in G), and across the
+  fields a cow whose low voice opens from "mm" to "oo" and closes again, a sheep's quavering "baa" (a lamb sometimes
+  answering, higher), a hen's few soft clucks and the windmill creaking round twice as its sails pass (there were
+  the chirps and a hum for a moo). The same creature never comes twice running. Each sound is one little voice of
+  four to seven nodes; both worlds are as loud as before and the bed carries no reverb.
+
 ### Music and mix
 
 - **One shared space, and sounds can sit to one side.** Every sound can now be placed: `tone()`, `noise()` and a
