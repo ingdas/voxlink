@@ -2,9 +2,11 @@
 // Each world has its own music flavour (chords, tempo, instrument) and an ambient bed
 // (breeze and birds, farmyard, howling wind, hushed forest, waves and gulls, creaking cove, starry shimmer,
 // moon hum, cliff-top wind, rain and wind; a high breeze with wind chimes on the Keeper's Isle).
-// The effects are in js/audio-sfx.js, the ambience in js/audio-ambience.js, the music in js/audio-music.js: each is
-// a class whose methods are copied onto Audio below, so the game calls them all as audio.<name>(…).
+// The effects are in js/audio-sfx.js (and the sounds of moments that had none in js/audio-moments.js), the ambience
+// in js/audio-ambience.js, the music in js/audio-music.js: each is a class whose methods are copied onto Audio below,
+// so the game calls them all as audio.<name>(…).
 import { Sfx } from './audio-sfx.js';
+import { Moments } from './audio-moments.js';
 import { Ambience } from './audio-ambience.js';
 import { MUSIC, Music } from './audio-music.js';
 
@@ -100,7 +102,7 @@ export class Audio {
   midi(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 }
 
-for (const part of [Sfx, Ambience, Music]) {
+for (const part of [Sfx, Moments, Ambience, Music]) {
   for (const k of Object.getOwnPropertyNames(part.prototype)) {
     if (k !== 'constructor') Object.defineProperty(Audio.prototype, k, Object.getOwnPropertyDescriptor(part.prototype, k));
   }
