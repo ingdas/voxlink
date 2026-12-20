@@ -16,6 +16,9 @@ import { HOP_SPARKS, GLIDE_SPARKS } from '../sparks.js';
 //       unlock    Kubo's lift (10 sparks) and glide (30)
 //     The install id is a random one kept in the save (so the portal's cloud copy keeps it across devices); nothing
 //     else about the player is sent.
+//   - the notice CrazyGames asks of a game that collects data beyond its SDK's (a privacy policy, shown to new players
+//     without getting in their way): one line with a link to the policy on the loading screen (index.html), the title
+//     screen and, for a new player, through the opening cutscene; the policy itself is on the collector (/privacy)
 
 export function init(ctx) {
   const { $, save, persist, game, LEVELS, CHAPTERS, parTime } = ctx;
@@ -45,6 +48,11 @@ export function init(ctx) {
     <div class="setting" id="stats-setting"><span><span>${t('stats.title')}</span><small class="set-note">${t('stats.desc')}
       <a href="${stats.PRIVACY_URL}" target="_blank" rel="noopener">${t('stats.privacy')}</a></small></span>
       <button class="toggle" id="stats-toggle" aria-label="${t('stats.title')}"><i></i></button></div>`);
+  // the notice: on the title screen, and over a new player's opening (the loading screen has its own, in index.html)
+  const note = `<p class="stats-note"><span>${t('stats.notice')}</span> <a href="${stats.PRIVACY_URL}" target="_blank" rel="noopener">${t('stats.privacy')}</a></p>`;
+  document.querySelector('#screen-title .title-bottom').insertAdjacentHTML('beforeend', note);
+  if (!save.seen.prologue) $('screen-cinema')?.insertAdjacentHTML('beforeend', note);
+  for (const a of document.querySelectorAll('.stats-note a')) a.addEventListener('click', e => e.stopPropagation());
   const tog = $('stats-toggle');
   const sync = () => tog.classList.toggle('on', !!save.settings.stats);
   sync();

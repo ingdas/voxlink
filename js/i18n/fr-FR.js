@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} étincelles ! Je peux maintenant te porter : après mon coup de pouce, <b>garde le saut enfoncé</b> et on plane.",
   "stats.title": "Statistiques de jeu anonymes",
   "stats.desc": "Quelles îles sont jouées et reconstruites, pour améliorer le jeu. Rien sur qui tu es.",
-  "stats.privacy": "Confidentialité",
+  "stats.privacy": "Politique de confidentialité",
   "stats.notice": "Ce jeu collecte des statistiques de jeu anonymes pour s'améliorer. Tu peux les désactiver dans les Réglages.",
 };

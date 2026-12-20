@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} tia lửa! Giờ mình có thể mang bạn: sau khi mình đẩy, <b>giữ nút nhảy</b> là chúng ta lượn.",
   "stats.title": "Thống kê chơi ẩn danh",
   "stats.desc": "Những đảo nào được chơi và xây lại, để trò chơi tốt hơn. Không có gì về việc bạn là ai.",
-  "stats.privacy": "Quyền riêng tư",
+  "stats.privacy": "Chính sách quyền riêng tư",
   "stats.notice": "Trò chơi này thu thập thống kê chơi ẩn danh để tốt hơn. Bạn có thể tắt trong Cài đặt.",
 };

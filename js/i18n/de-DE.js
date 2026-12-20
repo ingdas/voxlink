@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} Funken! Jetzt kann ich dich tragen: <b>Halte Springen gedrückt</b>, nachdem ich dir Schwung gegeben habe, und wir gleiten.",
   "stats.title": "Anonyme Spielstatistik",
   "stats.desc": "Welche Inseln gespielt und wieder aufgebaut werden, damit das Spiel besser wird. Nichts darüber, wer du bist.",
-  "stats.privacy": "Datenschutz",
+  "stats.privacy": "Datenschutzerklärung",
   "stats.notice": "Dieses Spiel sammelt anonyme Spielstatistiken, um besser zu werden. Du kannst sie in den Optionen ausschalten.",
 };

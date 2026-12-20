@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} szikra! Most már vinni tudlak: a lökésem után <b>tartsd lenyomva az ugrást</b>, és siklunk.",
   "stats.title": "Névtelen játékstatisztika",
   "stats.desc": "Mely szigeteket játsszák és építik újjá, hogy a játék jobb legyen. Semmi arról, hogy ki vagy.",
-  "stats.privacy": "Adatvédelem",
+  "stats.privacy": "Adatvédelmi tájékoztató",
   "stats.notice": "Ez a játék névtelen játékstatisztikát gyűjt, hogy jobb lehessen. A Beállításokban kikapcsolhatod.",
 };

@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} gnistor! Nu kan jag bära dig: <b>håll hopp intryckt</b> efter mitt lyft så svävar vi.",
   "stats.title": "Anonym spelstatistik",
   "stats.desc": "Vilka öar som spelas och byggs upp igen, så att spelet kan bli bättre. Inget om vem du är.",
-  "stats.privacy": "Integritet",
+  "stats.privacy": "Integritetspolicy",
   "stats.notice": "Det här spelet samlar in anonym spelstatistik för att bli bättre. Du kan stänga av den i Inställningar.",
 };

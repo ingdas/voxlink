@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} jisker! Teď tě unesu: po mém nadhození <b>drž skok</b> a poplachtíme.",
   "stats.title": "Anonymní herní statistiky",
   "stats.desc": "Které ostrovy se hrají a obnovují, aby byla hra lepší. Nic o tom, kdo jsi.",
-  "stats.privacy": "Soukromí",
+  "stats.privacy": "Zásady ochrany soukromí",
   "stats.notice": "Tato hra sbírá anonymní herní statistiky, aby se mohla zlepšovat. Můžeš je vypnout v Nastavení.",
 };

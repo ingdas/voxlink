@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} kipinää! Nyt voin kantaa sinua: <b>pidä hyppy pohjassa</b> nostoni jälkeen, niin liidämme.",
   "stats.title": "Nimettömät pelitilastot",
   "stats.desc": "Mitä saaria pelataan ja rakennetaan uudelleen, jotta peli paranisi. Ei mitään siitä, kuka olet.",
-  "stats.privacy": "Tietosuoja",
+  "stats.privacy": "Tietosuojaseloste",
   "stats.notice": "Tämä peli kerää nimettömiä pelitilastoja parantuakseen. Voit poistaa ne käytöstä asetuksista.",
 };

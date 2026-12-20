@@ -116,7 +116,21 @@ await suite('analytics', async t => {
   await p.close();
   p = await t.page({ save: saveWith([]) });
   t.check('a local copy of the game sends nothing unless told where to', !(await mod(p)).on);
-  t.check('the notice is on the loading screen and the setting links to the privacy page', await p.evaluate(() => !!document.querySelector('#screen-loading .load-note')?.textContent.trim() && /\/privacy$/.test(document.querySelector('#stats-setting a')?.href)));
+  // the privacy notice: a line with a link to the policy on the loading screen and the title screen, and the setting's link
+  const notes = await p.evaluate(() => ['#screen-loading .stats-note', '#screen-title .stats-note', '#stats-setting'].map(sel => {
+    const el = document.querySelector(sel), a = el?.querySelector('a');
+    return { sel, text: !!el?.textContent.trim(), link: /^https:\/\/.+\/privacy$/.test(a?.href || ''), label: a?.textContent.trim() };
+  }));
+  t.check('the privacy notice with its "Privacy policy" link: loading screen, title screen and Settings', notes.every(n => n.text && n.link && n.label === 'Privacy policy'), notes);
+  const title = await p.evaluate(() => { const r = document.querySelector('#screen-title .stats-note').getBoundingClientRect(); return { visible: r.height > 0 && r.bottom <= innerHeight, h: Math.round(r.height) }; });
+  t.check("…the title screen's is on screen", title.visible, title);
+  t.check("…and a returning player's opening has none (it is for new players)", await p.evaluate(() => !document.querySelector('#screen-cinema .stats-note')));
+  await p.close();
+  // a new player: the notice stays up through the opening cutscene, in the player's language
+  p = await t.page({ save: null, query: '?lang=de', waitFor: 'cinema' });
+  await p.waitForTimeout(1500);
+  const cine = await p.evaluate(() => { const el = document.querySelector('#screen-cinema .stats-note'), r = el?.getBoundingClientRect(); return { shown: !!r && r.height > 0 && getComputedStyle(el).visibility !== 'hidden', label: el?.querySelector('a')?.textContent, skip: !!document.getElementById('cine-skip') }; });
+  t.check('a new player: the notice is up during the opening, translated (Datenschutzerklärung)', cine.shown && cine.label === 'Datenschutzerklärung', cine);
   await p.close();
 
   // ---- CrazyGames: how much of the game is done, and the figure in play ----

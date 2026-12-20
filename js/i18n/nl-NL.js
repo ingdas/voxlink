@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} vonken! Nu kan ik je dragen: <b>houd springen ingedrukt</b> na mijn zetje en we zweven.",
   "stats.title": "Anonieme speelstatistieken",
   "stats.desc": "Welke eilanden gespeeld en herbouwd worden, om het spel beter te maken. Niets over wie je bent.",
-  "stats.privacy": "Privacy",
+  "stats.privacy": "Privacybeleid",
   "stats.notice": "Dit spel verzamelt anonieme speelstatistieken om beter te worden. Je kunt ze uitzetten bij Instellingen.",
 };

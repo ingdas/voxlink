@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} iskier! Teraz mogę cię nieść: po moim podbiciu <b>trzymaj skok</b>, a poszybujemy.",
   "stats.title": "Anonimowe statystyki gry",
   "stats.desc": "Które wyspy są grane i odbudowywane, żeby gra była lepsza. Nic o tym, kim jesteś.",
-  "stats.privacy": "Prywatność",
+  "stats.privacy": "Polityka prywatności",
   "stats.notice": "Ta gra zbiera anonimowe statystyki gry, żeby stawać się lepszą. Możesz je wyłączyć w Ustawieniach.",
 };

@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} percikan! Sekarang aku bisa membawamu: setelah doronganku, <b>tahan tombol lompat</b> dan kita melayang.",
   "stats.title": "Statistik permainan anonim",
   "stats.desc": "Pulau mana yang dimainkan dan dibangun ulang, agar game makin bagus. Tidak ada tentang siapa kamu.",
-  "stats.privacy": "Privasi",
+  "stats.privacy": "Kebijakan privasi",
   "stats.notice": "Game ini mengumpulkan statistik permainan anonim agar makin bagus. Kamu bisa mematikannya di Pengaturan.",
 };

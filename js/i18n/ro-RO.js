@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} scântei! Acum te pot purta: după avântul meu, <b>ține apăsat saltul</b> și planăm.",
   "stats.title": "Statistici de joc anonime",
   "stats.desc": "Ce insule sunt jucate și reconstruite, ca jocul să devină mai bun. Nimic despre cine ești.",
-  "stats.privacy": "Confidențialitate",
+  "stats.privacy": "Politica de confidențialitate",
   "stats.notice": "Acest joc colectează statistici de joc anonime ca să devină mai bun. Le poți dezactiva din Setări.",
 };

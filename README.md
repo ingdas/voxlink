@@ -190,8 +190,9 @@ collector keeps each once, so a batch sent twice counts once.
 `js/features/analytics.js` records one event per progression moment: `session` (how far the save is), `start`,
 `complete` and `leave` for a run on a figure (with how far it got and why it was left), `world` and `unlock` (lift,
 glide). The install id is random and kept in the save; nothing else about the player is sent, and the collector
-stores no IP address. A notice sits on the loading screen; Settings has the switch and a link to the privacy page
-(`/privacy` on the collector). It starts off under Global Privacy Control / Do Not Track, and a local copy sends
+stores no IP address. CrazyGames asks a game that collects more than its SDK does to show new players a privacy
+notice: one line with a "Privacy policy" link (to `/privacy` on the collector) sits on the loading screen, the title
+screen and, for a new player, over the whole opening cutscene; Settings has the switch and the same link. It starts off under Global Privacy Control / Do Not Track, and a local copy sends
 nothing unless `?analytics=<url>` says where to.
 
 The dashboard is `https://stats.ingel.ing/stats?key=…` (the figure-by-figure funnel: started, finished, median time,

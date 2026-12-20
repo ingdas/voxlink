@@ -678,6 +678,6 @@ export default {
   "kubo.glide": "{n} gnister! Nu kan jeg bære dig: <b>hold hop nede</b> efter mit løft, så svæver vi.",
   "stats.title": "Anonym spilstatistik",
   "stats.desc": "Hvilke øer der bliver spillet og genopbygget, så spillet kan blive bedre. Intet om, hvem du er.",
-  "stats.privacy": "Privatliv",
+  "stats.privacy": "Privatlivspolitik",
   "stats.notice": "Dette spil indsamler anonym spilstatistik for at blive bedre. Du kan slå det fra under Indstillinger.",
 };

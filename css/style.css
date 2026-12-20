@@ -111,6 +111,12 @@ svg .fill, symbol .fill { fill: currentColor; }
 /* the play statistics notice (js/features/analytics.js): small print, out of the way at the bottom */
 #screen-loading .load-note { position: absolute; bottom: calc(14px + var(--sab)); left: 0; right: 0; margin: 0 auto; max-width: min(560px, 90vw); text-align: center; font-size: 12px; font-weight: 600; color: var(--paper); opacity: .55; }
 #stats-setting .set-note a { color: inherit; }
+.stats-note a { color: inherit; text-decoration: underline; pointer-events: auto; }
+#screen-title .stats-note { margin: -6px 0 0; max-width: min(560px, 90vw); text-align: center; font-size: 11px; font-weight: 600; color: var(--paper);
+  background: rgba(20, 14, 30, .45); border-radius: 999px; padding: 3px 12px; }
+.cinema .stats-note { position: absolute; left: 0; right: 0; bottom: calc(8px + var(--sab)); z-index: 3; margin: 0 auto; max-width: min(560px, 90vw);
+  text-align: center; font-size: 11px; font-weight: 600; color: var(--paper); opacity: .6; transition: opacity .3s; }
+.cinema.over .stats-note, .screen.cinema:not(.show) .stats-note { opacity: 0; visibility: hidden; }
 
 /* ---------- Logo ---------- */
 .logo { display: flex; flex-direction: column; align-items: center; gap: .16em; font-size: clamp(30px, 7.5vw, 64px); }
