@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} percikan! Sekarang aku bisa memberimu dorongan: <b>lompat sekali lagi di udara</b> dan aku akan menangkapmu.",
   "kubo.glideSoon": "{n} percikan! {left} lagi dan aku bisa <b>membawamu melayang</b>.",
   "kubo.glide": "{n} percikan! Sekarang aku bisa membawamu: setelah doronganku, <b>tahan tombol lompat</b> dan kita melayang.",
+  "stats.title": "Statistik permainan anonim",
+  "stats.desc": "Pulau mana yang dimainkan dan dibangun ulang, agar game makin bagus. Tidak ada tentang siapa kamu.",
+  "stats.privacy": "Privasi",
+  "stats.notice": "Game ini mengumpulkan statistik permainan anonim agar makin bagus. Kamu bisa mematikannya di Pengaturan.",
 };

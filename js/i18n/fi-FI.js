@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} kipinää! Nyt voin antaa sinulle vauhtia: <b>hyppää ilmassa uudestaan</b>, niin otan sinut kiinni.",
   "kubo.glideSoon": "{n} kipinää! Vielä {left}, niin voin <b>kantaa sinua ilmassa</b>.",
   "kubo.glide": "{n} kipinää! Nyt voin kantaa sinua: <b>pidä hyppy pohjassa</b> nostoni jälkeen, niin liidämme.",
+  "stats.title": "Nimettömät pelitilastot",
+  "stats.desc": "Mitä saaria pelataan ja rakennetaan uudelleen, jotta peli paranisi. Ei mitään siitä, kuka olet.",
+  "stats.privacy": "Tietosuoja",
+  "stats.notice": "Tämä peli kerää nimettömiä pelitilastoja parantuakseen. Voit poistaa ne käytöstä asetuksista.",
 };

@@ -717,6 +717,8 @@ function startLevel(index, resume = false, arrive = 'island') {
   const session = built ? null : resume === true ? save.sessions[lvl.id] ?? null : resume || null;
   if (!session && !lvl.kind) { delete save.sessions[lvl.id]; persist(); }
   if (!lvl.kind) save.lastPlayed = lvl.id;
+  // (the figure that was loaded until now is still in game: a hook can see how far it got)
+  ctx.hooks.start.forEach(f => f(lvl, { arrive, built, resumed: !!session }));
   if (arrive === 'keep') {
     game.load(lvl, session, { arrive, built });
     document.body.classList.toggle('roaming', built);
@@ -1404,7 +1406,7 @@ const ctx = {
   setBase, pushOverlay, popOverlay, talk, toast, kuboSays, startLevel, openNexus, enterTitle, pause, resume, showComplete, splitsHtml,
   playPrologue, showEnding, continueGame, enterWorld, chapterUnlocked, hideDoneCard, worldSparks, canHop, canGlide, totalSparks,
   renderThumb, get thumbs() { return thumbs; }, goFullscreen,
-  hooks: { tick: [], complete: [], link: [], frame: [] },
+  hooks: { tick: [], complete: [], link: [], frame: [], start: [] },
   completeHandlers: {}, // kind -> (stats, level) => void, for non-campaign figures
   modes: {}, // app state -> (dt) => void, per-frame update used instead of game.update while app is that state
   views: {}, // app state -> (dt) => void; replaces game.update + scene render while app is in that state

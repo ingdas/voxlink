@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} Funken! Jetzt kann ich dir Schwung geben: <b>Spring in der Luft noch einmal</b>, und ich fange dich auf.",
   "kubo.glideSoon": "{n} Funken! Noch {left}, dann kann ich dich <b>durch die Luft tragen</b>.",
   "kubo.glide": "{n} Funken! Jetzt kann ich dich tragen: <b>Halte Springen gedrückt</b>, nachdem ich dir Schwung gegeben habe, und wir gleiten.",
+  "stats.title": "Anonyme Spielstatistik",
+  "stats.desc": "Welche Inseln gespielt und wieder aufgebaut werden, damit das Spiel besser wird. Nichts darüber, wer du bist.",
+  "stats.privacy": "Datenschutz",
+  "stats.notice": "Dieses Spiel sammelt anonyme Spielstatistiken, um besser zu werden. Du kannst sie in den Optionen ausschalten.",
 };

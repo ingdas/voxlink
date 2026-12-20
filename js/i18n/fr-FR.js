@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} étincelles ! Je peux maintenant te donner un coup de pouce : <b>saute encore une fois en l’air</b> et je te rattrape.",
   "kubo.glideSoon": "{n} étincelles ! Encore {left} et je pourrai te <b>porter dans les airs</b>.",
   "kubo.glide": "{n} étincelles ! Je peux maintenant te porter : après mon coup de pouce, <b>garde le saut enfoncé</b> et on plane.",
+  "stats.title": "Statistiques de jeu anonymes",
+  "stats.desc": "Quelles îles sont jouées et reconstruites, pour améliorer le jeu. Rien sur qui tu es.",
+  "stats.privacy": "Confidentialité",
+  "stats.notice": "Ce jeu collecte des statistiques de jeu anonymes pour s'améliorer. Tu peux les désactiver dans les Réglages.",
 };

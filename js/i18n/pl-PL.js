@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} iskier! Teraz mogę cię podbić: <b>skocz jeszcze raz w powietrzu</b>, a ja cię złapię.",
   "kubo.glideSoon": "{n} iskier! Jeszcze {left} i będę mógł <b>nieść cię w powietrzu</b>.",
   "kubo.glide": "{n} iskier! Teraz mogę cię nieść: po moim podbiciu <b>trzymaj skok</b>, a poszybujemy.",
+  "stats.title": "Anonimowe statystyki gry",
+  "stats.desc": "Które wyspy są grane i odbudowywane, żeby gra była lepsza. Nic o tym, kim jesteś.",
+  "stats.privacy": "Prywatność",
+  "stats.notice": "Ta gra zbiera anonimowe statystyki gry, żeby stawać się lepszą. Możesz je wyłączyć w Ustawieniach.",
 };

@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} scântei! Acum îți pot da un avânt: <b>sari încă o dată în aer</b> și te prind eu.",
   "kubo.glideSoon": "{n} scântei! Încă {left} și te voi putea <b>purta prin aer</b>.",
   "kubo.glide": "{n} scântei! Acum te pot purta: după avântul meu, <b>ține apăsat saltul</b> și planăm.",
+  "stats.title": "Statistici de joc anonime",
+  "stats.desc": "Ce insule sunt jucate și reconstruite, ca jocul să devină mai bun. Nimic despre cine ești.",
+  "stats.privacy": "Confidențialitate",
+  "stats.notice": "Acest joc colectează statistici de joc anonime ca să devină mai bun. Le poți dezactiva din Setări.",
 };

@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} scintille! Ora posso darti una spinta: <b>salta di nuovo a mezz’aria</b> e ti prendo io.",
   "kubo.glideSoon": "{n} scintille! Ancora {left} e potrò <b>portarti in volo</b>.",
   "kubo.glide": "{n} scintille! Ora posso portarti: dopo la mia spinta, <b>tieni premuto il salto</b> e planiamo.",
+  "stats.title": "Statistiche di gioco anonime",
+  "stats.desc": "Quali isole vengono giocate e ricostruite, per migliorare il gioco. Niente su chi sei.",
+  "stats.privacy": "Privacy",
+  "stats.notice": "Questo gioco raccoglie statistiche di gioco anonime per migliorare. Puoi disattivarle nelle Opzioni.",
 };

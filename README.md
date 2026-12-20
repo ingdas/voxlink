@@ -172,8 +172,32 @@ everywhere else every call is a no-op.
   browser that blocks storage in the iframe keeps progress through the platform.
 - **Mute:** the portal's `muteAudio` outranks the game's sliders (they are disabled, with a note; the player's levels
   come back). **Fullscreen:** no in-game switch there (the portal has its own button).
+- **Progress:** `reportGameCompletedPercentage` with the share of figures rebuilt, at boot and after each figure (100
+  only for the finale); `setGameContext` with the figure in play (attached to feedback sent from the portal), cleared
+  when you leave it.
 
 `tests/e2e/crazygames.mjs` checks all of it against a stand-in SDK.
+
+## Play statistics
+
+The SDK has no way to send the game's own events, so progression is counted by a small collector of our own
+(`server/analytics/`, on Coolify at `stats.ingel.ing`). `js/analytics.js` is the one place that sends anything:
+`track()` only queues an event (memory, and `localStorage` when allowed); batches go out on a timer and by
+`sendBeacon` when the tab is hidden or closed. Offline, or with the collector down, the queue waits (up to 500
+events, across visits) and play is never held up. Every event carries its session and a sequence number, and the
+collector keeps each once, so a batch sent twice counts once.
+
+`js/features/analytics.js` records one event per progression moment: `session` (how far the save is), `start`,
+`complete` and `leave` for a run on a figure (with how far it got and why it was left), `world` and `unlock` (lift,
+glide). The install id is random and kept in the save; nothing else about the player is sent, and the collector
+stores no IP address. A notice sits on the loading screen; Settings has the switch and a link to the privacy page
+(`/privacy` on the collector). It starts off under Global Privacy Control / Do Not Track, and a local copy sends
+nothing unless `?analytics=<url>` says where to.
+
+The dashboard is `https://stats.ingel.ing/stats?key=…` (the figure-by-figure funnel: started, finished, median time,
+hints, where runs are left, where players stop); `/export` gives the raw events as NDJSON. The collector is one Node
+file using the built-in SQLite (`node:sqlite`), with no dependencies; its database lives on a volume at `/data`.
+`tests/e2e/analytics.mjs` covers the game side.
 
 ## Store art (CrazyGames submission pack)
 

@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "¡{n} chispas! Ahora puedo darte un empujón: <b>salta otra vez en el aire</b> y yo te recojo.",
   "kubo.glideSoon": "¡{n} chispas! {left} más y podré <b>llevarte por el aire</b>.",
   "kubo.glide": "¡{n} chispas! Ahora puedo llevarte: tras mi empujón, <b>mantén pulsado el salto</b> y planeamos.",
+  "stats.title": "Estadísticas de juego anónimas",
+  "stats.desc": "Qué islas se juegan y se reconstruyen, para mejorar el juego. Nada sobre quién eres.",
+  "stats.privacy": "Privacidad",
+  "stats.notice": "Este juego recoge estadísticas de juego anónimas para mejorar. Puedes desactivarlas en Ajustes.",
 };

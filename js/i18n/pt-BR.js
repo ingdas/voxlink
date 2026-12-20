@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} faíscas! Agora posso te dar um empurrãozinho: <b>pule de novo no ar</b> e eu te seguro.",
   "kubo.glideSoon": "{n} faíscas! Mais {left} e vou poder <b>te carregar pelo ar</b>.",
   "kubo.glide": "{n} faíscas! Agora posso te carregar: depois do meu empurrãozinho, <b>segure o pulo</b> e a gente plana.",
+  "stats.title": "Estatísticas de jogo anônimas",
+  "stats.desc": "Quais ilhas são jogadas e reconstruídas, para melhorar o jogo. Nada sobre quem você é.",
+  "stats.privacy": "Privacidade",
+  "stats.notice": "Este jogo coleta estatísticas de jogo anônimas para melhorar. Você pode desativá-las em Ajustes.",
 };

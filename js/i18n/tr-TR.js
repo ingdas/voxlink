@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} kıvılcım! Artık seni itebilirim: <b>havadayken bir kez daha zıpla</b>, ben seni yakalarım.",
   "kubo.glideSoon": "{n} kıvılcım! {left} tane daha, sonra seni <b>havada taşıyabilirim</b>.",
   "kubo.glide": "{n} kıvılcım! Artık seni taşıyabilirim: itişimden sonra <b>zıplamayı basılı tut</b>, birlikte süzülelim.",
+  "stats.title": "Anonim oyun istatistikleri",
+  "stats.desc": "Hangi adaların oynandığı ve yeniden inşa edildiği, oyunu daha iyi yapmak için. Kim olduğun hakkında hiçbir şey yok.",
+  "stats.privacy": "Gizlilik",
+  "stats.notice": "Bu oyun daha iyi olmak için anonim oyun istatistikleri toplar. Ayarlar'dan kapatabilirsin.",
 };

@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} jisker! Teď tě můžu nadhodit: <b>skoč ve vzduchu ještě jednou</b> a já tě chytím.",
   "kubo.glideSoon": "{n} jisker! Ještě {left} a budu tě moct <b>nést vzduchem</b>.",
   "kubo.glide": "{n} jisker! Teď tě unesu: po mém nadhození <b>drž skok</b> a poplachtíme.",
+  "stats.title": "Anonymní herní statistiky",
+  "stats.desc": "Které ostrovy se hrají a obnovují, aby byla hra lepší. Nic o tom, kdo jsi.",
+  "stats.privacy": "Soukromí",
+  "stats.notice": "Tato hra sbírá anonymní herní statistiky, aby se mohla zlepšovat. Můžeš je vypnout v Nastavení.",
 };

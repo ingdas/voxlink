@@ -6,6 +6,8 @@
 //   gameplay     gameplay(on) every frame from main.js (only real transitions reach the SDK, and never while an ad
 //                is up or before loading has stopped)
 //   happytime    finishing a world, the finale, the 150th star (rare, as the docs ask)
+//   progress     completed(pct): how much of the game the player has done (figures rebuilt), at boot and after each
+//   context      context(obj): the figure being played, attached to any feedback the player sends from the portal
 //   ads          midgame(): an interstitial; while one is requested the game is frozen and takes no input
 //                (onAd), and while one plays it is silent (onAdAudio)
 //   mute         muted() / onMute(): the portal's own "mute audio" switch, which outranks the game's sliders
@@ -86,6 +88,23 @@ function syncPlay() {
   call(s => (on ? s.game.gameplayStart() : s.game.gameplayStop()));
 }
 export function happytime() { call(s => s.game.happytime?.()); }
+// 0–100, whole numbers; only real changes reach the SDK (100 is for the finale: the docs keep it for "a meaningful
+// completion point")
+let lastPct = -1;
+export function completed(pct) {
+  pct = Math.max(0, Math.min(100, Math.floor(pct)));
+  if (pct === lastPct) return;
+  lastPct = pct;
+  call(s => s.game.reportGameCompletedPercentage?.(pct));
+}
+// set at the start of a figure, cleared when the player leaves it (null)
+let lastContext = '';
+export function context(obj) {
+  const key = obj ? JSON.stringify(obj) : '';
+  if (key === lastContext) return;
+  lastContext = key;
+  call(s => (obj ? s.game.setGameContext?.(obj) : s.game.clearGameContext?.()));
+}
 
 // ---------- ads ----------
 // Two clocks, as CrazyGames' ad rules ask (https://docs.crazygames.com/requirements/ads/): the game takes no input

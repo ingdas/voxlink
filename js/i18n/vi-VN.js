@@ -676,4 +676,8 @@ export default {
   "kubo.hop": "{n} tia lửa! Giờ mình có thể đẩy bạn lên: <b>nhảy thêm lần nữa khi đang ở trên không</b> và mình sẽ đỡ bạn.",
   "kubo.glideSoon": "{n} tia lửa! Thêm {left} tia nữa là mình có thể <b>mang bạn bay trên không</b>.",
   "kubo.glide": "{n} tia lửa! Giờ mình có thể mang bạn: sau khi mình đẩy, <b>giữ nút nhảy</b> là chúng ta lượn.",
+  "stats.title": "Thống kê chơi ẩn danh",
+  "stats.desc": "Những đảo nào được chơi và xây lại, để trò chơi tốt hơn. Không có gì về việc bạn là ai.",
+  "stats.privacy": "Quyền riêng tư",
+  "stats.notice": "Trò chơi này thu thập thống kê chơi ẩn danh để tốt hơn. Bạn có thể tắt trong Cài đặt.",
 };

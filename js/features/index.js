@@ -9,5 +9,6 @@ import * as debug from './debug.js';
 import * as puzzler from './puzzler.js';
 import * as cinema from './cinema.js';
 import * as hats from './hats.js';
+import * as analytics from './analytics.js';
 
-export default [access, companion, museum, nexus, workshop, lang, debug, puzzler, cinema, hats];
+export default [access, companion, museum, nexus, workshop, lang, debug, puzzler, cinema, hats, analytics];
